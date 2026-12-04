@@ -1,0 +1,61 @@
+# Anvil — Roadmap
+
+## Fixed direction (decided)
+
+- **Offline single-player games only.** No netcode, no multiplayer architecture,
+  no server-authoritative thinking. (`Anvil.Net` stays in-tree, frozen.)
+- **2D only. No 3D.** Sprites, tilemaps, 2D physics.
+- **Art-style agnostic — every 2D game.** Visual novels (hi-res painted art, text-heavy),
+  top-down games, pixel art (pixel-perfect), platformers, and other 2D genres. The engine
+  must render BOTH crisp pixel art AND smooth high-resolution art — often in the same game. The 3D mesh/lambert path and
+  glTF loading are legacy (kept for reference, not developed further).
+- **Anti-RE posture stays**: NativeAOT-published binaries + `Anvil.Packs` asset
+  containers, since offline games ship everything to the player's machine.
+
+## The pivot map
+
+| Keep (unaffected) | Refit for 2D | Freeze (legacy) |
+|---|---|---|
+| Anvil.Core (loop, input, window) | Renderer → ortho camera, **sprite batcher**, pixel-perfect scaling, tilemaps | 3D mesh/lambert pipeline, perspective camera |
+| Anvil.Ecs | Physics → **Box2D** (`Brutal.Box2D`) with pixel/meter scale, sensors, raycasts | Jolt 3D (`Anvil.Physics` v1) |
+| Anvil.Audio, Anvil.Packs | Assets → sprite sheets/atlases, tilemaps (PNG path stays) | glTF loader |
+| ImGui overlay + console | Game feel → 2D camera follow, tweens, particles, sprite animation | Anvil.Net (frozen, tested) |
+
+The Vulkan base (swapchain, resize, vsync, texture upload, ImGui integration) is
+exactly what a 2D batcher needs — that work carries over intact.
+
+## 2D engineering pillars (priority order)
+
+1. **Style-agnostic sprite renderer** — batched textured quads with TWO scaling modes:
+   pixel-perfect (integer scaling, nearest filtering, camera snap) AND smooth
+   (fractional scaling, bilinear, any resolution) — selectable per project/camera/layer.
+   Hi-res VN backgrounds and tiny pixel sprites must coexist in one frame. Per-sprite
+   tint/opacity/flip; layered compositing; crossfade transitions.
+2. **Text & narrative** — FreeType text at any size (crisp hi-res, not bitmap-only),
+   typewriter reveal, dialogue box primitives, choice menus. This is what unlocks
+   visual novels.
+3. **Box2D 2D physics** — dynamic/static/kinematic bodies, sensors (pickups, doors),
+   raycasts, queries. Character-friendly.
+4. **Save/Load** — the soul of offline play: ECS world snapshot, physics state,
+   versioned save slots with migration, corruption detection, AOT-safe binary.
+5. **Player UI** — menus/HUD players touch (9-slice panels, gamepad/keyboard
+   navigation). ImGui stays dev-tools only.
+6. **2D game feel** — camera follow (deadzone + smoothing), screen shake, tweens,
+   flipbook sprite animation, y-sorting for top-down, simple particles.
+7. **Content iteration** — sprite/tilemap hot-reload from `Anvil.Packs`, data-driven
+   prefabs (hand-rolled binary, no reflection).
+8. **Ship kit** — per-platform packaging, settings save, crash log, notarization.
+
+## Open questions (for the user)
+
+- Vertical slice for M4: dual-art-style proof (a hi-res VN dialogue scene + a
+  pixel-art top-down sandbox) to demonstrate "every art style" with evidence?
+- Where the narrative toolkit (dialogue graphs, branching) lives: engine package
+  (Anvil.Story) vs game-side.
+
+## Milestone history
+
+- M1: Core, Ecs, Render (Vulkan), Assets, Physics (Jolt), DemoGame — 5 packages, NativeAOT clean
+- M2: ImGui overlay + console, Audio, SetGravity — AOT-verified console
+- M3: Resize, vsync, textures, Anvil.Packs, Anvil.Net, upstream issues ×3
+- M4 (next): the 2D pivot.

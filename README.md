@@ -1,7 +1,9 @@
 # Anvil Engine
 
-A small, complete 3D game engine foundation built on the [BRUTAL](../README.md) framework
-(`Ahwoo.Brutal.*` NuGet packages). Working name — rename is a find/replace on `Anvil`.
+A small 2D game engine foundation for **offline single-player games**, built on the
+[BRUTAL](../README.md) framework (`Ahwoo.Brutal.*` NuGet packages) — sprites, tilemaps
+and 2D physics, no 3D, no netcode. Working name — rename is a find/replace on `Anvil`.
+See `ROADMAP.md` for the decided direction and `ARCHITECTURE.md` for the design.
 
 **Design rule: AOT-safe by construction.** No reflection anywhere in engine code, so the
 whole engine ships as native binaries (`dotnet publish -p:PublishAot=true`) — fast startup,
