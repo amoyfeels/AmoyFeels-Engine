@@ -45,16 +45,17 @@ API stability, docs, licensing clarity and support boundaries all follow from th
 6. ✅ **Player UI** — `AmoyFeels.UI` widgets (panel/label/button/slider/list) on the nav
    core; menus, pause menu, slot pickers shipped in the demo.
 7. ✅ **2D game feel** — camera follow (deadzone/look-ahead), screen shake (trauma
-   model), tweens (31 easings.net curves), flipbook animation, y-sorting, particles
-   and hit-stop all shipped (`AmoyFeels.Feel`/`Tween`/`Animate` + demo coin juice).
-   Remaining: music/audio buses.
+   model), tweens (31 easings.net curves), flipbook animation, y-sorting, particles,
+   hit-stop and **scene transitions** (fade/wipes/slide) all shipped
+   (`AmoyFeels.Feel`/`Tween`/`Animate` + demo coin juice). Audio buses + music
+   (`AmoyFeels.Audio`) shipped in M7. Fully ✅ except a music crossfade.
 8. 🔶 **Content iteration** — tilemap authoring shipped (`AmoyFeels.Tilemaps`: Tiled
    CSV import + ATIL map format). Hot-reload from `AmoyFeels.Packs` and data-driven
    prefabs (binary, no reflection) still open.
 9. 🔶 **Ship kit** — crash log done (`AmoyFeels.CrashLog`); permissions seam done for
    macOS (`AmoyFeels.Permissions`); **docs site live at <https://engine.amoyfeels.com>**
-   (DocFX, generated from XML comments). Remaining: per-platform packaging, settings
-   save, notarization, Windows/Linux permission backends.
+   (DocFX, generated from XML comments). Remaining: per-platform packaging,
+   notarization, Windows/Linux permission backends.
 
 ## Open questions (for the user)
 
@@ -85,3 +86,9 @@ support window) are tracked as `TODO(THE BUSINESS DECISION)` blocks in
   screen shake, parallax, particles); demo sandbox → tilemap world (480 tiles, 37
   collision bodies) with flipbook player + coin juice; docs site
   <https://engine.amoyfeels.com> (DocFX).
+
+- **M7** — Materials & effects (blend modes, `Material2D` custom shaders + offline
+  SPIR-V, palette swap, flash/desaturate), audio buses + music (SDL3_mixer loops/fades),
+  `AmoyFeels.Settings` (tolerant settings store — platform config dirs, portable mode),
+  scene transitions (`TransitionController`: fade/wipes/slide), `AmoyFeels.Jobs`
+  (wave-bridge over `Brutal.Concurrency`: handles, parallel-for, `DependsOn`).

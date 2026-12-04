@@ -17,8 +17,11 @@ navigation · player UI widgets (buttons, sliders, lists — gamepad-navigable) 
 text · dialogue/typewriter primitives · Box2D physics · save/load with versioned slots ·
 multi-clock time system (pause, slow-mo, fixed-step physics) · audio · asset containers ·
 crash reporting · OS permission seam · tilemaps + flipbook animation · tweening and a
-game-feel toolkit (camera follow, screen shake, parallax, particles) · a developer
-console and HUD overlay.
+game-feel toolkit (camera follow, screen shake, parallax, particles) · scene transitions
+(fade/wipes/slide) · materials & effects (blend modes, palette swap, flash/desaturate,
+custom shaders) · audio with volume buses (Master/Music/Sfx/Ui) and looping/fading music
+· a tolerant settings store · a job system (schedule, parallel-for, dependencies) · a
+developer console and HUD overlay.
 
 **Docs site:** guides and the full API reference are published at
 <https://engine.amoyfeels.com> — the API reference is generated from the engine's
@@ -64,7 +67,8 @@ The fastest orientation is the two built-in demo scenes, which together prove th
 - Press `1` for the 🎭 **visual novel card** — hi-res art, typewriter text, gamepad-navigable choices
 - Press `2` for the 🗺️ **pixel sandbox** — a tilemap world (480 tiles) with pixel-perfect camera, gamepad movement, sensor pickups and coin juice
 - `Esc` / gamepad `B` opens the **pause menu** — Resume, **Save Game**, **Load Game** (3 slots), Quit
-- `` ` `` console (try `save 0`, `load 0`, `time 0.5`, `panic test`) · `F1` HUD
+- `` ` `` console (try `save 0`, `load 0`, `time 0.5`, `panic test`, `volume sfx 0.5`,
+  `music calm`, `fx palette 2`, `transition wipeleft`) · `F1` HUD
 
 A minimal game skeleton looks like this (illustrative — the demo scenes are the
 complete, working reference):
@@ -95,8 +99,9 @@ while (!window.ShouldClose)
 ## Health checks
 
 Every subsystem ships a small smoke program under `engine/smoke/` (one per area:
-core/ECS, rendering, input, UI, text/story, physics, assets, audio, packs, save, time,
-crash log, permissions). They are headless
+core/ECS, rendering + materials, input, UI, text/story, physics, assets, audio + music,
+packs, save, time, crash log, permissions, settings, jobs, tilemaps, animation,
+tweening, game feel/transitions). They are headless
 where possible and exit 0 on success — run them after any environment change to confirm
 your machine is healthy:
 

@@ -24,7 +24,8 @@ first customer contract should target `1.0.0`.
   `AmoyFeels.UI`, `AmoyFeels.Text`, `AmoyFeels.Story`, `AmoyFeels.Save`,
   `AmoyFeels.Time`, `AmoyFeels.CrashLog`, `AmoyFeels.Permissions`,
   `AmoyFeels.Physics2D`, `AmoyFeels.Audio`, `AmoyFeels.Packs`, `AmoyFeels.Tilemaps`,
-  `AmoyFeels.Animate`, `AmoyFeels.Tween`, `AmoyFeels.Feel` (18 packages).
+  `AmoyFeels.Animate`, `AmoyFeels.Tween`, `AmoyFeels.Feel`, `AmoyFeels.Settings`,
+  `AmoyFeels.Jobs` (20 packages).
 - Public file formats (save format, asset pack format, bindings file format) —
   versioned independently; readers accept older versions (the save format ships with
   `AmoyFeels.Save` and carries its own version + migration hooks).

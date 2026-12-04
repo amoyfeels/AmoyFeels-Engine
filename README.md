@@ -44,7 +44,10 @@ Console commands worth trying: `save <slot>` / `load <slot>` (round-trips sandbo
 player, coins, score — and story position), `time <scale>` (slow-mo via `AmoyFeels.Time`
 clocks; the HUD shows per-clock scales), `panic <reason>` (writes a crash report via
 `AmoyFeels.CrashLog` and the game *survives* with a banner), `spawn`, `gravity`, `vsync`,
-`stats`, `quit`. The window is resizable (swapchain rebuilds live).
+`stats`, `quit`. Audio/effects/scene flow: `volume <bus> <v>` (Master/Music/Sfx/Ui),
+`music <off|calm|upbeat>`, `fx palette <idx>` / `fx flash`, and
+`transition <fade|wipeleft|wiperight|slideup>` — every scene change plays a transition.
+The window is resizable (swapchain rebuilds live).
 
 The 🗺️ sandbox is a **tilemap world** — 480 tiles with run-merged collision (37 static
 bodies), a flipbook walk-cycle player, parallax layers, deadzone camera follow, and
@@ -53,9 +56,9 @@ coin juice on pickup: screen shake + a particle burst + an OutBack scale-pop.
 ### Headless smokes (CI-friendly)
 
 One smoke per area under `engine/smoke/` — `dotnet run engine/smoke/CoreEcsSmoke.cs`
-and friends (core/ECS, rendering, input, UI, text/story, physics2D, tilemaps,
-animation, tweening, game feel, assets, audio, packs, save, time, crash log,
-permissions — plus the legacy 3D triangle smoke).
+and friends (core/ECS, rendering + materials, input, UI, text/story, physics2D, tilemaps,
+animation, tweening, game feel + transitions, assets, audio + music, packs, save, time,
+crash log, permissions, settings, jobs — plus the legacy 3D triangle smoke).
 Exit 0 = healthy.
 
 ## Packages
@@ -64,7 +67,7 @@ Exit 0 = healthy.
 |---|---|---|
 | `AmoyFeels.Core` | Game loop, `AppWindow` (GLFW), `InputState`, `TimeInfo`, `Log`, `Transform` | Brutal.Core/Glfw/Logging |
 | `AmoyFeels.Ecs` | `World`, `Entity`, struct components, `ISystem`, `SystemScheduler` (sparse sets, allocation-free queries) | Brutal.Collections |
-| `AmoyFeels.Render` | Vulkan 1.3 renderer: 2D sprite batch (dual filter modes, layers, pixel-perfect), resize, vsync, textures, ImGui debug overlay, legacy 3D path | Brutal.Vulkan/Vma/ShaderC |
+| `AmoyFeels.Render` | Vulkan 1.3 renderer: 2D sprite batch (dual filter modes, layers, pixel-perfect), **materials & effects** (blend modes, `Material2D` custom shader API + offline SPIR-V, palette swap, per-sprite flash/desaturate), resize, vsync, textures, ImGui debug overlay, legacy 3D path | Brutal.Vulkan/Vma/ShaderC |
 | `AmoyFeels.Input` | `InputHub` (gamepads + hotplug), `ActionMap` (rebinding, persisted), `FocusGraph` (UI nav) | Brutal.Glfw |
 | `AmoyFeels.UI` | Player UI widgets (`UiContext`: panel, label, button, slider, list) on the nav core | Render/Text/Input (stated exceptions) |
 | `AmoyFeels.Text` | `FontAtlas` (FreeType bake), `TextLayout` (wrap, quads) | Brutal.FreeType (natives) |
@@ -72,13 +75,15 @@ Exit 0 = healthy.
 | `AmoyFeels.Tilemaps` | `TileMap`/`TileSet`: layers, culled draw, run-merged collision, CSV/Tiled import | Render/Physics2D (stated exceptions) |
 | `AmoyFeels.Animate` | Flipbooks: `SpriteSheet`, `AnimationClip`, `Animator`, `YSort` | Brutal.Numerics |
 | `AmoyFeels.Tween` | `Tween`/`TweenManager`: 31 easings.net curves, `TweenMath` | Brutal.Numerics |
-| `AmoyFeels.Feel` | `CameraFollow2D`, `ScreenShake` (trauma), `Parallax`, `ParticleSystem2D` | Render (stated exception) |
+| `AmoyFeels.Feel` | `CameraFollow2D`, `ScreenShake` (trauma), `Parallax`, `ParticleSystem2D`, scene transitions (`TransitionController`) | Render/Tween (stated exceptions) |
 | `AmoyFeels.Save` | `SaveGame`/`SaveRegistry`/`SaveSlots`: versioned ECS snapshots, CRC + migrations | Ecs (stated exception) |
 | `AmoyFeels.Time` | `GameClock`, `TimeSystem` ("spawn another time"), `FixedStepAccumulator` | — |
+| `AmoyFeels.Jobs` | `JobSystem`/`JobHandle`: schedule, parallel-for, `DependsOn` dependencies | Brutal.Concurrency |
 | `AmoyFeels.CrashLog` | `CrashReporter`, `Panic`, breadcrumbs, unclean-shutdown detection | — |
 | `AmoyFeels.Permissions` | OS permission seam: `PermissionService` (Query/Request/OpenSettings), macOS TCC backend | — |
+| `AmoyFeels.Settings` | Tolerant settings store (`settings.ini`, platform config dirs, portable mode) + appliers | — |
 | `AmoyFeels.Physics2D` | `PhysicsWorld2D`: boxes/circles, sensors, raycasts, px→m conversion | Brutal.Box2D |
-| `AmoyFeels.Audio` | `AudioPlayer`: tones, WAV, listener | Brutal.OpenAl |
+| `AmoyFeels.Audio` | Audio buses (Master/Music/Sfx/Ui), `AudioPlayer` SFX, `MusicPlayer` (SDL3_mixer loops/fades) | Brutal.OpenAl / Brutal.Sdl.Mixer |
 | `AmoyFeels.Packs` | `PackWriter`/`PackReader`: ZLib asset container (CRC + name table) | Brutal.ZLib (natives) |
 | `AmoyFeels.Assets` | glTF → `RawMesh`, image → `RawTexture` (legacy — 3D era) | Brutal.Gltf/MeshOptimizer/Stb |
 | `AmoyFeels.Physics` | Jolt 3D (legacy — frozen with the 3D era) | Brutal.Jolt |

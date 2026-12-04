@@ -7,8 +7,8 @@
     AmoyFeels.Core   AmoyFeels.Render  AmoyFeels.UI     AmoyFeels.Save
     AmoyFeels.Ecs    AmoyFeels.Text    AmoyFeels.Input  AmoyFeels.Time
     AmoyFeels.Story  AmoyFeels.Audio   AmoyFeels.Packs  AmoyFeels.Physics2D
-    AmoyFeels.CrashLog  AmoyFeels.Permissions
-    AmoyFeels.Tilemaps AmoyFeels.Animate  AmoyFeels.Tween  AmoyFeels.Feel
+    AmoyFeels.CrashLog  AmoyFeels.Permissions  AmoyFeels.Settings
+    AmoyFeels.Tilemaps AmoyFeels.Animate  AmoyFeels.Tween  AmoyFeels.Feel  AmoyFeels.Jobs
     └──────────────┴──────────────┴───────────────┴───────────────┘
     Ahwoo.Brutal.*  (interop, memory, collections, maths, bindings)
 
@@ -22,7 +22,10 @@ reviewable place. **Stated exceptions** (documented in the consuming csproj):
 through the renderer and navigate through the focus graph). `AmoyFeels.Tilemaps` →
 `AmoyFeels.Render`/`AmoyFeels.Physics2D` (tile drawing and collision body building)
 and `AmoyFeels.Feel` → `AmoyFeels.Render` (camera, shake and particles draw through
-the renderer).
+the renderer) and `AmoyFeels.Tween` (transition easing), `AmoyFeels.Settings` →
+`AmoyFeels.Audio` (the `AudioBus` enum in `SettingsAppliers.ApplyAudio`), and
+`AmoyFeels.Jobs` wraps `Ahwoo.Brutal.Concurrency` as its executor (see the wave-bridge
+note below).
 
 ## The frame (DemoGame)
 
@@ -61,6 +64,12 @@ the renderer).
 - **Upstream pins**: exact `#:package Ahwoo.Brutal.X@...` versions copied from the
   sample headers into csproj `PackageReference`s; `samples/` are the BRUTAL reference
   implementations (read them, never edit them).
+- **Jobs (wave-bridge)**: `AmoyFeels.Jobs` adds the semantics (handles, `DependsOn`,
+  completion counting, exception capture) while `Ahwoo.Brutal.Concurrency` executes —
+  ready work is fed to its runners in waves; items with unmet dependencies are re-pended,
+  never blocked (a blocked runner would deadlock the upstream's queue drain).
+  **Frame rule: `JobSystem.CompleteAll()` before draw** — every job is finished before the
+  frame is submitted.
 - **Legacy (frozen, unsupported)**: 3D mesh/lambert path + `Mesh`/`Camera`,
   `AmoyFeels.Assets` (glTF), `AmoyFeels.Physics` (Jolt), `AmoyFeels.Net`.
 
@@ -92,7 +101,10 @@ the renderer).
    makes `new Tween(...)` a CS0118 compile error inside every `AmoyFeels.*` consumer
    (a sibling namespace beats a using-import in name resolution); the workaround is an
    alias (`using PopTween = AmoyFeels.Tween.Tween;`). Same family as the old
-   `Input`/`InputState` hazard.
+   `Input`/`InputState` hazard. **The lesson is now institutionalized** — M7 applied it
+   proactively twice: `SettingsStore.DirectoryPath` (not `Directory`, which would shadow
+   `System.IO.Directory`) and `TransitionController.Easing` (not `Ease`, which would
+   shadow the static `Tween.Ease`).
 6. **World-coordinate conventions flip silently — record and cross-check them.**
    Parallax layers are vertically anchored (scroll factors act horizontally; a Y factor
    leaves gaps at view extremes — see `Parallax`'s XML docs), and tilemaps use
@@ -115,20 +127,34 @@ the renderer).
 
 ## Future work (ordered)
 
-1. Content iteration remainder: autotiling; asset hot-reload from `AmoyFeels.Packs`;
-   data-driven prefabs (binary, no reflection).
-2. Materials/effects lane: blend modes, palette swap, custom shader API, offline
-   SPIR-V compilation.
-3. Audio remainder: music streaming + volume buses; `AmoyFeels.Jobs` over
-   `Brutal.Concurrency` (job scheduler wrapper).
-4. Scene transitions; settings system (persist video/audio/rebind settings).
-5. UI polish: shared input-edge snapshot (lesson 2), text input field, 9-slice panels.
-6. Ship kit remainder: per-platform packaging, notarization; Windows/Linux
-   verification + permission backends; real mic/camera *request* on macOS via objc
-   (today: query is real, request falls back to opening Settings).
-7. Docs site ops: pm2 auto-redeploy webhook for <https://engine.amoyfeels.com>.
+1. Windows/Linux verification (+ permission backends) and per-platform packaging /
+   notarization.
+2. Docs site ops: pm2 auto-redeploy webhook for <https://engine.amoyfeels.com>.
+3. Customer template + NuGet pack (package feed and starter project).
+4. Content iteration remainder: asset hot-reload from `AmoyFeels.Packs`.
+5. Music crossfade (loops + fades ship; crossfade is the remainder).
+6. Per-material effect params (per-sprite flash/desaturate ship today).
+7. Wipe-continues polish (v1 reveal mirrors the cover; continuing across is v2).
+8. Pathfinding (on top of `AmoyFeels.Tilemaps`).
+9. Smaller open items: autotiling, data-driven prefabs (binary, no reflection), shared
+   input-edge snapshot (lesson 2), text input field, 9-slice panels, real mic/camera
+   *request* on macOS via objc (query is real today).
 
 ## Milestone records
+
+**Done in milestone 7 (user-ordered program — materials/effects → audio → settings →
+transitions → jobs):** `AmoyFeels.Render` materials & effects (blend modes, `Material2D`
+custom shader API + offline SPIR-V via ShaderC, palette swap, per-sprite flash/desaturate
+— sprite vertex stride 32→40), `AmoyFeels.Audio` buses (Master/Music/Sfx/Ui with live
+gain re-application) + `MusicPlayer` (SDL3_mixer loops and Update-driven fades),
+`AmoyFeels.Settings` (tolerant `settings.ini` store: platform config dirs + portable
+mode, skipped-line counting, atomic saves, `SettingsAppliers.ApplyAudio`),
+`AmoyFeels.Feel` scene transitions (`TransitionController`: Fade/WipeLeft/WipeRight/
+SlideUp, eased via `AmoyFeels.Tween`, midpoint scene switch — every scene change in the
+demo plays one), `AmoyFeels.Jobs` (wave-bridge over `Brutal.Concurrency`: `JobSystem`/
+`JobHandle`, `ScheduleFor` parallel-for, `DependsOn`, `CompleteAll` before draw). Demo:
+`volume`/`music`/`fx`/`transition` console commands, music per scene. Naming lesson
+applied proactively twice (Settings.DirectoryPath, TransitionController.Easing).
 
 **Done in milestone 6 (basic engine complete):** `AmoyFeels.Tilemaps` (`TileSet`/
 `TileMap` layers, culled `VisibleRange` draw, greedy run-merged static collision, ATIL

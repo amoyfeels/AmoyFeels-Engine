@@ -28,7 +28,7 @@ library path — the engine hides this from your game.
 | **Painted / hi-res art** (visual novels, illustrated games) | ✅ Fractional scaling, bilinear filtering |
 | **Both in the SAME frame** | ✅ Filtering is per-texture: a Nearest pixel sprite and a Linear painted background coexist (proven in the renderer smoke and the VN + sandbox demo scenes) |
 | Layered compositing, per-sprite tint/opacity/flip/rotation | ✅ |
-| Text: hi-res and pixel | ✅ FreeType atlas, word wrap; works with either filter for the intended look |
+| Palette swap + flash/desaturate effects | ✅ Luminance-indexed palette strips (`Material2D`); per-sprite effect params |
 
 ## Input (gamepad-first)
 
@@ -43,14 +43,20 @@ library path — the engine hides this from your game.
 ## Engine subsystems
 
 Window + game loop · ECS (sparse sets, allocation-free queries) · 2D sprite renderer
-(Vulkan 1.3, batched, resize-safe, vsync control) · player UI widgets (panel, label,
-button, slider, list — gamepad-navigable) · text + dialogue/typewriter primitives ·
-tilemap layers (culled draw, run-merged collision bodies, CSV/Tiled import) · flipbook
-animation + y-sorting · tweening (31 easings.net curves) · game-feel toolkit (camera
-follow with deadzone/look-ahead, trauma-based screen shake, parallax layers, particle
-system — the demo's coin juice is the reference) · Box2D 2D physics (boxes/circles, sensors with events, raycasts) · save/load (versioned
-slots, CRC-verified, migration hooks) · multi-clock time system (pause, slow-mo,
-fixed-step physics) · audio (tones, WAV, listener) · asset containers (ZLib,
+(Vulkan 1.3, batched, resize-safe, vsync control) · **materials & effects** (blend
+modes, palette swap, per-sprite flash/desaturate, `Material2D` custom shader API with
+offline SPIR-V compilation) · player UI widgets (panel, label, button, slider, list —
+gamepad-navigable) · text + dialogue/typewriter primitives · tilemap layers (culled
+draw, run-merged collision bodies, CSV/Tiled import) · flipbook animation + y-sorting ·
+tweening (31 easings.net curves) · scene transitions (fade, wipes, slide) · game-feel
+toolkit (camera follow with deadzone/look-ahead, trauma-based screen shake, parallax
+layers, particle system — the demo's coin juice is the reference) · Box2D 2D physics
+(boxes/circles, sensors with events, raycasts) · save/load (versioned slots,
+CRC-verified, migration hooks) · multi-clock time system (pause, slow-mo, fixed-step
+physics) · audio with **volume buses** (Master/Music/Sfx/Ui) plus SFX and looping/fading
+music · tolerant settings store (platform config dirs, portable mode) · job system
+(schedule, parallel-for, dependencies — the frame itself is single-threaded; jobs are
+for heavy parallel work and are completed before draw) · asset containers (ZLib,
 CRC-verified) · crash reporting (breadcrumbs, panic reports) · OS permission seam ·
 developer console + HUD overlay (ImGui — *tools UI, not player UI*).
 
@@ -84,6 +90,9 @@ backends are pending. **Read [PERMISSIONS.md](PERMISSIONS.md) before shipping on
   *developer* console/HUD.
 - **Text range**: ASCII 32..126 baked into the atlas (extended Unicode planned).
 - **Texture mip chains** not generated (hi-res art scales without mips).
+- **Music plays one track at a time** — looping and fade in/out ship; crossfade is
+  planned.
+- **Effects are per-sprite** (flash/desaturate); per-material effect params are planned.
 - **Demo-level choices** (not engine limits): the demo keeps 3 save slots and restarts
   the VN typewriter reveal after a load (story position is saved at node level).
 - Legacy artifacts exist in the tree (3D mesh path, glTF loading, a networking layer)

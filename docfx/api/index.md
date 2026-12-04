@@ -10,12 +10,13 @@ The public `AmoyFeels.*` packages, generated from their XML doc comments.
 | `AmoyFeels.Input` | Gamepads, action maps, rebinding, UI focus navigation |
 | `AmoyFeels.Text` / `AmoyFeels.Story` | Font atlases, text layout; dialogue graphs and typewriter |
 | `AmoyFeels.Physics2D` | Box2D bodies, sensors, raycasts |
-| `AmoyFeels.Audio` | Tones, WAV playback, listener |
+| `AmoyFeels.Audio` | Audio buses (Master/Music/Sfx/Ui), SFX playback, music (loops, fades) |
 | `AmoyFeels.Packs` / `AmoyFeels.Save` | Asset containers; save/load with slots and migrations |
 | `AmoyFeels.UI` | Player-facing widgets on the focus-nav core |
-| `AmoyFeels.Time` / `AmoyFeels.Feel` | Clocks, fixed-step; camera follow, shake, parallax, particles |
+| `AmoyFeels.Time` / `AmoyFeels.Feel` | Clocks, fixed-step; camera follow, shake, parallax, particles, scene transitions |
 | `AmoyFeels.Tilemaps` / `AmoyFeels.Animate` / `AmoyFeels.Tween` | Tile layers + collision; flipbooks; easing/tweens |
 | `AmoyFeels.CrashLog` / `AmoyFeels.Permissions` | Crash reports and breadcrumbs; macOS TCC permissions |
+| `AmoyFeels.Settings` / `AmoyFeels.Jobs` | Tolerant settings store + appliers; job system (schedule, parallel-for, dependencies) |
 
 Not part of the public API (excluded on purpose): `AmoyFeels.DemoGame` (samples),
 `AmoyFeels.Assets` / `AmoyFeels.Physics` (frozen 3D-era legacy), `AmoyFeels.Net` (frozen —
