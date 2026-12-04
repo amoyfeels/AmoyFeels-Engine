@@ -25,6 +25,7 @@ using AmoyFeels;
 using AmoyFeels.CrashLog;
 using AmoyFeels.DemoGame;
 using AmoyFeels.Feel;
+using AmoyFeels.GameLink;
 using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.Save;
@@ -95,6 +96,13 @@ sealed class Game : IDisposable
     readonly Queue<string> _logTail = new();
     string? _panicMessage;
     string? _lastCrashReport;
+
+    // GameLink (AmoyFeels.GameLink): localhost stats/console seam for the Panel tool and
+    // agents. Commands arrive on the link's HTTP thread and are queued; the frame loop
+    // pumps them (LinkOptions.Marshal) so every verb runs on the main thread exactly
+    // like the in-game console's.
+    LinkServer? _link;
+    readonly Queue<Action> _linkQueue = new();
 
     // Scene transitions (AmoyFeels.Feel): cover -> midpoint switch -> reveal, advanced on
     // the ui clock so they finish while gameplay is paused. Kind is set by `transition <kind>`.
@@ -236,6 +244,58 @@ sealed class Game : IDisposable
         };
         _console.Print("AmoyFeels console ready — try: scene sandbox, spawn 5, stats"u8);
 
+        // GameLink (AmoyFeels.GameLink): the Panel/agent seam — the SAME verb bodies the
+        // console runs (the *Core methods), marshalled onto the main thread each frame.
+        // Enabled policy: DEBUG builds on, Release off (LinkOptions.BuildDefaultEnabled);
+        // AMOY_GAMELINK=0 disables, AMOY_GAMELINK=1 forces on.
+        var linkEnv = Environment.GetEnvironmentVariable("AMOY_GAMELINK");
+        var linkEnabled = linkEnv switch
+        {
+            "0" => false,
+            "1" => true,
+            _ => LinkOptions.BuildDefaultEnabled,
+        };
+        var linkVerbs = new VerbRegistry();
+        linkVerbs.Register("stats", "stats", "Print fps, scene, story/coin state", _ => StatsCore());
+        linkVerbs.Register("volume", "volume <master|music|sfx|ui> <0..1>", "Set a bus volume", a =>
+        {
+            var p = SplitArgs(a);
+            return VolumeCore(p.Length > 0 ? p[0] : "master", p.Length > 1 ? p[1] : "1");
+        });
+        linkVerbs.Register("music", "music <off|calm|upbeat>", "Play music", a =>
+        {
+            var p = SplitArgs(a);
+            return MusicCore(p.Length > 0 ? p[0] : "off");
+        });
+        linkVerbs.Register("fx", "fx palette <0-3> | fx flash", "Effects", a =>
+        {
+            var p = SplitArgs(a);
+            return FxCore(p.Length > 0 ? p[0] : "", p.Length > 1 ? p[1] : "");
+        });
+        linkVerbs.Register("transition", "transition <fade|wipeleft|wiperight|slideup>",
+            "Preview a scene-transition kind", a =>
+        {
+            var p = SplitArgs(a);
+            return TransitionCore(p.Length > 0 ? p[0] : "fade");
+        });
+        linkVerbs.Register("stress", "stress <n|auto|0>", "Stress field", a =>
+        {
+            var p = SplitArgs(a);
+            return StressCore(p.Length > 0 ? p[0] : "2000");
+        });
+        linkVerbs.Register("quit", "quit", "Close the game", _ => QuitCore());
+
+        _link = new LinkServer(new LinkOptions
+        {
+            Enabled = linkEnabled,
+            Name = "AmoyFeels DemoGame",
+            Version = "0.1.0",
+            Marshal = a => { lock (_linkQueue) _linkQueue.Enqueue(a); },
+        }, PollLinkStats, linkVerbs);
+        _link.Start();
+        if (_link.Running)
+            Console.WriteLine($"gamelink: http://127.0.0.1:{_link.Port}/ (token {_link.Token})");
+
         // Self-test hook (ANVIL_SELFTEST=1): real command lines + injected input, stdout-visible.
         if (Environment.GetEnvironmentVariable("ANVIL_SELFTEST") == "1")
         {
@@ -317,6 +377,16 @@ sealed class Game : IDisposable
             _time!.Tick(realDelta);
             _music?.Update(_ui!.Delta); // M7-2: music fades advance on the ui clock
             _transition?.Update(_ui!.Delta); // M7-4: transitions too (they finish while paused)
+
+            // GameLink verbs queued by the link's HTTP thread run here, on the main thread.
+            while (true)
+            {
+                Action? linkAction = null;
+                lock (_linkQueue) _linkQueue.TryDequeue(out linkAction);
+                if (linkAction is null)
+                    break;
+                linkAction();
+            }
 
             // The gameplay clock carries the user scale plus a coin hit-stop; the ui clock
             // is the second time that keeps menus alive while gameplay is frozen.
@@ -492,7 +562,10 @@ sealed class Game : IDisposable
     void SceneCommand(string name = "vn") => TransitionTo(name);
 
     [TerminalAction("transition", "Preview a scene-transition kind used by scene switches: transition <fade|wipeleft|wiperight|slideup>")]
-    void TransitionCommand(string kind = "fade")
+    void TransitionCommand(string kind = "fade") => _console?.Print(TransitionCore(kind));
+
+    /// <summary>Transition verb body (console + GameLink share it). Returns the printed line.</summary>
+    string TransitionCore(string kind)
     {
         var parsed = kind.ToLowerInvariant() switch
         {
@@ -503,14 +576,11 @@ sealed class Game : IDisposable
             _ => null,
         };
         if (parsed is null)
-        {
-            _console?.Print($"transition: unknown '{kind}' (use fade, wipeleft, wiperight or slideup)");
-            return;
-        }
+            return $"transition: unknown '{kind}' (use fade, wipeleft, wiperight or slideup)";
 
         _transitionKind = parsed.Value;
         StartTransition(null); // live preview with no scene switch; scene switches now use this kind
-        _console?.Print($"transition: preview {kind.ToLowerInvariant()} (scene switches now use it)");
+        return $"transition: preview {kind.ToLowerInvariant()} (scene switches now use it)";
     }
 
     [TerminalAction("gravity", "Set sandbox gravity Y in m/s^2: gravity <y>")]
@@ -537,25 +607,24 @@ sealed class Game : IDisposable
     }
 
     [TerminalAction("stress", "Stress field: stress <n|auto|0> (auto = ramp benchmark, 0 = clear)")]
-    void StressCommand(string arg = "2000")
+    void StressCommand(string arg = "2000") => _console?.Print(StressCore(arg));
+
+    /// <summary>Stress verb body (console + GameLink share it). Returns the printed line.</summary>
+    string StressCore(string arg)
     {
         if (arg.Equals("auto", StringComparison.OrdinalIgnoreCase))
         {
             StartStressBenchmark();
-            _console?.Print("stress auto: ramping — watch stdout / press F2 for stats");
-            return;
+            return "stress auto: ramping — watch stdout / press F2 for stats";
         }
 
         if (!int.TryParse(arg, System.Globalization.NumberStyles.Integer,
                 System.Globalization.CultureInfo.InvariantCulture, out var n) || n < 0)
-        {
-            _console?.Print($"stress: cannot parse '{arg}' (use stress 2000, stress 0 or stress auto)");
-            return;
-        }
+            return $"stress: cannot parse '{arg}' (use stress 2000, stress 0 or stress auto)";
 
         _stress!.SetCount(n);
-        _console?.Print($"stress: {_stress.Count} sprites");
         Log.Info($"stress count: {_stress.Count}");
+        return $"stress: {_stress.Count} sprites";
     }
 
     /// <summary>F3 / `stress auto`: enter the stress scene and start the auto-ramp benchmark.</summary>
@@ -590,9 +659,38 @@ sealed class Game : IDisposable
     }
 
     [TerminalAction("stats", "Print fps, scene, story/coin state")]
-    void StatsCommand()
+    void StatsCommand() => _console?.Print(StatsCore());
+
+    /// <summary>Stats verb body (console + GameLink share it). Returns the printed line.</summary>
+    string StatsCore() =>
+        $"fps {_smoothedFps:F0} | scene {SceneName()} | {_scene!.Status} | sandbox {(_sandbox is { } s ? s.Status : "-")}";
+
+    /// <summary>Whitespace-splitting for GameLink verb arguments (the registry gets one string).</summary>
+    static string[] SplitArgs(string s) =>
+        s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>GameLink /stats poll: renderer + scene counters + GC, filled explicitly (no reflection).</summary>
+    StatsSnapshot PollLinkStats()
     {
-        _console?.Print($"fps {_smoothedFps:F0} | scene {SceneName()} | {_scene!.Status} | sandbox {(_sandbox is { } s ? s.Status : "-")}");
+        GetSceneCounts(out var entities, out var bodies, out var particles);
+        var rs = _renderer!.Stats;
+        return new StatsSnapshot
+        {
+            Fps = _smoothedFps,
+            FrameMs = _updateMs + _drawMs,
+            DrawCalls = rs.DrawCalls,
+            Batches = rs.Batches,
+            Sprites = rs.SpritesDrawn,
+            TextureBinds = rs.TextureBinds,
+            Vertices = rs.Vertices,
+            Indices = rs.Indices,
+            Entities = entities,
+            Bodies = bodies,
+            Particles = particles,
+            ManagedBytes = GC.GetTotalMemory(false),
+            GameName = "AmoyFeels DemoGame",
+            Frame = rs.Frames,
+        };
     }
 
     [TerminalAction("vsync", "Toggle vsync: vsync <on|off>")]
@@ -649,10 +747,13 @@ sealed class Game : IDisposable
     }
 
     [TerminalAction("quit", "Close the game")]
-    void QuitCommand()
+    void QuitCommand() => _console?.Print(QuitCore());
+
+    /// <summary>Quit verb body (console + GameLink share it). Returns the printed line.</summary>
+    string QuitCore()
     {
-        _console?.Print("quitting");
         _window!.Native.ShouldClose = true;
+        return "quitting";
     }
 
     [TerminalAction("save", "Save the game to a slot: save <slot>")]
@@ -662,28 +763,25 @@ sealed class Game : IDisposable
     void LoadCommand(int slot = 0) => LoadFromSlot(Math.Clamp(slot, 0, SaveState.SlotCount - 1));
 
     [TerminalAction("fx", "Effects: fx palette <0-3> | fx flash")]
-    void FxCommand(string what = "", string arg = "")
+    void FxCommand(string what = "", string arg = "") => _console?.Print(FxCore(what, arg));
+
+    /// <summary>Effects verb body (console + GameLink share it). Returns the printed line.</summary>
+    string FxCore(string what, string arg)
     {
         switch (what)
         {
             case "palette":
                 if (!int.TryParse(arg, System.Globalization.NumberStyles.Integer,
                         System.Globalization.CultureInfo.InvariantCulture, out var idx) || idx is < 0 or > 3)
-                {
-                    _console?.Print("fx: usage: fx palette <0-3>");
-                    return;
-                }
+                    return "fx: usage: fx palette <0-3>";
 
                 _sandbox?.SetPalette(idx);
-                _console?.Print(idx == 0 ? "fx: palette off" : $"fx: palette {idx}");
-                break;
+                return idx == 0 ? "fx: palette off" : $"fx: palette {idx}";
             case "flash":
                 _sandbox?.FlashPlayer();
-                _console?.Print("fx: flash");
-                break;
+                return "fx: flash";
             default:
-                _console?.Print("fx: usage: fx palette <0-3> | fx flash");
-                break;
+                return "fx: usage: fx palette <0-3> | fx flash";
         }
     }
 
@@ -714,46 +812,43 @@ sealed class Game : IDisposable
     // ---- M7-2 audio: volume buses + music (console commands, scene tracks, selftest probe) ----
 
     [TerminalAction("volume", "Set a bus volume: volume <master|music|sfx|ui> <0..1>")]
-    void VolumeCommand(string bus = "master", string value = "1")
+    void VolumeCommand(string bus = "master", string value = "1") => _console?.Print(VolumeCore(bus, value));
+
+    /// <summary>Volume verb body (console + GameLink share it). Returns the printed line.</summary>
+    string VolumeCore(string bus, string value)
     {
         if (!TryParseBus(bus, out var b))
-        {
-            _console?.Print("volume: unknown bus (use master, music, sfx or ui)");
-            return;
-        }
+            return "volume: unknown bus (use master, music, sfx or ui)";
 
         // Culture-safe parse (the terminal's own float parsing is culture-sensitive upstream).
         if (!float.TryParse(value, System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var v))
-        {
-            _console?.Print($"volume: cannot parse '{value}' (use e.g. volume music 0.5)");
-            return;
-        }
+            return $"volume: cannot parse '{value}' (use e.g. volume music 0.5)";
 
         v = Math.Clamp(v, 0f, 1f);
         _audio?.SetBusVolume(b, v);
         _music?.SetBusVolume(b, v);
-        _console?.Print($"volume: {bus.ToLowerInvariant()} = {v:F1}");
+        return $"volume: {bus.ToLowerInvariant()} = {v:F1}";
     }
 
     [TerminalAction("music", "Play music: music <off|calm|upbeat>")]
-    void MusicCommand(string track = "off")
+    void MusicCommand(string track = "off") => _console?.Print(MusicCore(track));
+
+    /// <summary>Music verb body (console + GameLink share it). Returns the printed line.</summary>
+    string MusicCore(string track)
     {
         switch (track.ToLowerInvariant())
         {
             case "off":
                 _currentMusic = null;
                 _music?.Stop(0.5f);
-                _console?.Print("music: fading out");
-                break;
+                return "music: fading out";
             case "calm":
             case "upbeat":
                 PlayMusicTrack(track, 0.5f);
-                _console?.Print($"music: {track} (loop)");
-                break;
+                return $"music: {track} (loop)";
             default:
-                _console?.Print("music: unknown track (use off, calm or upbeat)");
-                break;
+                return "music: unknown track (use off, calm or upbeat)";
         }
     }
 
@@ -889,7 +984,7 @@ sealed class Game : IDisposable
 
         if (newest < 0)
         {
-            _console?.Print("continue: no valid save");
+            _console?.Print("continue: no valid save"u8);
             return;
         }
 
@@ -899,6 +994,7 @@ sealed class Game : IDisposable
     /// <summary>Keeps the last ~20 log lines for the crash report's log-tail section.</summary>
     void Trace(string line)
     {
+        _link?.Log("info", line); // the link's ring buffer (GET /logs) mirrors the trace
         _logTail.Enqueue(line);
         while (_logTail.Count > 20)
             _logTail.Dequeue();
@@ -993,6 +1089,7 @@ sealed class Game : IDisposable
         _console?.Dispose();   // draws through the overlay's context — dispose first
         _renderer?.Dispose();  // owns the overlay (context, backend, render pass)
         _window?.Dispose();
+        _link?.Dispose();   // removes the gamelinks discovery file
         _hub?.Dispose();
         _music?.Dispose();
         _audio?.Dispose();

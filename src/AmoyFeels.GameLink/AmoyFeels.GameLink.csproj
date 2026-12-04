@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>AmoyFeels.GameLink</RootNamespace>
+    <!-- AOT-safe by design (no reflection); the analyzers enforce it on this code. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- STATED REFERENCE EXCEPTION (engine/ARCHITECTURE.md): NONE — this package is
+         BCL-only by design (HttpListener + System.Text.Json DOM/writer, both AOT-safe)
+         so the game-side link payload stays lean. No engine package is referenced;
+         callers push stats/logs through the callbacks and VerbRegistry. -->
+  </ItemGroup>
+
+</Project>
