@@ -126,10 +126,28 @@ public sealed partial class Renderer
         _spriteHalfH = height * 0.5f;
         _spritePixelPerfect = camera.PixelPerfect;
 
-        // Screen px (y-down) → Vulkan clip: y=0 (top) must map to NDC −1 (Vulkan's top),
-        // y=H to +1. CreateOrthographicOffCenter(left, right, bottom, top) maps bottom→−1,
-        // top→+1, so bottom=0 and top=height. (Swapped args here once — mirrored the frame.)
-        _spriteProj = float4x4.CreateOrthographicOffCenter(0, width, 0, height, 0, 1);
+        // Screen px (y-down) → Vulkan clip: y=0 (top) → NDC −1 (Vulkan's top), y=H → +1.
+        // CreateOrthographicOffCenter(left, right, bottom, top) maps bottom→−1, top→+1,
+        // so bottom=0, top=height. Swapped args once — mirrored every scene; the
+        // orientation guard below exists so that never returns silently.
+        _spriteProj = BuildSpriteProjection(width, height);
+    }
+
+    private static float4x4 BuildSpriteProjection(int width, int height) =>
+        float4x4.CreateOrthographicOffCenter(0, width, 0, height, 0, 1);
+
+    /// <summary>
+    /// Regression guard: throws unless y=0 (top) maps to NDC −1 and y=height to +1 in
+    /// the 2D projection. Used by the demo selftest; cheap enough to call whenever.
+    /// </summary>
+    public void VerifySpriteProjectionOrientation(int width, int height)
+    {
+        var proj = BuildSpriteProjection(width, height);
+        var top = float4.Transform(new float4(0, 0, 0, 1), proj);
+        var bottom = float4.Transform(new float4(0, height, 0, 1), proj);
+        if (top.Y >= 0 || bottom.Y <= 0)
+            throw new InvalidOperationException(
+                $"2D projection orientation broken: top maps to NDC y {top.Y}, bottom to {bottom.Y} (expected -1 / +1).");
     }
 
     /// <summary>Uploads RGBA8 pixels and allocates the two 2D descriptor sets for a texture.</summary>

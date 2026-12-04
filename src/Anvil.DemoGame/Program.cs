@@ -109,6 +109,8 @@ sealed class Game : IDisposable
         // Self-test hook (ANVIL_SELFTEST=1): real command lines + injected input, stdout-visible.
         if (Environment.GetEnvironmentVariable("ANVIL_SELFTEST") == "1")
         {
+            _renderer.VerifySpriteProjectionOrientation(_window.Size.X, _window.Size.Y);
+            Console.WriteLine("selftest: projection orientation OK (top -> NDC -1)");
             _selftest = new Selftest(_vn, _sandbox, cmd =>
             {
                 Console.WriteLine($"selftest submit: {cmd}");
