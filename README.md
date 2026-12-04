@@ -11,6 +11,10 @@ customer-facing guides (start with
 [GETTING-STARTED](docs/customer/GETTING-STARTED.md), and read
 [LICENSING-AND-ATTRIBUTION](docs/customer/LICENSING-AND-ATTRIBUTION.md) before shipping).
 
+📚 **Documentation site:** <https://engine.amoyfeels.com> — guides and the full API
+reference (generated from the engine's XML comments with DocFX; build it locally per
+[`docfx/README.md`](docfx/README.md)).
+
 **Design rule: AOT-safe by construction.** No reflection anywhere in engine code, so the
 whole engine ships as native binaries (`dotnet publish -p:PublishAot=true`) — fast startup,
 no JIT, and no decompilable IL (see `upstream/` for why that rule exists).
@@ -31,7 +35,7 @@ search-path quirk on macOS Apple silicon — see its header).
 | Input | Action |
 |---|---|
 | Arrows / d-pad / stick + `A`·`Space`·`Enter`, mouse hover + click | Menu navigation (gamepad-first, `FocusGraph` + `AmoyFeels.UI`) |
-| `1` / `2` (or console `scene vn` / `scene sandbox`) | 🎭 Visual-novel card / 🗺️ pixel sandbox |
+| `1` / `2` (or console `scene vn` / `scene sandbox`) | 🎭 Visual-novel card / 🗺️ pixel sandbox (tilemap world) |
 | `Esc` / gamepad `B` | **Pause menu** — Resume, **Save Game**, **Load Game** (3 slots), Quit to Menu, Quit Game |
 | `` ` `` | Developer console |
 | `F1` | Toggle HUD (FPS, clocks, coins) |
@@ -42,11 +46,16 @@ clocks; the HUD shows per-clock scales), `panic <reason>` (writes a crash report
 `AmoyFeels.CrashLog` and the game *survives* with a banner), `spawn`, `gravity`, `vsync`,
 `stats`, `quit`. The window is resizable (swapchain rebuilds live).
 
+The 🗺️ sandbox is a **tilemap world** — 480 tiles with run-merged collision (37 static
+bodies), a flipbook walk-cycle player, parallax layers, deadzone camera follow, and
+coin juice on pickup: screen shake + a particle burst + an OutBack scale-pop.
+
 ### Headless smokes (CI-friendly)
 
 One smoke per area under `engine/smoke/` — `dotnet run engine/smoke/CoreEcsSmoke.cs`
-and friends (core/ECS, rendering, input, UI, text/story, physics2D, assets, audio,
-packs, save, time, crash log, permissions — plus the legacy 3D triangle smoke).
+and friends (core/ECS, rendering, input, UI, text/story, physics2D, tilemaps,
+animation, tweening, game feel, assets, audio, packs, save, time, crash log,
+permissions — plus the legacy 3D triangle smoke).
 Exit 0 = healthy.
 
 ## Packages
@@ -60,6 +69,10 @@ Exit 0 = healthy.
 | `AmoyFeels.UI` | Player UI widgets (`UiContext`: panel, label, button, slider, list) on the nav core | Render/Text/Input (stated exceptions) |
 | `AmoyFeels.Text` | `FontAtlas` (FreeType bake), `TextLayout` (wrap, quads) | Brutal.FreeType (natives) |
 | `AmoyFeels.Story` | VN dialogue: `DialogueGraph`, `DialogueRunner` (typewriter, choices) | — |
+| `AmoyFeels.Tilemaps` | `TileMap`/`TileSet`: layers, culled draw, run-merged collision, CSV/Tiled import | Render/Physics2D (stated exceptions) |
+| `AmoyFeels.Animate` | Flipbooks: `SpriteSheet`, `AnimationClip`, `Animator`, `YSort` | Brutal.Numerics |
+| `AmoyFeels.Tween` | `Tween`/`TweenManager`: 31 easings.net curves, `TweenMath` | Brutal.Numerics |
+| `AmoyFeels.Feel` | `CameraFollow2D`, `ScreenShake` (trauma), `Parallax`, `ParticleSystem2D` | Render (stated exception) |
 | `AmoyFeels.Save` | `SaveGame`/`SaveRegistry`/`SaveSlots`: versioned ECS snapshots, CRC + migrations | Ecs (stated exception) |
 | `AmoyFeels.Time` | `GameClock`, `TimeSystem` ("spawn another time"), `FixedStepAccumulator` | — |
 | `AmoyFeels.CrashLog` | `CrashReporter`, `Panic`, breadcrumbs, unclean-shutdown detection | — |
@@ -70,7 +83,7 @@ Exit 0 = healthy.
 | `AmoyFeels.Assets` | glTF → `RawMesh`, image → `RawTexture` (legacy — 3D era) | Brutal.Gltf/MeshOptimizer/Stb |
 | `AmoyFeels.Physics` | Jolt 3D (legacy — frozen with the 3D era) | Brutal.Jolt |
 | `AmoyFeels.Net` | `NetServer`/`NetClient` (frozen — product is offline-only) | Brutal.RakNet |
-| `AmoyFeels.DemoGame` | The demo game: menu, pause, save/load, 🎭 VN card + 🗺️ pixel sandbox | — |
+| `AmoyFeels.DemoGame` | The demo game: menu, pause, save/load, 🎭 VN card + 🗺️ tilemap sandbox with juice | — |
 
 ## NativeAOT (anti-reverse-engineering)
 

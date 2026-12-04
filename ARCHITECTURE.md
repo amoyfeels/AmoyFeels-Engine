@@ -8,6 +8,7 @@
     AmoyFeels.Ecs    AmoyFeels.Text    AmoyFeels.Input  AmoyFeels.Time
     AmoyFeels.Story  AmoyFeels.Audio   AmoyFeels.Packs  AmoyFeels.Physics2D
     AmoyFeels.CrashLog  AmoyFeels.Permissions
+    AmoyFeels.Tilemaps AmoyFeels.Animate  AmoyFeels.Tween  AmoyFeels.Feel
     └──────────────┴──────────────┴───────────────┴───────────────┘
     Ahwoo.Brutal.*  (interop, memory, collections, maths, bindings)
 
@@ -18,7 +19,10 @@ DemoGame, so every package builds and tests standalone and the seams stay in one
 reviewable place. **Stated exceptions** (documented in the consuming csproj):
 `AmoyFeels.Save` → `AmoyFeels.Ecs` (it serializes the `World`) and
 `AmoyFeels.UI` → `AmoyFeels.Render`/`AmoyFeels.Text`/`AmoyFeels.Input` (widgets draw
-through the renderer and navigate through the focus graph).
+through the renderer and navigate through the focus graph). `AmoyFeels.Tilemaps` →
+`AmoyFeels.Render`/`AmoyFeels.Physics2D` (tile drawing and collision body building)
+and `AmoyFeels.Feel` → `AmoyFeels.Render` (camera, shake and particles draw through
+the renderer).
 
 ## The frame (DemoGame)
 
@@ -80,6 +84,21 @@ through the renderer and navigate through the focus graph).
    = ad-hoc identity; moving/replacing the binary can reset grants). See
    [`docs/customer/PERMISSIONS.md`](docs/customer/PERMISSIONS.md) — this is customer-
    facing documentation, not an implementation detail.
+4. **Never report a commit hash without reading it back from `git log`.** A lane once
+   closed out with a hash copied from inherited history instead of its own commit —
+   self-reported, repaired, parent-verified. Verifying your own close-out is the step
+   you may never skip; the `git log` readback is part of reporting.
+5. **Never name a package exactly like its primary type.** `AmoyFeels.Tween.Tween`
+   makes `new Tween(...)` a CS0118 compile error inside every `AmoyFeels.*` consumer
+   (a sibling namespace beats a using-import in name resolution); the workaround is an
+   alias (`using PopTween = AmoyFeels.Tween.Tween;`). Same family as the old
+   `Input`/`InputState` hazard.
+6. **World-coordinate conventions flip silently — record and cross-check them.**
+   Parallax layers are vertically anchored (scroll factors act horizontally; a Y factor
+   leaves gaps at view extremes — see `Parallax`'s XML docs), and tilemaps use
+   row 0 = TOP of the map in the Y-up world, with Tiled CSV import 1-based (CSV cell
+   `n` → tile `n−1`; ≤ 0 = empty, so our raw tile 0 must be written as 1 — see
+   `AmoyFeels.Tilemaps` XML docs).
 
 ## Verification
 
@@ -96,15 +115,31 @@ through the renderer and navigate through the focus graph).
 
 ## Future work (ordered)
 
-1. Tilemap layers + autotiling; flipbook animation; screen shake/tweens/particles
-   (game-feel remainder), y-sorting for top-down.
-2. Asset hot-reload from `AmoyFeels.Packs`; data-driven prefabs (binary, no reflection).
-3. Ship kit remainder: per-platform packaging, settings save, notarization;
-   Windows/Linux permission backends; real mic/camera *request* on macOS via objc
+1. Content iteration remainder: autotiling; asset hot-reload from `AmoyFeels.Packs`;
+   data-driven prefabs (binary, no reflection).
+2. Materials/effects lane: blend modes, palette swap, custom shader API, offline
+   SPIR-V compilation.
+3. Audio remainder: music streaming + volume buses; `AmoyFeels.Jobs` over
+   `Brutal.Concurrency` (job scheduler wrapper).
+4. Scene transitions; settings system (persist video/audio/rebind settings).
+5. UI polish: shared input-edge snapshot (lesson 2), text input field, 9-slice panels.
+6. Ship kit remainder: per-platform packaging, notarization; Windows/Linux
+   verification + permission backends; real mic/camera *request* on macOS via objc
    (today: query is real, request falls back to opening Settings).
-4. UI polish: shared input-edge snapshot (lesson 2), text input field, 9-slice panels.
+7. Docs site ops: pm2 auto-redeploy webhook for <https://engine.amoyfeels.com>.
 
 ## Milestone records
+
+**Done in milestone 6 (basic engine complete):** `AmoyFeels.Tilemaps` (`TileSet`/
+`TileMap` layers, culled `VisibleRange` draw, greedy run-merged static collision, ATIL
+map save/load + Tiled CSV import), `AmoyFeels.Animate` (`SpriteSheet` flipbooks,
+clock-agnostic `Animator` clips, `YSort`), `AmoyFeels.Tween` (31 easings.net curves,
+`TweenManager`, `TweenMath`), `AmoyFeels.Feel` (`CameraFollow2D` deadzone/look-ahead,
+deterministic trauma `ScreenShake`, `Parallax`, `ParticleSystem2D` emission-order
+pool). Demo sandbox upgraded to a tilemap world (480 tiles, 37 run-merged collision
+bodies) with flipbook player, parallax layers, camera follow and coin juice (shake +
+particle burst + OutBack pop). Docs site <https://engine.amoyfeels.com> (DocFX,
+generated from XML comments).
 
 **Done in milestone 5 (productisation):** rebrand to AmoyFeels Engine (namespaces
 `AmoyFeels.*`), `AmoyFeels.Save` (versioned slots, CRC, migrations),

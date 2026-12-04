@@ -45,7 +45,10 @@ library path — the engine hides this from your game.
 Window + game loop · ECS (sparse sets, allocation-free queries) · 2D sprite renderer
 (Vulkan 1.3, batched, resize-safe, vsync control) · player UI widgets (panel, label,
 button, slider, list — gamepad-navigable) · text + dialogue/typewriter primitives ·
-Box2D 2D physics (boxes/circles, sensors with events, raycasts) · save/load (versioned
+tilemap layers (culled draw, run-merged collision bodies, CSV/Tiled import) · flipbook
+animation + y-sorting · tweening (31 easings.net curves) · game-feel toolkit (camera
+follow with deadzone/look-ahead, trauma-based screen shake, parallax layers, particle
+system — the demo's coin juice is the reference) · Box2D 2D physics (boxes/circles, sensors with events, raycasts) · save/load (versioned
 slots, CRC-verified, migration hooks) · multi-clock time system (pause, slow-mo,
 fixed-step physics) · audio (tones, WAV, listener) · asset containers (ZLib,
 CRC-verified) · crash reporting (breadcrumbs, panic reports) · OS permission seam ·

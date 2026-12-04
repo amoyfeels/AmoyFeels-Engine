@@ -6,8 +6,8 @@ obligations **pass through to any game you build with this engine**. This docume
 explains what that means in plain language. (Not legal advice — have your counsel
 review your release checklist.)
 
-The authoritative text is the [BRUTAL License v1.0](../../../LICENSE.txt) in the
-repository root; section references below point at it.
+The authoritative text is the **BRUTAL License v1.0** (`LICENSE.txt` in the repository
+root); section references below point at it.
 
 ## The chain, in one sentence
 
@@ -19,7 +19,7 @@ using BRUTAL.
 
 ## What YOUR shipped game must do
 
-Three conditions (quoted verbatim from [LICENSE.txt](../../../LICENSE.txt)):
+Three conditions (quoted verbatim from `LICENSE.txt`, repository root):
 
 1. **§2.1 — Credits notice.** *"The above copyright notice shall be included in the
    Credits screen or equivalent for all copies of the Product."* The notice to include:
@@ -48,7 +48,7 @@ all copies or substantial portions of the Software."*
 
 ## Waivers and commercial licences (handled by Ahwoo, not us)
 
-From BRUTAL's [CONTRIBUTING.md](../../../CONTRIBUTING.md): *"For a logo waiver (for
+From BRUTAL's `CONTRIBUTING.md` (repository root): *"For a logo waiver (for
 example non-profit projects, or where the logo would get in the way of the product's
 purpose) or a separate commercial licence, contact Ahwoo at **brutal@ahwoo.com**."*
 Any waiver must come **in writing from Ahwoo Limited** (§2.2).
@@ -74,7 +74,7 @@ support entitlements) is separate from BRUTAL's.
 
 > ⚠️ TODO(THE BUSINESS DECISION): the commercial terms of AmoyFeels Engine are not
 > set yet. Until they are: **contact AmoyFeels** (placeholder — fill in the official
-> contact channel). See [../ENGINE_LICENSE.md](../ENGINE_LICENSE.md).
+> contact channel). See `ENGINE_LICENSE.md` in the engine root of the repository.
 
 ## Your shipping checklist (summary)
 

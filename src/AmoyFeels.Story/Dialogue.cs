@@ -46,7 +46,7 @@ public sealed class DialogueGraph
 {
     private readonly Dictionary<string, DialogueNode> _nodes = new();
 
-    /// <summary>Node that <see cref="DialogueRunner.Start()"/> uses when no id is given. Empty = unset.</summary>
+    /// <summary>Node that <see cref="DialogueRunner.Start"/> uses when no id is given. Empty = unset.</summary>
     public string StartNodeId { get; set; } = string.Empty;
 
     public void Add(DialogueNode node)
