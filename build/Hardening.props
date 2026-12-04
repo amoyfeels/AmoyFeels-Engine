@@ -1,0 +1,71 @@
+<Project>
+  <!--
+    AmoyFeels hardened-release settings. OPT-IN: nothing here applies unless the
+    build passes -p:AmoyFeelsHardened=true AND imports this file:
+
+        dotnet publish <game>.csproj -c Release -r <rid> \
+          -p:AmoyFeelsHardened=true \
+          -p:CustomAfterMicrosoftCommonProps=/abs/path/to/engine/build/Hardening.props
+
+    (engine/build/publish-matrix.sh wraps exactly this.) Normal dev builds are
+    untouched — the gate below strips every property and item.
+
+    HONEST "applied vs not applicable" notes live in engine/docs/customer/INSTALL.md.
+    Only claim a flag here if it actually reaches the toolchain; anything that
+    would silently do nothing is left out on purpose.
+
+    Layers:
+      1. NativeAOT          — the base anti-RE layer: native machine code, no IL on
+                              disk to feed ILSpy-style decompilers. (PublishAot.)
+      2. Metadata diet      — no stack-trace strings, no debugger/event plumbing.
+                              Trade-off: exception stack traces in crash logs become
+                              bare (no method names). Set StackTraceSupport=true if
+                              your game wants symbolized crash reports instead.
+      3. Symbol stripping   — StripSymbols: no debug symbols in the shipped binary.
+      4. Platform hardening — linker flags where ilc actually forwards them, and
+                              codesign/notarize on macOS (scripts, not MSBuild).
+  -->
+
+  <PropertyGroup Condition="'$(AmoyFeelsHardened)' == 'true'">
+    <!-- 1 + 2 + 3: native AOT, metadata diet, stripped symbols -->
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+    <StripSymbols>true</StripSymbols>
+    <!-- No .pdb anywhere in the artifact (managed symbols are not copied to publish). -->
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <DebugType>none</DebugType>
+    <StackTraceSupport>false</StackTraceSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <!-- Portability over CPU-feature-specific codegen: one binary per OS/arch,
+         no AVX-level requirement baked in (and no feature hints to an RE). -->
+    <IlcInstructionSetArchitecture>baseline</IlcInstructionSetArchitecture>
+    <OptimizationPreference>Speed</OptimizationPreference>
+  </PropertyGroup>
+
+  <!-- 4a. Linux: full RELRO, non-executable stack, no build-id. -->
+  <ItemGroup Condition="'$(AmoyFeelsHardened)' == 'true' AND '$(TargetPlatform)' == 'linux'">
+    <LinkerArg Include="-Wl,-z,relro,-z,now" />
+    <LinkerArg Include="-Wl,-z,noexecstack" />
+    <LinkerArg Include="-Wl,--build-id=none" />
+  </ItemGroup>
+
+  <!--
+    4b. Windows: Control Flow Guard (/GUARD:CF) — ilc emits CFG-compatible code and
+    forwards linker args. ASLR (/DYNAMICBASE) and DEP (/NXCOMPAT) are on by default
+    for MSVC-linked NativeAOT executables; /CETCOMPAT (hardware shadow stacks) is
+    added too but only takes effect on CET-capable hardware. Verification is
+    CI-side: dumpbin /headers shows "Guard CF" (see INSTALL.md).
+  -->
+  <ItemGroup Condition="'$(AmoyFeelsHardened)' == 'true' AND '$(TargetPlatform)' == 'windows'">
+    <LinkerArg Include="/GUARD:CF" />
+    <LinkerArg Include="/CETCOMPAT" />
+  </ItemGroup>
+
+  <!--
+    4c. macOS: binary hardening is POST-LINK (codesign with the hardened-runtime
+    option + minimal entitlements + notarization) and therefore lives in make-app-bundle.sh /
+    publish-matrix.sh, driven by APPLE_SIGNING_IDENTITY / APPLE_ID /
+    APPLE_TEAM_ID / APPLE_APP_PASSWORD env vars. Nothing to do here beyond strip.
+  -->
+</Project>
