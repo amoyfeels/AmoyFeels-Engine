@@ -14,8 +14,9 @@ namespace Anvil.Render;
 /// <summary>
 /// Anvil v1 renderer on Vulkan 1.3 (via BRUTAL): dynamic rendering, VMA buffers,
 /// shaders compiled at runtime with ShaderC, one graphics pipeline, depth buffer on,
-/// one frame in flight. v1 constraints (accepted by the engine contract): fixed-size
-/// window (no swapchain rebuilds), per-draw data through push constants (no UBOs),
+/// one frame in flight. The window may be resized: the swapchain rebuilds when the
+/// framebuffer size changes or the present mode is switched (vsync), per-draw data goes
+/// through push constants (no UBOs), and the shader derives UVs from vertex data.
 /// unlit-ish shading with a fixed directional lambert term.
 ///
 /// AOT NOTE — explicit vertex input on purpose. This renderer builds
@@ -28,7 +29,7 @@ namespace Anvil.Render;
 /// samples (DemoVulkan under -p:PublishAot=true); this package is reflection-free so
 /// it survives `dotnet publish -p:PublishAot=true`.
 /// </summary>
-public sealed class Renderer : IDisposable
+public sealed partial class Renderer : IDisposable
 {
     /// <summary>float3 position + float3 normal + float4 color, tightly packed.</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -37,6 +38,7 @@ public sealed class Renderer : IDisposable
         public float3 Position;
         public float3 Normal;
         public float4 Color;
+        public float2 Uv;
     }
 
     /// <summary>Per-draw push constants: 64 + 48 + 16 = 128 bytes (the Vulkan guaranteed minimum).</summary>
@@ -59,10 +61,12 @@ public sealed class Renderer : IDisposable
         public int IndexCount;
     }
 
-    private const int VertexStride = 40;
+    private const int VertexStride = 48;
     private const int PositionOffset = 0;
     private const int NormalOffset = 12;
     private const int ColorOffset = 24;
+    private const int UvOffset = 40;
+    private const int MaxTextures = 64;
     private const int MaxPushConstantBytes = 128;
 
     private readonly GlfwWindow _window;
@@ -75,21 +79,30 @@ public sealed class Renderer : IDisposable
     private readonly VmaAllocator _allocator;
 
     private readonly VkFormat _colorFormat;
-    private readonly VkExtent2D _extent;
-    private readonly VkImage[] _swapchainImages;
-    private readonly VkImageView[] _swapchainViews;
-    private readonly VkSwapchainKHR _swapchain;
-    private readonly VkImage _depthImage;
-    private readonly VmaAllocation _depthAllocation;
-    private readonly VkImageView _depthView;
+    private readonly VkSurfaceFormatKHR _surfaceFormat;
+    private VkExtent2D _extent;
+    private VkImage[] _swapchainImages;
+    private VkImageView[] _swapchainViews;
+    private VkSwapchainKHR _swapchain;
+    private VkImage _depthImage;
+    private VmaAllocation _depthAllocation;
+    private VkImageView _depthView;
 
     private readonly VkPipelineLayout _pipelineLayout;
     private readonly VkPipeline _pipeline;
+    private readonly VkPipeline _texturedPipeline;
+    private readonly DescriptorSetLayoutEx _textureSetLayout;
+    private DescriptorPoolEx _texturePool = null!;
+    private VkSampler _textureSampler;
+    private readonly List<Texture2D> _textures = [];
+    private VkSemaphore[] _renderFinished = [];
+    private VkPresentModeKHR _presentMode = VkPresentModeKHR.FifoKHR;
+    private bool _frameSkipped;
+    private bool _swapchainDirty;
 
     private readonly VkCommandPool _commandPool;
     private readonly CommandBuffer _commandBuffer;
     private readonly VkSemaphore _imageAvailable;
-    private readonly VkSemaphore[] _renderFinished;
     private readonly VkFence _frameFence;
 
     private readonly Dictionary<Mesh, GpuMesh> _gpuMeshes = new();
@@ -200,120 +213,15 @@ public sealed class Renderer : IDisposable
             }
         );
 
-        // Swapchain. The window is fixed-size (v1 contract), so it is never rebuilt.
-        var capabilities = _physicalDevice.GetSurfaceCapabilitiesKHR(_surface);
-        var extent = capabilities.CurrentExtent;
-        if (extent.Width == -1 && extent.Height == -1)
-            extent = new VkExtent2D(
-                Math.Clamp(_window.FramebufferSize.X, capabilities.MinImageExtent.Width, capabilities.MaxImageExtent.Width),
-                Math.Clamp(_window.FramebufferSize.Y, capabilities.MinImageExtent.Height, capabilities.MaxImageExtent.Height)
-            );
-        _extent = extent;
-
-        var imageCount = Math.Max(capabilities.MinImageCount, 2);
-        if (capabilities.MaxImageCount > 0)
-            imageCount = Math.Min(imageCount, capabilities.MaxImageCount);
-
-        VkCompositeAlphaFlagsKHR[] alphaModes =
-        [
-            VkCompositeAlphaFlagsKHR.OpaqueBitKHR,
-            VkCompositeAlphaFlagsKHR.PreMultipliedBitKHR,
-            VkCompositeAlphaFlagsKHR.PostMultipliedBitKHR,
-            VkCompositeAlphaFlagsKHR.InheritBitKHR,
-        ];
-        var compositeAlpha = alphaModes.First(mode => (capabilities.SupportedCompositeAlpha & mode) != 0);
-
+        // Surface format is chosen once; swapchain rebuilds keep it.
         Span<VkSurfaceFormatKHR> surfaceFormats =
             stackalloc VkSurfaceFormatKHR[_physicalDevice.GetSurfaceFormatsKHR_Count(_surface)];
         _physicalDevice.GetSurfaceFormatsKHR_Write(_surface, surfaceFormats);
-        _colorFormat = surfaceFormats[0].Format;
-        var colorFormat = _colorFormat;
+        _surfaceFormat = surfaceFormats[0];
+        _colorFormat = _surfaceFormat.Format;
 
-        _swapchain = _device.CreateSwapchainKHR(
-            new VkSwapchainCreateInfoKHR
-            {
-                Surface = _surface,
-                MinImageCount = imageCount,
-                ImageFormat = colorFormat,
-                ImageColorSpace = surfaceFormats[0].ColorSpace,
-                ImageExtent = extent,
-                ImageArrayLayers = 1,
-                ImageUsage = VkImageUsageFlags.ColorAttachmentBit,
-                ImageSharingMode = VkSharingMode.Exclusive,
-                PreTransform = capabilities.CurrentTransform,
-                CompositeAlpha = compositeAlpha,
-                PresentMode = VkPresentModeKHR.FifoKHR,
-                Clipped = true,
-            },
-            null
-        );
+        CreateSwapchainResources(VkPresentModeKHR.FifoKHR);
 
-        _swapchainImages = new VkImage[_device.GetSwapchainImagesKHR_Count(_swapchain)];
-        _device.GetSwapchainImagesKHR_Write(_swapchain, _swapchainImages);
-
-        var colorRange = new VkImageSubresourceRange
-        {
-            AspectMask = VkImageAspectFlags.ColorBit,
-            LevelCount = 1,
-            LayerCount = 1,
-        };
-        _swapchainViews = new VkImageView[_swapchainImages.Length];
-        for (var i = 0; i < _swapchainImages.Length; i++)
-        {
-            _swapchainViews[i] = _device.CreateImageView(
-                new VkImageViewCreateInfo
-                {
-                    Image = _swapchainImages[i],
-                    ViewType = VkImageViewType._2D,
-                    Format = colorFormat,
-                    SubresourceRange = colorRange,
-                },
-                null
-            );
-        }
-
-        // Depth buffer (contract: depth on). D32 is universally supported as a depth attachment.
-        const VkFormat depthFormat = VkFormat.D32SFloat;
-        var depthRange = new VkImageSubresourceRange
-        {
-            AspectMask = VkImageAspectFlags.DepthBit,
-            LevelCount = 1,
-            LayerCount = 1,
-        };
-
-        var depthResult = _allocator.CreateImage(
-            new VkImageCreateInfo
-            {
-                ImageType = VkImageType._2D,
-                Format = depthFormat,
-                Extent = new VkExtent3D(_extent.Width, _extent.Height, 1),
-                MipLevels = 1,
-                ArrayLayers = 1,
-                Samples = VkSampleCountFlags._1Bit,
-                Tiling = VkImageTiling.Optimal,
-                Usage = VkImageUsageFlags.DepthStencilAttachmentBit,
-                SharingMode = VkSharingMode.Exclusive,
-                InitialLayout = VkImageLayout.Undefined,
-            },
-            new VmaAllocationCreateInfo { Usage = VmaMemoryUsage.Auto },
-            out var depthImage,
-            out var depthAllocation,
-            out _
-        );
-        if (depthResult != VkResult.Success)
-            throw new InvalidOperationException($"VMA failed to create the depth image: {depthResult}");
-        _depthImage = depthImage;
-        _depthAllocation = depthAllocation;
-        _depthView = _device.CreateImageView(
-            new VkImageViewCreateInfo
-            {
-                Image = _depthImage,
-                ViewType = VkImageViewType._2D,
-                Format = depthFormat,
-                SubresourceRange = depthRange,
-            },
-            null
-        );
 
         // Shaders: embedded GLSL compiled to SPIR-V at startup.
         using var compiler = ShaderC.CreateCompiler();
@@ -329,8 +237,8 @@ public sealed class Renderer : IDisposable
             );
         }
 
-        // ShaderStages owns the modules and destroys them on Dispose (safe once the pipeline exists).
-        using var shaderStages = new ShaderStages(
+        // ShaderStages own the modules and destroy them on Dispose (safe once the pipelines exist).
+        using var colorStages = new ShaderStages(
             _device,
             [
                 Presets.ShaderStage.Vertex(CompileShader(Shaders.VertexGlsl, ShaderKind.VertexShader)),
@@ -338,81 +246,29 @@ public sealed class Renderer : IDisposable
             ],
             null
         );
+        using var texturedStages = new ShaderStages(
+            _device,
+            [
+                Presets.ShaderStage.Vertex(CompileShader(Shaders.TexturedVertexGlsl, ShaderKind.VertexShader)),
+                Presets.ShaderStage.Fragment(CompileShader(Shaders.TexturedFragmentGlsl, ShaderKind.FragmentShader)),
+            ],
+            null
+        );
 
-        // AOT-SAFE vertex input — explicit binding and attribute descriptions.
-        // Do NOT replace with Brutal.Vulkan.Abstractions' VertexInput reflection helper
-        // (AddBindingWithAttributes<T> / GetFieldLayout): it is trimmed away under
-        // NativeAOT (IL2070, VertexInput.cs:631) and the empty layout it produces
-        // segfaults in vkCmdBindPipeline. See the class doc for the full story.
-        var vertexBinding = new VkVertexInputBindingDescription
-        {
-            Binding = 0,
-            Stride = new ByteSize32(VertexStride),
-            InputRate = VkVertexInputRate.Vertex,
-        };
-        var vertexAttributes = stackalloc VkVertexInputAttributeDescription[3];
-        vertexAttributes[0] = new VkVertexInputAttributeDescription
-        {
-            Location = 0,
-            Binding = 0,
-            Format = VkFormat.R32G32B32SFloat,
-            Offset = new ByteSize32(PositionOffset),
-        };
-        vertexAttributes[1] = new VkVertexInputAttributeDescription
-        {
-            Location = 1,
-            Binding = 0,
-            Format = VkFormat.R32G32B32SFloat,
-            Offset = new ByteSize32(NormalOffset),
-        };
-        vertexAttributes[2] = new VkVertexInputAttributeDescription
-        {
-            Location = 2,
-            Binding = 0,
-            Format = VkFormat.R32G32B32A32SFloat,
-            Offset = new ByteSize32(ColorOffset),
-        };
-        var vertexInputState = new VkPipelineVertexInputStateCreateInfo
-        {
-            VertexBindingDescriptionCount = 1,
-            VertexBindingDescriptions = &vertexBinding,
-            VertexAttributeDescriptionCount = 3,
-            VertexAttributeDescriptions = vertexAttributes,
-        };
-
-        var depthState = new VkPipelineDepthStencilStateCreateInfo
-        {
-            DepthTestEnable = true,
-            DepthWriteEnable = true,
-            DepthCompareOp = VkCompareOp.LessOrEqual,
-            DepthBoundsTestEnable = false,
-            StencilTestEnable = false,
-            MinDepthBounds = 0f,
-            MaxDepthBounds = 1f,
-        };
-
-        var viewport = new VkViewport
-        {
-            Width = _extent.Width,
-            Height = _extent.Height,
-            MaxDepth = 1,
-        };
-        var scissor = new VkRect2D(_extent);
-        var viewportState = new VkPipelineViewportStateCreateInfo
-        {
-            ViewportCount = 1,
-            Viewports = &viewport,
-            ScissorCount = 1,
-            Scissors = &scissor,
-        };
-
-        // Dynamic rendering: no render pass objects, just the attachment formats.
-        var rendering = new VkPipelineRenderingCreateInfo
-        {
-            ColorAttachmentCount = 1,
-            ColorAttachmentFormats = &colorFormat,
-            DepthAttachmentFormat = depthFormat,
-        };
+        // Texture set layout (set 0, binding 0: one combined image sampler). Both pipelines
+        // share one layout; the unlit pipeline simply never touches the set.
+        Span<VkDescriptorSetLayoutBinding> textureBindings =
+        [
+            new VkDescriptorSetLayoutBinding
+            {
+                Binding = 0,
+                DescriptorType = VkDescriptorType.CombinedImageSampler,
+                DescriptorCount = 1,
+                StageFlags = VkShaderStageFlags.FragmentBit,
+            },
+        ];
+        var textureLayoutInfo = new DescriptorSetLayoutEx.CreateInfo { Bindings = textureBindings };
+        _textureSetLayout = _device.CreateDescriptorSetLayout(textureLayoutInfo, null);
 
         var pushRange = new VkPushConstantRange
         {
@@ -420,26 +276,115 @@ public sealed class Renderer : IDisposable
             Offset = new ByteSize32(0),
             Size = new ByteSize32(MaxPushConstantBytes),
         };
-        _pipelineLayout = _device.CreatePipelineLayout([], [pushRange], null);
+        _pipelineLayout = _device.CreatePipelineLayout([_textureSetLayout], [pushRange], null);
 
-        _pipeline = _device.CreateGraphicsPipeline(
-            VkPipelineCache.NullHandle,
-            new VkGraphicsPipelineCreateInfo
+        InitTextureSupport();
+
+        // AOT-SAFE vertex input — explicit binding and attribute descriptions (see class doc).
+        // All pipeline state is built per call so both pipelines get their own fresh state.
+        VkPipeline CreatePipeline(ShaderStages stages)
+        {
+            var vertexBinding = new VkVertexInputBindingDescription
             {
-                Next = &rendering,
-                StageCount = shaderStages.Count,
-                Stages = shaderStages,
-                VertexInputState = &vertexInputState,
-                InputAssemblyState = Presets.InputAssembly.TriangleList,
-                ViewportState = &viewportState,
-                RasterizationState = Presets.Rasterization.Fill.CullNone,
-                MultisampleState = Presets.Multisample.None,
-                ColorBlendState = Presets.BlendState.BlendNone,
-                DepthStencilState = &depthState,
-                Layout = _pipelineLayout,
-            },
-            null
-        );
+                Binding = 0,
+                Stride = new ByteSize32(VertexStride),
+                InputRate = VkVertexInputRate.Vertex,
+            };
+            var vertexAttributes = stackalloc VkVertexInputAttributeDescription[4];
+            vertexAttributes[0] = new VkVertexInputAttributeDescription
+            {
+                Location = 0,
+                Binding = 0,
+                Format = VkFormat.R32G32B32SFloat,
+                Offset = new ByteSize32(PositionOffset),
+            };
+            vertexAttributes[1] = new VkVertexInputAttributeDescription
+            {
+                Location = 1,
+                Binding = 0,
+                Format = VkFormat.R32G32B32SFloat,
+                Offset = new ByteSize32(NormalOffset),
+            };
+            vertexAttributes[2] = new VkVertexInputAttributeDescription
+            {
+                Location = 2,
+                Binding = 0,
+                Format = VkFormat.R32G32B32A32SFloat,
+                Offset = new ByteSize32(ColorOffset),
+            };
+            vertexAttributes[3] = new VkVertexInputAttributeDescription
+            {
+                Location = 3,
+                Binding = 0,
+                Format = VkFormat.R32G32SFloat,
+                Offset = new ByteSize32(UvOffset),
+            };
+            var vertexInputState = new VkPipelineVertexInputStateCreateInfo
+            {
+                VertexBindingDescriptionCount = 1,
+                VertexBindingDescriptions = &vertexBinding,
+                VertexAttributeDescriptionCount = 4,
+                VertexAttributeDescriptions = vertexAttributes,
+            };
+
+            var depthState = new VkPipelineDepthStencilStateCreateInfo
+            {
+                DepthTestEnable = true,
+                DepthWriteEnable = true,
+                DepthCompareOp = VkCompareOp.LessOrEqual,
+                DepthBoundsTestEnable = false,
+                StencilTestEnable = false,
+                MinDepthBounds = 0f,
+                MaxDepthBounds = 1f,
+            };
+
+            // Viewport and scissor are DYNAMIC so the pipelines survive swapchain rebuilds.
+            var viewportState = new VkPipelineViewportStateCreateInfo
+            {
+                ViewportCount = 1,
+                ScissorCount = 1,
+            };
+            var dynamicStates = stackalloc VkDynamicState[2];
+            dynamicStates[0] = VkDynamicState.Viewport;
+            dynamicStates[1] = VkDynamicState.Scissor;
+            var dynamicState = new VkPipelineDynamicStateCreateInfo
+            {
+                DynamicStateCount = 2,
+                DynamicStates = dynamicStates,
+            };
+
+            var colorFormat = _colorFormat;
+            var rendering = new VkPipelineRenderingCreateInfo
+            {
+                ColorAttachmentCount = 1,
+                ColorAttachmentFormats = &colorFormat,
+                DepthAttachmentFormat = VkFormat.D32SFloat,
+            };
+
+            return _device.CreateGraphicsPipeline(
+                VkPipelineCache.NullHandle,
+                new VkGraphicsPipelineCreateInfo
+                {
+                    Next = &rendering,
+                    StageCount = stages.Count,
+                    Stages = stages,
+                    VertexInputState = &vertexInputState,
+                    InputAssemblyState = Presets.InputAssembly.TriangleList,
+                    ViewportState = &viewportState,
+                    RasterizationState = Presets.Rasterization.Fill.CullNone,
+                    MultisampleState = Presets.Multisample.None,
+                    ColorBlendState = Presets.BlendState.BlendNone,
+                    DepthStencilState = &depthState,
+                    DynamicState = &dynamicState,
+                    Layout = _pipelineLayout,
+                },
+                null
+            );
+        }
+
+        _pipeline = CreatePipeline(colorStages);
+        _texturedPipeline = CreatePipeline(texturedStages);
+
 
         // Commands and synchronisation: one frame in flight (v1).
         _commandPool = _device.CreateCommandPool(
@@ -455,7 +400,7 @@ public sealed class Renderer : IDisposable
         );
 
         _imageAvailable = _device.CreateSemaphore(new VkSemaphoreCreateInfo(), null);
-        _renderFinished = _swapchainImages.Select(_ => _device.CreateSemaphore(new VkSemaphoreCreateInfo(), null)).ToArray();
+        // Per-image _renderFinished semaphores are created with the swapchain (Swapchain.cs).
         _frameFence = _device.CreateFence(VkFenceCreateFlags.SignaledBit, null);
     }
 
@@ -468,17 +413,50 @@ public sealed class Renderer : IDisposable
         _frameOpen = true;
         _viewProj = view * proj;
 
+        // Minimized (or otherwise 0×0): skip the frame entirely — Draw and EndFrame no-op.
+        var framebuffer = _window.FramebufferSize;
+        if (framebuffer.X <= 0 || framebuffer.Y <= 0)
+        {
+            _frameSkipped = true;
+            return;
+        }
+        _frameSkipped = false;
+
+        // Resized (or vsync switched): rebuild the swapchain before acquiring.
+        if (_swapchainDirty || framebuffer.X != _extent.Width || framebuffer.Y != _extent.Height)
+            RecreateSwapchain();
+
+        // Acquire BEFORE waiting on the frame fence: if acquire fails even after a rebuild,
+        // an already-reset fence would deadlock the next WaitForFence. ErrorOutOfDateKHR
+        // THROWS from the binding; SuboptimalKHR is returned and just marks a rebuild.
+        try
+        {
+            if (_device.AcquireNextImageKHR(_swapchain, -1, _imageAvailable, VkFence.NullHandle, out _imageIndex)
+                == VkResult.SuboptimalKHR)
+                _swapchainDirty = true;
+        }
+        catch
+        {
+            RecreateSwapchain();
+            try
+            {
+                _device.AcquireNextImageKHR(_swapchain, -1, _imageAvailable, VkFence.NullHandle, out _imageIndex);
+            }
+            catch
+            {
+                _frameOpen = false;
+                throw;
+            }
+        }
+
         _device.WaitForFence(_frameFence, -1);
         _device.ResetFences([_frameFence]);
-
-        // Fixed-size window: ErrorOutOfDateKHR throws here and SuboptimalKHR is ignored
-        // (a resizable window would recreate the swapchain on both).
-        _device.AcquireNextImageKHR(_swapchain, -1, _imageAvailable, VkFence.NullHandle, out _imageIndex);
 
         _commandBuffer.Reset();
         _commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
 
         TransitionImage(
+            _commandBuffer,
             _swapchainImages[_imageIndex],
             VkImageLayout.Undefined,
             VkImageLayout.ColorAttachmentOptimal,
@@ -488,6 +466,7 @@ public sealed class Renderer : IDisposable
             VkAccessFlags.ColorAttachmentWriteBit
         );
         TransitionImage(
+            _commandBuffer,
             _depthImage,
             VkImageLayout.Undefined,
             VkImageLayout.DepthStencilAttachmentOptimal,
@@ -524,7 +503,8 @@ public sealed class Renderer : IDisposable
                 DepthAttachment = &depthAttachment,
             }
         );
-        _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, _pipeline);
+        _commandBuffer.SetViewport(0, [new VkViewport { Width = _extent.Width, Height = _extent.Height, MaxDepth = 1 }]);
+        _commandBuffer.SetScissor(0, [new VkRect2D(_extent)]);
 
         Overlay?.BeginUiFrame();
     }
@@ -534,8 +514,11 @@ public sealed class Renderer : IDisposable
     {
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         if (!_frameOpen) throw new InvalidOperationException("Draw must be called between BeginFrame and EndFrame.");
+        if (_frameSkipped)
+            return;
 
         var gpu = GetOrCreateGpuMesh(mesh);
+        _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, _pipeline);
 
         // Row-vector matrices: mvp = model * view * proj. The rows of the model matrix's
         // upper 3x3 double as the normal basis (the shader transposes them back).
@@ -565,6 +548,8 @@ public sealed class Renderer : IDisposable
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         if (!_frameOpen) throw new InvalidOperationException("EndFrame called without BeginFrame.");
         _frameOpen = false;
+        if (_frameSkipped)
+            return;
 
         _commandBuffer.EndRendering();
 
@@ -594,6 +579,7 @@ public sealed class Renderer : IDisposable
         }
 
         TransitionImage(
+            _commandBuffer,
             _swapchainImages[_imageIndex],
             VkImageLayout.ColorAttachmentOptimal,
             VkImageLayout.PresentSrcKHR,
@@ -615,16 +601,25 @@ public sealed class Renderer : IDisposable
             [signalSemaphore],
             _frameFence
         );
-        _queue.PresentKHR(
-            new VkPresentInfoKHR
-            {
-                WaitSemaphoreCount = 1,
-                WaitSemaphores = &signalSemaphore,
-                SwapchainCount = 1,
-                Swapchains = &swapchain,
-                ImageIndices = &imageIndex,
-            }
-        );
+        try
+        {
+            if (_queue.PresentKHR(
+                new VkPresentInfoKHR
+                {
+                    WaitSemaphoreCount = 1,
+                    WaitSemaphores = &signalSemaphore,
+                    SwapchainCount = 1,
+                    Swapchains = &swapchain,
+                    ImageIndices = &imageIndex,
+                }
+            ) == VkResult.SuboptimalKHR)
+                _swapchainDirty = true;
+        }
+        catch
+        {
+            // Out-of-date at present: rebuild before the next acquire.
+            _swapchainDirty = true;
+        }
     }
 
     /// <summary>Uploads a mesh's vertices and indices on first use and caches the GPU buffers.</summary>
@@ -645,6 +640,7 @@ public sealed class Renderer : IDisposable
                 Position = mesh.Positions[i],
                 Normal = i < mesh.Normals.Length ? mesh.Normals[i] : new float3(0, 0, 1),
                 Color = i < mesh.Colors.Length ? mesh.Colors[i] : new float4(1, 1, 1, 1),
+                Uv = i < mesh.Uvs.Length ? mesh.Uvs[i] : new float2(mesh.Positions[i].X, mesh.Positions[i].Z),
             };
         }
 
@@ -697,6 +693,7 @@ public sealed class Renderer : IDisposable
     }
 
     private void TransitionImage(
+        CommandBuffer commandBuffer,
         VkImage image,
         VkImageLayout from,
         VkImageLayout to,
@@ -714,7 +711,7 @@ public sealed class Renderer : IDisposable
             LevelCount = 1,
             LayerCount = 1,
         };
-        _commandBuffer.PipelineBarrier(
+        commandBuffer.PipelineBarrier(
             srcStage,
             dstStage,
             VkDependencyFlags.None,
@@ -756,20 +753,25 @@ public sealed class Renderer : IDisposable
         }
         _gpuMeshes.Clear();
 
-        _allocator.DestroyImage(_depthImage, _depthAllocation);
-        _device.DestroyImageView(_depthView, null);
+        foreach (var texture in _textures)
+        {
+            _allocator.DestroyImage(texture.Image, texture.Allocation);
+            _device.DestroyImageView(texture.View, null);
+        }
+        _textures.Clear();
+        _texturePool?.Dispose();
+        _textureSetLayout.Dispose();
+        // vkDestroySampler with VK_NULL_HANDLE is a no-op, so no null check is needed.
+        _device.DestroySampler(_textureSampler, null);
 
         _device.DestroyFence(_frameFence, null);
         _device.DestroySemaphore(_imageAvailable, null);
-        foreach (var semaphore in _renderFinished)
-            _device.DestroySemaphore(semaphore, null);
         _device.DestroyCommandPool(_commandPool, null);
         _device.DestroyPipeline(_pipeline, null);
+        _device.DestroyPipeline(_texturedPipeline, null);
         _device.DestroyPipelineLayout(_pipelineLayout, null);
 
-        foreach (var view in _swapchainViews)
-            _device.DestroyImageView(view, null);
-        _device.DestroySwapchainKHR(_swapchain, null);
+        DestroySwapchainResources();
         _instance.DestroySurfaceKHR(_surface, null);
 
         _device.DestroyVmaAllocator(_allocator);
