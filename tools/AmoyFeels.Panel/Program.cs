@@ -1,0 +1,186 @@
+// AmoyFeels.Panel — the local control-plane host for the Svelte panel + agent API.
+//
+//   Game (dev build) ⇄ GameLink (localhost) ⇄ THIS TOOL (REST/SSE) ⇄ Browser / agents
+//
+// Usage:  AmoyFeels.Panel [--port 5177] [--token <panel-token>]
+//                         [--links-dir <dir>] [--engine-dir engine]
+//
+// Auth (localhost only, token printed at startup):
+//   - Every /api/* endpoint requires  Authorization: Bearer <panel-token>.
+//   - SSE endpoints (/api/stream/*) ALSO accept  ?ptoken=<panel-token>  because
+//     browser EventSource cannot send Authorization headers (contract amendment
+//     from the UI lane). Fetch endpoints stay Bearer-only.
+//   - ?token= on proxy/stream endpoints is the GAME link token (per-game), not
+//     the panel token — kept distinct on purpose.
+//
+// Static UI bundle resolution (first hit wins):
+//   1. <exe dir>/wwwroot        (SDK install layout)
+//   2. ./wwwroot                (repo-root convenience)
+//   3. ./engine/panel-ui/dist   (dev fallback while the Svelte app is being built)
+//   With no bundle present a placeholder page explains what to build.
+
+using System.Text.Json;
+using AmoyFeels.Panel;
+using Microsoft.Extensions.FileProviders;
+
+var port = 5177;
+string? token = null;
+string? linksDir = null;
+var engineDir = "engine";
+
+for (var i = 0; i < args.Length; i++)
+{
+    switch (args[i])
+    {
+        case "--port" when i + 1 < args.Length && int.TryParse(args[i + 1], out var p):
+            port = p;
+            i++;
+            break;
+        case "--token" when i + 1 < args.Length:
+            token = args[i + 1];
+            i++;
+            break;
+        case "--links-dir" when i + 1 < args.Length:
+            linksDir = args[i + 1];
+            i++;
+            break;
+        case "--engine-dir" when i + 1 < args.Length:
+            engineDir = args[i + 1];
+            i++;
+            break;
+    }
+}
+
+token ??= Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+linksDir ??= Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".amoyfeels", "gamelinks");
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders(); // quiet tool: our own stdout lines are the interface
+var app = builder.Build();
+app.Urls.Add($"http://127.0.0.1:{port}");
+
+// ---- auth filter ------------------------------------------------------------
+// Streams: Bearer OR ?ptoken= (EventSource limitation). Everything else /api/*:
+// Bearer only. Non-/api paths are the static UI (no token needed — localhost).
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api"))
+    {
+        var bearer = ctx.Request.Headers.Authorization.ToString();
+        var ok = bearer == $"Bearer {token}";
+        if (!ok && ctx.Request.Path.StartsWithSegments("/api/stream"))
+        {
+            var qp = ctx.Request.Query["ptoken"].ToString();
+            ok = qp.Length > 0 && qp == token;
+        }
+        if (!ok)
+        {
+            ctx.Response.StatusCode = 401;
+            await ctx.Response.WriteAsJsonAsync(new { ok = false, error = "unauthorized" });
+            return;
+        }
+    }
+    await next();
+});
+
+// ---- core endpoints ---------------------------------------------------------
+app.MapGet("/api/health", () => Results.Json(new { ok = true, version = PanelInfo.Version }));
+
+app.MapGet("/api/help", () => Results.Json(PanelInfo.Endpoints));
+
+app.MapGet("/api/build/signing", () => Results.Json(new
+{
+    appleEnv = Has("APPLE_ID") && Has("APPLE_TEAM_ID"),
+    signingId = Has("APPLE_SIGNING_IDENTITY"),
+}));
+
+static bool Has(string name) =>
+    !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name));
+
+// ---- game discovery / proxy / SSE / build status ----------------------------
+PanelApi.Map(app, () => linksDir!, () => engineDir);
+
+// ---- static UI bundle -------------------------------------------------------
+var uiDir = PanelInfo.ResolveUiDirectory();
+if (uiDir is not null)
+{
+    app.UseDefaultFiles(new DefaultFilesOptions
+    {
+        FileProvider = new PhysicalFileProvider(uiDir),
+    });
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(uiDir),
+    });
+}
+else
+{
+    // No bundle yet (fresh checkout / pre-build): explain instead of 404.
+    app.MapFallback(async ctx =>
+    {
+        ctx.Response.ContentType = "text/html; charset=utf-8";
+        await ctx.Response.WriteAsync(PanelInfo.PlaceholderHtml);
+    });
+}
+
+Console.WriteLine($"AmoyFeels Panel listening on http://127.0.0.1:{port}");
+Console.WriteLine($"  token:       {token}");
+Console.WriteLine($"  game links:  {linksDir}");
+Console.WriteLine($"  ui bundle:   {uiDir ?? "(not built — placeholder served)"}");
+Console.WriteLine($"  help:        curl -H \"Authorization: Bearer {token}\" http://127.0.0.1:{port}/api/help");
+
+app.Run();
+
+internal static class PanelInfo
+{
+    public const string Version = "0.1.0";
+
+    /// <summary>Self-documenting endpoint list — the agent API's own README.</summary>
+    public static readonly object[] Endpoints =
+    {
+        new { method = "GET", path = "/api/health", auth = "bearer", note = "panel liveness + version" },
+        new { method = "GET", path = "/api/help", auth = "bearer", note = "this list" },
+        new { method = "GET", path = "/api/games", auth = "bearer", note = "live game links (dead pids dropped)" },
+        new { method = "GET", path = "/api/stats?port=&token=", auth = "bearer", note = "proxy game /stats (token = game link token)" },
+        new { method = "GET", path = "/api/commands?port=&token=", auth = "bearer", note = "proxy game /commands" },
+        new { method = "POST", path = "/api/console?port=&token=", auth = "bearer", note = "body {\"cmd\":\"music calm\"} → game /console" },
+        new { method = "GET", path = "/api/stream/stats?port=&token=", auth = "bearer|?ptoken=", note = "SSE: stats json every 250ms" },
+        new { method = "GET", path = "/api/stream/logs?port=&token=&since=", auth = "bearer|?ptoken=", note = "SSE: new log entries" },
+        new { method = "GET", path = "/api/build/signing", auth = "bearer", note = "env PRESENCE only (booleans, never values)" },
+        new { method = "GET", path = "/api/build/status", auth = "bearer", note = "engine/_publish + engine/_installer listings" },
+    };
+
+    /// <summary>wwwroot next to the exe → ./wwwroot → ./engine/panel-ui/dist.</summary>
+    public static string? ResolveUiDirectory()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "wwwroot"),
+            Path.Combine(Environment.CurrentDirectory, "wwwroot"),
+            Path.Combine(Environment.CurrentDirectory, "engine", "panel-ui", "dist"),
+        };
+        foreach (var c in candidates)
+        {
+            if (Directory.Exists(c) && File.Exists(Path.Combine(c, "index.html")))
+                return Path.GetFullPath(c);
+        }
+        return null;
+    }
+
+    public const string PlaceholderHtml = """
+        <!DOCTYPE html>
+        <html><head><meta charset="utf-8"><title>AmoyFeels Panel</title>
+        <style>body{background:#0b1220;color:#d7e2f4;font:15px/1.6 -apple-system,sans-serif;
+        display:grid;place-items:center;height:100vh;margin:0}
+        .card{background:#121c2e;border:1px solid #24344f;border-radius:12px;padding:32px 40px;max-width:520px}
+        code{color:#38d0c4}h1{margin-top:0}</style></head>
+        <body><div class="card">
+        <h1>◈ AmoyFeels Panel</h1>
+        <p>The UI bundle is not built yet. The API is live — try:</p>
+        <p><code>curl -H "Authorization: Bearer &lt;token&gt;" /api/help</code></p>
+        <p>Build the Svelte app (<code>engine/panel-ui</code>) or install the SDK
+        (which ships the bundle under <code>wwwroot/</code>).</p>
+        </div></body></html>
+        """;
+}
