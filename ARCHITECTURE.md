@@ -7,7 +7,7 @@
     AmoyFeels.Core   AmoyFeels.Render  AmoyFeels.UI     AmoyFeels.Save
     AmoyFeels.Ecs    AmoyFeels.Text    AmoyFeels.Input  AmoyFeels.Time
     AmoyFeels.Story  AmoyFeels.Audio   AmoyFeels.Packs  AmoyFeels.Physics2D
-    AmoyFeels.CrashLog  AmoyFeels.Permissions  AmoyFeels.Settings
+    AmoyFeels.CrashLog  AmoyFeels.Permissions  AmoyFeels.Settings  AmoyFeels.GameLink
     AmoyFeels.Tilemaps AmoyFeels.Animate  AmoyFeels.Tween  AmoyFeels.Feel  AmoyFeels.Jobs
     └──────────────┴──────────────┴───────────────┴───────────────┘
     Ahwoo.Brutal.*  (interop, memory, collections, maths, bindings)
@@ -38,6 +38,9 @@ note below), and `AmoyFeels.Pathfinding` → `AmoyFeels.Tilemaps`/`AmoyFeels.Cor
 4. Scene update (sandbox: body→sprite sync, coin sensors; VN: `DialogueRunner.Update(dt)`)
 5. `Renderer.BeginFrame` → `Begin2D(camera)` → `DrawSprite(...)` → `End2D()` per scene
 6. UI pass: `UiContext.BeginFrame` (menus/pause) → `EndFrame`, then `Renderer.EndFrame`
+
+Between steps, `LinkServer` pumps queued link commands — console/Panel verbs execute on
+the main thread exactly like the in-game console's (the marshal in `AmoyFeels.GameLink`).
 
 ## Conventions & decisions
 
@@ -125,6 +128,15 @@ note below), and `AmoyFeels.Pathfinding` → `AmoyFeels.Tilemaps`/`AmoyFeels.Cor
    changes (three identical failing runs of changed code). Bust it with the
    content-bump header edit; when code changes "didn't take", suspect the cache
    before the code.
+9. **The cd-trap survives authorship of its own lesson.** A lane that had *written*
+   the worktree lesson still `cd`'d into the parent checkout mid-verification — its
+   audits ran against nothing and its selftest ran the OLD game. The guard is a
+   branch-sanity line (`git branch --show-current`) BEFORE trusting any shell-based
+   git/grep evidence (file tools are worktree-correct; the shell has lied before).
+10. **Locale leaks into strings agents parse.** Verb output formats floats with the
+   machine locale ("volume: sfx = 0,5") — culture-invariant formatting is a pending
+   fix and matters as soon as humans/agents parse those strings (see also the
+   milestone-2 culture-sensitive parser note).
 
 ## Verification
 
@@ -139,12 +151,32 @@ note below), and `AmoyFeels.Pathfinding` → `AmoyFeels.Tilemaps`/`AmoyFeels.Cor
 - Run-time proven on macOS arm64 (Apple M5, MoltenVK) — see `engine/README.md` for the
   launcher note.
 
+## Decision record — v2 interop (WASM previews): Bootsharp
+
+**Decision:** the panel's v2 preview layer (story graph / settings / pathfinding
+previews) compiles the pure-logic `AmoyFeels.*` packages to WASM with **Bootsharp**
+(MIT, <https://github.com/elringus/bootsharp> — "Embind for C#": NativeAOT-LLVM +
+generated TypeScript bindings) and runs the REAL engine C# in the browser instead of
+TS re-implementations (the Naninovel story-editor pattern). **Validated by spike**
+(`engine/spike/bootsharp-story/`, commit `dc8fe3a`): unmodified
+`DialogueGraph`/`DialogueRunner` ran in browser + Node — boot 90 ms, 1.16 MB gzip
+WASM payload, flawless binding type mapping (DTO → TS interfaces, camelCase, arrays).
+
+**Risks (recorded):** (1) NativeAOT-LLVM cannot build on Apple Silicon hosts (Bootsharp
+0.9.0 maps host tools for win-x64/linux-x64 only) → Release WASM builds run on the CI
+linux/win runners; local macOS dev uses Debug or trimmed-Mono (`-p:BsLlvm=false`).
+(2) Single-maintainer dependency — MIT; vendoring is the fallback. (3) Toolchain
+gotchas (`RunBootsharp()` injection requirement, writable-SDK wasm-tools workload)
+are catalogued in `engine/spike/bootsharp-story/README.md`. Panel v1 (host-first:
+Svelte ⇄ ASP.NET ⇄ game) is unchanged by this decision.
+
 ## Future work (ordered)
 
 1. Windows/Linux engine-level verification actually running against the CI artifacts
    (the hardened release matrix + installers ship; macOS arm64 is the proven platform).
-2. Frontend decision pending (user): browser-based control panel + agent HTTP API
-   (project dashboard, live inspector, console remote) vs none.
+2. Panel v2: asset/story previews via the Bootsharp WASM layer (decision recorded
+   above), Photino/webview desktop shell option, culture-invariant verb output
+   (lesson 10), panel polish per `docs/design/panel-uiux-map.html`.
 3. Games-in-browser (WASM/WebGPU) decision pending — separate, much larger scope than
    tooling.
 4. Docs site ops: pm2 auto-redeploy webhook for <https://engine.amoyfeels.com>.
@@ -159,6 +191,24 @@ note below), and `AmoyFeels.Pathfinding` → `AmoyFeels.Tilemaps`/`AmoyFeels.Cor
     *request* on macOS via objc (query is real today).
 
 ## Milestone records
+
+**Done in the panel wave (Panel v1 + v2 interop spike):** `AmoyFeels.GameLink` (public
+package **#22**) — the dev-build attach seam: localhost HTTP (`/stats`, `/logs`,
+`/commands`, `/console`, `/hello`), discovery files `~/.amoyfeels/gamelinks/<name>-<pid>.json`
+with a per-session token (`X-GameLink-Token`), `VerbRegistry` with a per-frame main-thread
+marshal (link commands queue and pump like console verbs), seq-keyed log ring; on by
+default in DEBUG builds, `AMOY_GAMELINK=0` opt-out, off in Release. `AmoyFeels.Panel`
+(`engine/tools/`, a tool, NOT a package) — ASP.NET Core host on 127.0.0.1:5177: REST +
+SSE proxies, panel-token Bearer auth (SSE also accepts `?ptoken=` because EventSource
+cannot set headers — panel token and per-game link token are deliberately distinct),
+dead-pid discovery pruning, static UI hosting, `/api/help` self-documenting endpoint
+list, `/api/build/signing` env-presence booleans. `engine/panel-ui` — Svelte 5 + Vite
+bundle (dashboard, live inspector with canvas sparklines over SSE, console remote,
+build/ship, settings/docs; mock-backed with an honest "SIMULATED DATA" banner).
+Live loop proven on macOS: attach → live stats SSE → console verbs over HTTP.
+UX source of truth: `docs/design/panel-uiux-map.html`. Two lessons recorded (9: the
+cd-trap self-catch; 10: locale leaks into agent-parsed strings). The v2 interop
+decision (Bootsharp) is recorded above.
 
 **Done in milestone 8 (ship kit + pathfinding):** `AmoyFeels.Pathfinding` — `NavGrid`
 (tilemap-backed, radius-eroded, supercover line-of-sight), `Pathfinder` (binary-heap

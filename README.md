@@ -16,8 +16,8 @@ macOS arm64 · Windows x64/arm64 · Linux x64/arm64: [INSTALL](docs/customer/INS
 📚 **Documentation site:** <https://engine.amoyfeels.com> — guides and the full API
 reference. **Agents:** every page has a Markdown twin at the same path — append `.md`
 (e.g. `/api/AmoyFeels.Render.Material2D.md`) or fetch the plain URL with
-`Accept: text/markdown`; `/API.md` is the entire API in one fetch.
-reference (generated from the engine's XML comments with DocFX; build it locally per
+`Accept: text/markdown`; `/API.md` is the entire API in one fetch. The reference is
+generated from the engine's XML comments with DocFX; build it locally per
 [`docfx/README.md`](docfx/README.md)).
 
 **Design rule: AOT-safe by construction.** No reflection anywhere in engine code, so the
@@ -58,13 +58,33 @@ The 🗺️ sandbox is a **tilemap world** — 480 tiles with run-merged collisi
 bodies), a flipbook walk-cycle player, parallax layers, deadzone camera follow, and
 coin juice on pickup: screen shake + a particle burst + an OutBack scale-pop.
 
+### 🔎 AmoyFeels Panel (live inspector)
+
+A browser control panel for the engine: attach to a running **dev build** and watch live
+stats (FPS, draw calls, entities…), stream logs, and drive the console verbs (`volume`,
+`music`, `fx`, `transition`, `stress`) — the exact verbs the in-game console uses. Plus a
+Build & Ship view (artifacts, honest signing status) and a self-documenting agent API
+(`GET /api/help` lists every endpoint with its curl form).
+
+Architecture: browser (Svelte 5 bundle in `panel-ui/`) ⇄ the `AmoyFeels.Panel` host tool
+(`tools/` — REST + SSE on localhost, token auth) ⇄ the running game via the
+`AmoyFeels.GameLink` package (dev-build default, off in Release). The UI/UX source of
+truth is [`docs/design/panel-uiux-map.html`](docs/design/panel-uiux-map.html).
+
+```sh
+# from the repo root — with the demo (or your game) running:
+dotnet run --project engine/tools/AmoyFeels.Panel    # then open http://127.0.0.1:5177
+```
+
+The running game appears under **Detected games** → one-click **[Attach]**.
+
 ### Headless smokes (CI-friendly)
 
 One smoke per area under `engine/smoke/` — `dotnet run engine/smoke/CoreEcsSmoke.cs`
 and friends (core/ECS, rendering + materials, input, UI, text/story, physics2D, tilemaps,
 animation, tweening, game feel + transitions, assets, audio + music, packs, save, time,
-crash log, permissions, settings, jobs, pathfinding — plus the legacy 3D triangle smoke).
-Exit 0 = healthy.
+crash log, permissions, settings, jobs, pathfinding, panel (GameLink + server) — plus
+the legacy 3D triangle smoke). Exit 0 = healthy.
 
 ## Packages
 
@@ -88,6 +108,7 @@ Exit 0 = healthy.
 | `AmoyFeels.CrashLog` | `CrashReporter`, `Panic`, breadcrumbs, unclean-shutdown detection | — |
 | `AmoyFeels.Permissions` | OS permission seam: `PermissionService` (Query/Request/OpenSettings), macOS TCC backend | — |
 | `AmoyFeels.Settings` | Tolerant settings store (`settings.ini`, platform config dirs, portable mode) + appliers | — |
+| `AmoyFeels.GameLink` | Dev-build game link: localhost HTTP (stats, log ring, console verb registry) — the Panel's attach seam; off in Release | — (BCL only) |
 | `AmoyFeels.Physics2D` | `PhysicsWorld2D`: boxes/circles, sensors, raycasts, px→m conversion | Brutal.Box2D |
 | `AmoyFeels.Audio` | Audio buses (Master/Music/Sfx/Ui), `AudioPlayer` SFX, `MusicPlayer` (SDL3_mixer loops/fades) | Brutal.OpenAl / Brutal.Sdl.Mixer |
 | `AmoyFeels.Packs` | `PackWriter`/`PackReader`: ZLib asset container (CRC + name table) | Brutal.ZLib (natives) |
@@ -137,5 +158,7 @@ you touch microphone/camera/user files.
       docs/customer/       customer guides (getting started, licensing, support matrix,
                            versioning, permissions)
       src/AmoyFeels.*/     one package per folder (own .csproj, own NuGet pins)
+      tools/AmoyFeels.Panel/  the panel host tool (REST/SSE, serves the UI)
+      panel-ui/             the panel's Svelte 5 web UI (npm run build -> dist/)
       smoke/               single-file smoke programs, one per area
       upstream/            ready-to-file issue reports for BRUTAL

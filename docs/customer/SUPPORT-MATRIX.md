@@ -12,6 +12,7 @@ verification is partial, it says so.
 | **Windows arm64** | 🔶 CI-built, verification pending | Built on the `windows-11-arm` runner (fallback: cross-publish from `win-x64` with the VS arm64 toolset). |
 | **Linux x64** | 🔶 CI-built, verification pending | Needs a desktop session (X11/Wayland) and distro Vulkan packages (e.g. `libvulkan1` + Mesa/NVIDIA drivers). Hardened ELF (full RELRO, stripped) via `engine/build/`. |
 | **Linux arm64** | 🔶 CI-built, verification pending | Built on `ubuntu-24.04-arm`. Same runtime needs as x64. |
+| **AmoyFeels.Panel + GameLink** (dev tooling) | ✅ Proven on macOS | The live loop (game attach → live stats over SSE → console verbs over HTTP) is verified on macOS arm64. `AmoyFeels.GameLink` is on by default in **dev builds only** — players' Release ships are unaffected (`AMOY_GAMELINK=0` opts out). The Panel host is ASP.NET Core (cross-platform); Windows/Linux runs follow the platform-verification status above. |
 
 All targets ship as **NativeAOT** native binaries (no decompilable IL); see
 [INSTALL.md](INSTALL.md) for the build matrix and the honest hardening table.
@@ -65,7 +66,10 @@ string-pulled smoothing, velocity-sampling local avoidance — `Crowd`) · job s
 (schedule, parallel-for, dependencies — the frame itself is single-threaded; jobs are
 for heavy parallel work and are completed before draw) · asset containers (ZLib,
 CRC-verified) · crash reporting (breadcrumbs, panic reports) · OS permission seam ·
-developer console + HUD overlay (ImGui — *tools UI, not player UI*).
+dev tooling: `AmoyFeels.GameLink` (dev-build localhost attach seam — live stats, log
+ring, console verb registry) + the **AmoyFeels.Panel** browser control panel (live
+inspector, console remote, build/ship view) · developer console + HUD overlay (ImGui —
+*tools UI, not player UI*).
 
 ## SDK installers (developers install the engine; players install nothing)
 
@@ -112,6 +116,8 @@ backends are pending. **Read [PERMISSIONS.md](PERMISSIONS.md) before shipping on
 - **Music plays one track at a time** — looping and fade in/out ship; crossfade is
   planned.
 - **Effects are per-sprite** (flash/desaturate); per-material effect params are planned.
+- **Verb/console output formats floats with the machine locale** (e.g. `0,5`) —
+  culture-invariant output is planned; don't parse these strings yet.
 - **Pure local avoidance can reach local minima** in concave geometry (a crowd can
   push an agent into a corner) — pair avoidance with A* replanning.
 - **Demo-level choices** (not engine limits): the demo keeps 3 save slots and restarts

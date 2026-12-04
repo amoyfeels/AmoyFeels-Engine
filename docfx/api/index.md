@@ -18,7 +18,9 @@ The public `AmoyFeels.*` packages, generated from their XML doc comments.
 | `AmoyFeels.Pathfinding` | Deterministic A* navgrid paths, string-pulled smoothing, crowd local avoidance |
 | `AmoyFeels.CrashLog` / `AmoyFeels.Permissions` | Crash reports and breadcrumbs; macOS TCC permissions |
 | `AmoyFeels.Settings` / `AmoyFeels.Jobs` | Tolerant settings store + appliers; job system (schedule, parallel-for, dependencies) |
+| `AmoyFeels.GameLink` | Dev-build localhost link: stats, log ring, console verb registry (the Panel's attach seam) |
 
 Not part of the public API (excluded on purpose): `AmoyFeels.DemoGame` (samples),
+`AmoyFeels.Panel` (the host tool under `engine/tools` — an executable, not a package),
 `AmoyFeels.Assets` / `AmoyFeels.Physics` (frozen 3D-era legacy), `AmoyFeels.Net` (frozen —
 the product is offline-only).
