@@ -3,7 +3,7 @@
 // headers, so SSE endpoints also accept ?ptoken=<panel token> (query form).
 import type {
   Api, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
-  LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
+  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
 } from './types';
 
 export class RealApi implements Api {
@@ -140,6 +140,17 @@ export class RealApi implements Api {
       headers: { Authorization: `Bearer ${this.panelToken}` }
     });
     const body = (await res.json()) as FsListing;
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body;
+  }
+
+  async nativeBrowse(): Promise<NativeBrowseResult> {
+    // Opens the OS-native folder dialog via the local host (web pages cannot).
+    const res = await fetch('/api/fs/native-browse', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.panelToken}` }
+    });
+    const body = (await res.json()) as NativeBrowseResult;
     if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
     return body;
   }

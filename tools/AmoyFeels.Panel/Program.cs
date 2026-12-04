@@ -164,6 +164,7 @@ internal static class PanelInfo
         new { method = "GET", path = "/api/build/status", auth = "bearer", note = "engine/_publish + engine/_installer listings" },
         new { method = "GET", path = "/api/projects", auth = "bearer", note = "known projects (scanned from roots) + active" },
         new { method = "GET", path = "/api/fs/list?path=", auth = "bearer", note = "folder listing for the browse dialog (dirs + AmoyFeels-project detection)" },
+        new { method = "POST", path = "/api/fs/native-browse", auth = "bearer", note = "open the OS-native folder dialog; returns {path} or {cancelled:true}" },
         new { method = "POST", path = "/api/projects", auth = "bearer", note = "body {\"path\":\"/abs/folder\"} — add a project folder (it becomes a root)" },
         new { method = "POST", path = "/api/projects/active", auth = "bearer", note = "body {\"path\":\"...\"} — switch the active project (persisted)" },
     };

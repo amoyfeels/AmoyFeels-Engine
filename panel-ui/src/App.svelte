@@ -7,12 +7,11 @@
   import ConsoleScreen from './lib/screens/ConsoleScreen.svelte';
   import BuildShip from './lib/screens/BuildShip.svelte';
   import SettingsDocs from './lib/screens/SettingsDocs.svelte';
-  import BrowseModal from './lib/ui/BrowseModal.svelte';
+  import AddProjectButton from './lib/ui/AddProjectButton.svelte';
 
   let ready = $state(false);
   let projOpen = $state(false);
   let addError = $state('');
-  let browseOpen = $state(false);
   let projEl: HTMLDivElement | undefined = $state();
 
   const activeName = $derived(
@@ -58,13 +57,12 @@
           {/each}
           {#if ui.projects.length === 0}<p class="dim">No projects yet — add one below.</p>{/if}
           <div class="projadd">
-            <button class="primary" onclick={() => (browseOpen = true)}>＋ Add project</button>
+            <AddProjectButton onAdded={() => void refreshProjects().catch(() => {})} />
           </div>
           {#if addError}<p class="err">{addError}</p>{/if}
         </div>
       {/if}
     </div>
-    <BrowseModal open={browseOpen} onAdded={() => void refreshProjects().catch(() => {})} onClose={() => (browseOpen = false)} />
     <span class="pill">SDK feed: amoyfeels-local ✓</span>
     {#if ready && !ui.simulated && ui.attached}
       <span class="pill live">● Live — {ui.attached.name} :{ui.attached.port}</span>

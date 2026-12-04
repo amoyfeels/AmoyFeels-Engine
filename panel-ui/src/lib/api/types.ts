@@ -84,6 +84,7 @@ export interface HelpDoc {
 }
 
 export interface FsEntry { name: string; isDir: boolean; isProject: boolean; }
+export interface NativeBrowseResult { ok: boolean; path: string | null; cancelled: boolean; error?: string; }
 export interface FsListing {
   ok: boolean; path: string; parent: string | null; entries: FsEntry[]; error?: string;
 }
@@ -152,6 +153,7 @@ export interface Api {
   /** Register a project folder (it becomes a scan root). Throws the server's error text on failure. */
   addProject(path: string, force?: boolean): Promise<ProjectInfo>;
   fsList(path: string): Promise<FsListing>;
+  nativeBrowse(): Promise<NativeBrowseResult>;
   /** Switch the active project (persisted server-side). */
   setActiveProject(path: string): Promise<void>;
 }

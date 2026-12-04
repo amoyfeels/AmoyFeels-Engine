@@ -244,6 +244,16 @@ internal static class ProjectsApi
             }
         }));
 
+        app.MapPost("/api/fs/native-browse", (Func<HttpContext, Task<IResult>>)(ctx =>
+        {
+            var (picked, cancelled, error) = NativeBrowse.Pick();
+            if (error is not null)
+                return Task.FromResult(Results.Json(new { ok = false, error }, statusCode: 500));
+            return Task.FromResult(Results.Json(cancelled
+                ? new { ok = true, path = (string?)null, cancelled = true }
+                : new { ok = true, path = picked, cancelled = false }));
+        }));
+
         app.MapGet("/api/fs/list", (Func<HttpContext, Task<IResult>>)(ctx =>
         {
             var path = ctx.Request.Query["path"].ToString();

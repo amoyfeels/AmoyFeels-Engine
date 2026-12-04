@@ -3,7 +3,7 @@
 // pass mock data off as real: initApi() flags `simulated` and the shell shows a banner.
 import type {
   Api, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
-  LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
+  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
 } from './types';
 
 const VERBS: Verb[] = [
@@ -398,6 +398,10 @@ export class MockApi implements Api {
       parent: key === '/mock/home' ? null : key === base ? '/mock/home' : base,
       entries: (dirs[key] ?? []).map(d => ({ name: d.name, isDir: true, isProject: d.isProject }))
     };
+  }
+
+  async nativeBrowse(): Promise<NativeBrowseResult> {
+    return { ok: true, path: '/mock/home/games/SpaceGame', cancelled: false };
   }
 
   async addProject(path: string, force = false): Promise<ProjectInfo> {

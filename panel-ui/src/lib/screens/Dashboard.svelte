@@ -2,14 +2,13 @@
   import { onMount } from 'svelte';
   import Card from '../ui/Card.svelte';
   import Pill from '../ui/Pill.svelte';
-  import BrowseModal from '../ui/BrowseModal.svelte';
+  import AddProjectButton from '../ui/AddProjectButton.svelte';
   import { api, ui, refreshProjects } from '../state.svelte';
   import type { GameLinkInfo } from '../api/types';
 
   let games = $state<GameLinkInfo[]>([]);
   let error = $state('');
   let projError = $state('');
-  let browseOpen = $state(false);
 
   onMount(() => {
     api.games().then(g => (games = g)).catch(e => (error = String(e)));
@@ -43,10 +42,9 @@
       <p class="empty">No projects registered yet.</p>
     {/if}
     <div class="addrow">
-      <button class="primary" onclick={() => (browseOpen = true)}>＋ Add project</button>
+      <AddProjectButton onAdded={() => void refreshProjects().catch(() => {})} />
     </div>
     {#if projError}<p class="err">{projError}</p>{/if}
-    <BrowseModal open={browseOpen} onAdded={() => void refreshProjects().catch(() => {})} onClose={() => (browseOpen = false)} />
   </Card>
 
   <Card title="Detected games" desc="Dev builds announce themselves over GameLink — attach in one click.">
