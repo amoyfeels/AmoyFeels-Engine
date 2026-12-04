@@ -13,6 +13,9 @@
   <ItemGroup>
     <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
     <PackageReference Include="Ahwoo.Brutal.OpenAl" Version="2026.10.3" />
+    <!-- Music playback (MusicPlayer): SDL3_mixer decodes WAV/OGG/MP3 and does native looping. -->
+    <PackageReference Include="Ahwoo.Brutal.Sdl" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.Sdl.Mixer" Version="2026.10.3" />
   </ItemGroup>
 
 </Project>

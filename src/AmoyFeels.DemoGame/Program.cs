@@ -55,6 +55,10 @@ sealed class Game : IDisposable
     InputHub? _hub;
     ActionMap? _map;
     AmoyFeels.Audio.AudioPlayer? _audio;
+    AmoyFeels.Audio.AudioBusses? _busses;
+    AmoyFeels.Audio.MusicPlayer? _music;
+    string? _musicDir;
+    string? _currentMusic;
     SceneVn? _vn;
     SceneSandbox? _sandbox;
     SceneMenu? _menu;
@@ -122,8 +126,25 @@ sealed class Game : IDisposable
         // Audio is optional: a machine without an output device still runs the game.
         try
         {
-            _audio = new AmoyFeels.Audio.AudioPlayer();
+            _busses = new AmoyFeels.Audio.AudioBusses();
+            _audio = new AmoyFeels.Audio.AudioPlayer(_busses);
             _audio.SetListener(new float3(0, 0, 0), new float3(0, 0, -1));
+            try
+            {
+                // M7-2: music shares the SFX player's bus table. Two procedural 2 s loops
+                // are generated once at startup (./music/*.wav).
+                _music = new AmoyFeels.Audio.MusicPlayer(_busses);
+                _musicDir = Path.Combine(Environment.CurrentDirectory, "music");
+                Directory.CreateDirectory(_musicDir);
+                File.WriteAllBytes(Path.Combine(_musicDir, "calm.wav"), Art.MusicWav("calm"));
+                File.WriteAllBytes(Path.Combine(_musicDir, "upbeat.wav"), Art.MusicWav("upbeat"));
+                PlayMusicTrack("calm", 1f); // the demo opens on the menu
+                Log.Info("music: calm loop (menu)");
+            }
+            catch (Exception me)
+            {
+                Log.Warn($"music disabled: {me.Message}");
+            }
         }
         catch (Exception e)
         {
@@ -185,6 +206,8 @@ sealed class Game : IDisposable
         // In-game console (Brutal.ImGui.Abstractions): typed [TerminalAction] commands.
         _console = new ConsoleWindow();
         _console.DisableMessageFading();
+        _console.Terminal.RegisterCommand(VolumeCommand);
+        _console.Terminal.RegisterCommand(MusicCommand);
         _console.Terminal.RegisterCommand(SceneCommand);
         _console.Terminal.RegisterCommand(SaveCommand);
         _console.Terminal.RegisterCommand(LoadCommand);
@@ -217,6 +240,7 @@ sealed class Game : IDisposable
                 () => _gameplay!.Delta, () => _ui!.Delta, () => _lastCrashReport,
                 () => _time!.Real.TotalUnscaled,
                 Path.Combine(Environment.CurrentDirectory, "crash-reports"), () => _renderer!.Stats);
+            _selftest.AudioProbe = AudioSelftestProbe;
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
@@ -279,6 +303,7 @@ sealed class Game : IDisposable
             var realDelta = (float)clock.Elapsed.TotalSeconds;
             clock.Restart();
             _time!.Tick(realDelta);
+            _music?.Update(_ui!.Delta); // M7-2: music fades advance on the ui clock
 
             // The gameplay clock carries the user scale plus a coin hit-stop; the ui clock
             // is the second time that keeps menus alive while gameplay is frozen.
@@ -404,6 +429,7 @@ sealed class Game : IDisposable
         Log.Info($"scene switched: {SceneName()}");
         _crash?.Breadcrumb($"scene:{SceneName()}");
         Trace($"scene: {SceneName()}");
+        SetSceneMusic(); // M7-2: tracks follow the scene, fade between
     }
 
     string SceneName() => ReferenceEquals(_scene, _menu)
@@ -614,6 +640,114 @@ sealed class Game : IDisposable
         }
     }
 
+    // ---- M7-2 audio: volume buses + music (console commands, scene tracks, selftest probe) ----
+
+    [TerminalAction("volume", "Set a bus volume: volume <master|music|sfx|ui> <0..1>")]
+    void VolumeCommand(string bus = "master", string value = "1")
+    {
+        if (!TryParseBus(bus, out var b))
+        {
+            _console?.Print("volume: unknown bus (use master, music, sfx or ui)");
+            return;
+        }
+
+        // Culture-safe parse (the terminal's own float parsing is culture-sensitive upstream).
+        if (!float.TryParse(value, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v))
+        {
+            _console?.Print($"volume: cannot parse '{value}' (use e.g. volume music 0.5)");
+            return;
+        }
+
+        v = Math.Clamp(v, 0f, 1f);
+        _audio?.SetBusVolume(b, v);
+        _music?.SetBusVolume(b, v);
+        _console?.Print($"volume: {bus.ToLowerInvariant()} = {v:F1}");
+    }
+
+    [TerminalAction("music", "Play music: music <off|calm|upbeat>")]
+    void MusicCommand(string track = "off")
+    {
+        switch (track.ToLowerInvariant())
+        {
+            case "off":
+                _currentMusic = null;
+                _music?.Stop(0.5f);
+                _console?.Print("music: fading out");
+                break;
+            case "calm":
+            case "upbeat":
+                PlayMusicTrack(track, 0.5f);
+                _console?.Print($"music: {track} (loop)");
+                break;
+            default:
+                _console?.Print("music: unknown track (use off, calm or upbeat)");
+                break;
+        }
+    }
+
+    static bool TryParseBus(string name, out AmoyFeels.Audio.AudioBus bus)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "master": bus = AmoyFeels.Audio.AudioBus.Master; return true;
+            case "music": bus = AmoyFeels.Audio.AudioBus.Music; return true;
+            case "sfx": bus = AmoyFeels.Audio.AudioBus.Sfx; return true;
+            case "ui": bus = AmoyFeels.Audio.AudioBus.Ui; return true;
+            default: bus = default; return false;
+        }
+    }
+
+    void PlayMusicTrack(string kind, float fadeSeconds)
+    {
+        if (_music is null || _musicDir is null)
+            return;
+        _currentMusic = kind;
+        _music.Play(Path.Combine(_musicDir, kind + ".wav"), loop: true, fadeInSeconds: fadeSeconds);
+    }
+
+    /// <summary>Scene-driven music: calm for menu/vn/sandbox, upbeat for the stress field.</summary>
+    void SetSceneMusic()
+    {
+        var want = string.Equals(SceneName(), "stress", StringComparison.Ordinal) ? "upbeat" : "calm";
+        if (want != _currentMusic)
+            PlayMusicTrack(want, 0.8f);
+    }
+
+    /// <summary>
+    /// M7-2 selftest probe (wired into Selftest phase 10 via AudioProbe): drives
+    /// `volume sfx 0.5` and `music calm` through the real console, then asserts the bus
+    /// values and the exact effective-gain formula (volume × bus × master) via the
+    /// AudioPlayer.EffectiveGain verification seam.
+    /// </summary>
+    void AudioSelftestProbe()
+    {
+        Console.WriteLine("audio: probe start");
+        _console!.Submit("volume sfx 0.5");
+        _console.Submit("music calm");
+        var sfxBus = _audio?.GetBusVolume(AmoyFeels.Audio.AudioBus.Sfx) ?? -1f;
+        var musicBus = _music?.GetBusVolume(AmoyFeels.Audio.AudioBus.Music) ?? -1f;
+        var playing = _music?.IsPlaying ?? false;
+        var effective = _audio?.EffectiveGain(1f, AmoyFeels.Audio.AudioBus.Sfx) ?? -1f;
+        Console.WriteLine($"audio: music {(playing ? "playing (loop)" : "NOT playing")}, sfx bus {sfxBus:F1}, music bus {musicBus:F1}");
+        var ok = playing
+            && Math.Abs(sfxBus - 0.5f) < 1e-4
+            && Math.Abs(musicBus - 1f) < 1e-4
+            && Math.Abs(effective - 0.5f) < 1e-4;
+        if (ok)
+        {
+            Console.WriteLine("selftest: audio bus math OK (effective gain 0.5 at sfx 0.5)");
+        }
+        else
+        {
+            Console.WriteLine($"selftest: FAIL — audio probe (playing={playing}, sfxBus={sfxBus}, musicBus={musicBus}, effective={effective})");
+            Environment.ExitCode = 1;
+        }
+
+        _console.Submit("music off");
+        Console.WriteLine("audio: music stop requested (fade)");
+    }
+
     /// <summary>Loads a slot and jumps to the saved scene. False when the load is rejected.</summary>
     bool LoadFromSlot(int slot)
     {
@@ -785,6 +919,7 @@ sealed class Game : IDisposable
         _renderer?.Dispose();  // owns the overlay (context, backend, render pass)
         _window?.Dispose();
         _hub?.Dispose();
+        _music?.Dispose();
         _audio?.Dispose();
         _crash?.Shutdown(); // removes the heartbeat marker: this run exits cleanly
         _crash?.Dispose();
