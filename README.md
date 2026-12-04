@@ -21,22 +21,26 @@ dotnet run ../../smoke/CoreEcsSmoke.cs       # ECS world + systems
 dotnet run ../../smoke/AssetsPhysicsSmoke.cs # glTF + texture + Jolt
 ```
 
-Esc quits the demo. Press ` for the in-game console (spawn, gravity, reset, vsync, stats, quit), F1 toggles the HUD. The window is resizable (swapchain rebuilds live). On Linux/Windows `dotnet run` works without the launcher
+Keys 1/2 switch between the 🎭 VN dialogue card and the 🗺️ pixel sandbox. Esc quits the demo. Press ` for the in-game console (spawn, gravity, reset, vsync, stats, quit), F1 toggles the HUD. The window is resizable (swapchain rebuilds live). On Linux/Windows `dotnet run` works without the launcher
 (the launcher only fixes a dyld search-path quirk on macOS Apple silicon — see its header).
 
 ## Packages
 
 | Package | What it is | Built from |
 |---|---|---|
-| `Anvil.Core` | Game loop, `AppWindow` (GLFW), `Input`, `TimeInfo`, `Log`, `Transform` | Brutal.Core/Glfw/Logging |
+| `Anvil.Core` | Game loop, `AppWindow` (GLFW), `InputState`, `TimeInfo`, `Log`, `Transform` | Brutal.Core/Glfw/Logging |
 | `Anvil.Ecs` | `World`, `Entity`, struct components, `ISystem`, `SystemScheduler` (sparse sets, allocation-free queries) | Brutal.Collections |
-| `Anvil.Render` | Vulkan 1.3 renderer: dynamic rendering, depth, VMA buffers, runtime GLSL→SPIR-V, `Camera`, `Mesh`, lambert | Brutal.Vulkan/Vma/ShaderC |
-| `Anvil.Assets` | glTF → `RawMesh`, image → `RawTexture` | Brutal.Gltf/MeshOptimizer/Stb |
-| `Anvil.Physics` | `PhysicsWorld`: static/dynamic boxes, step, gravity, body transforms | Brutal.Jolt |
+| `Anvil.Render` | Vulkan 1.3 renderer: 2D sprite batch (dual filter modes, layers, pixel-perfect), legacy 3D path, resize, vsync, textures, ImGui overlay | Brutal.Vulkan/Vma/ShaderC |
+| `Anvil.Input` | `InputHub` (gamepads + hotplug), `ActionMap` (rebinding, persisted), `FocusGraph` (UI nav) | Brutal.Glfw |
+| `Anvil.Text` | `FontAtlas` (FreeType bake), `TextLayout` (wrap, quads) | Brutal.FreeType (natives) |
+| `Anvil.Story` | VN dialogue: `DialogueGraph`, `DialogueRunner` (typewriter, choices) | — |
+| `Anvil.Assets` | glTF → `RawMesh`, image → `RawTexture` (legacy — 3D era) | Brutal.Gltf/MeshOptimizer/Stb |
+| `Anvil.Physics2D` | `PhysicsWorld2D`: boxes/circles, sensors, raycasts, px→m conversion | Brutal.Box2D |
+| `Anvil.Physics` | Jolt 3D (legacy — frozen with the 3D era) | Brutal.Jolt |
 | `Anvil.Audio` | `AudioPlayer`: tones, WAV, 3D listener | Brutal.OpenAl |
 | `Anvil.Packs` | `PackWriter`/`PackReader`: ZLib asset container (CRC + name table) | Brutal.ZLib (natives) |
 | `Anvil.Net` | `NetServer`/`NetClient`: reliable messaging, localhost echo-tested | Brutal.RakNet |
-| `Anvil.DemoGame` | The integration layer — all of the above wired into a playable loop | — |
+| `Anvil.DemoGame` | The 2D proof scenes: 🎭 VN dialogue card + 🗺️ pixel sandbox (keys 1/2) | — |
 
 ## NativeAOT (anti-reverse-engineering)
 
@@ -54,6 +58,9 @@ Known upstream limitations (details and reports in `upstream/`):
 3. **`Ahwoo.Brutal.ZLib` ships natives only** (no managed compression API) — `Anvil.Packs`
    carries a minimal AOT-safe `LibraryImport("zlib")` layer (compress2/uncompress + managed
    CRC-32) to fill the gap.
+4. **`Ahwoo.Brutal.FreeType` is also natives-only** — `Anvil.Text` carries its own minimal
+   AOT-safe `LibraryImport("freetype")` layer (see FreeTypeNative.cs for the struct-alignment
+   ABI notes).
 2. **`Brutal.Gltf` uses reflection-based `System.Text.Json`** — samples disable AOT for it
    (`#:property PublishAot=false`). Keep glTF loading tooling-side or feature-gate it out
    of AOT builds. Everything else (Stb, MeshOptimizer, Jolt, Vulkan, GLFW) is AOT-clean.

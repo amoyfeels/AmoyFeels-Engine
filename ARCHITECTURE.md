@@ -55,9 +55,17 @@ testable, and keeps the seams in one reviewable place.
 
 ## Future work (ordered)
 
-1. Asset hot-reload (`Anvil.Packs` exists — wire loading + live reload into the game)
-2. `floatQuat` migration; frustum culling; mip chains; two frames in flight (pairs with MAILBOX)
-3. Multiplayer gameplay layer on `Anvil.Net`
+1. Player UI widgets on the FocusGraph nav core (menus, inventory — gamepad-first)
+2. Save/Load: ECS snapshot, versioned slots, corruption-safe (the offline soul)
+3. Tilemap layers + autotiling; flipbook animation; camera follow polish; tweens/shake
+4. Asset hot-reload from `Anvil.Packs`
+
+Done in milestone 4 (the 2D pivot): style-agnostic sprite renderer (Linear + Nearest
+filtering in one frame, layers, pixel-perfect snapping), `Anvil.Input` (gamepads, action
+maps + rebinding, FocusGraph UI nav), `Anvil.Text` + `Anvil.Story` (FreeType atlas,
+typewriter dialogue), `Anvil.Physics2D` (Box2D: bodies, sensors, raycasts, px→m), and the
+two proof scenes (VN dialogue card + pixel sandbox) with an injected-gamepad selftest.
+Legacy frozen: 3D mesh path, Jolt, glTF, netcode.
 
 Done in milestone 3: swapchain resize (poll-based rebuild + OutOfDate retry + minimize skip),
 vsync control (`vsync on|off`; MAILBOX absent on MoltenVK → honest IMMEDIATE fallback),

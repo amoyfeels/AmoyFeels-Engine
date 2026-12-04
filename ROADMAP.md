@@ -31,20 +31,25 @@ exactly what a 2D batcher needs — that work carries over intact.
    (fractional scaling, bilinear, any resolution) — selectable per project/camera/layer.
    Hi-res VN backgrounds and tiny pixel sprites must coexist in one frame. Per-sprite
    tint/opacity/flip; layered compositing; crossfade transitions.
-2. **Text & narrative** — FreeType text at any size (crisp hi-res, not bitmap-only),
+2. **Input & UI navigation (device-complete)** — gamepads as first-class citizens:
+   multi-controller, hotplug, deadzones, triggers, stick-as-dpad; keyboard + mouse.
+   Action mapping: named actions → bindings across devices, **rebinding support**,
+   bindings persisted in settings. UI navigation core: focus graph (next/prev/activate/
+   cancel) driven by gamepad + keyboard + mouse, input routing (UI consumes vs gameplay),
+   text input for names. This powers every player-facing menu.
+3. **Text & narrative** — FreeType text at any size (crisp hi-res, not bitmap-only),
    typewriter reveal, dialogue box primitives, choice menus. This is what unlocks
    visual novels.
 3. **Box2D 2D physics** — dynamic/static/kinematic bodies, sensors (pickups, doors),
    raycasts, queries. Character-friendly.
 4. **Save/Load** — the soul of offline play: ECS world snapshot, physics state,
    versioned save slots with migration, corruption detection, AOT-safe binary.
-5. **Player UI** — menus/HUD players touch (9-slice panels, gamepad/keyboard
-   navigation). ImGui stays dev-tools only.
-6. **2D game feel** — camera follow (deadzone + smoothing), screen shake, tweens,
+6. **Player UI** — menus/HUD players touch (9-slice panels) built on the nav core.
+7. **2D game feel** — camera follow (deadzone + smoothing), screen shake, tweens,
    flipbook sprite animation, y-sorting for top-down, simple particles.
-7. **Content iteration** — sprite/tilemap hot-reload from `Anvil.Packs`, data-driven
+8. **Content iteration** — sprite/tilemap hot-reload from `Anvil.Packs`, data-driven
    prefabs (hand-rolled binary, no reflection).
-8. **Ship kit** — per-platform packaging, settings save, crash log, notarization.
+9. **Ship kit** — per-platform packaging, settings save, crash log, notarization.
 
 ## Open questions (for the user)
 
