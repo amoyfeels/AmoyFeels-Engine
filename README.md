@@ -12,6 +12,9 @@ customer-facing guides (start with
 [LICENSING-AND-ATTRIBUTION](docs/customer/LICENSING-AND-ATTRIBUTION.md) before shipping).
 
 📚 **Documentation site:** <https://engine.amoyfeels.com> — guides and the full API
+reference. **Agents:** every page has a Markdown twin at the same path — append `.md`
+(e.g. `/api/AmoyFeels.Render.Material2D.md`) or fetch the plain URL with
+`Accept: text/markdown`; `/API.md` is the entire API in one fetch.
 reference (generated from the engine's XML comments with DocFX; build it locally per
 [`docfx/README.md`](docfx/README.md)).
 
