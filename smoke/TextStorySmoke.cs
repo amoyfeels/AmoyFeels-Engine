@@ -1,17 +1,17 @@
 /*
  * TextStorySmoke
  *
- * Headless smoke test for Anvil.Text + Anvil.Story: rasterises a system font into a
+ * Headless smoke test for AmoyFeels.Text + AmoyFeels.Story: rasterises a system font into a
  * FreeType atlas, lays out wrapped text into glyph quads, then runs a 3-node visual
  * novel dialogue (intro -> choice of 2 -> two endings) through the typewriter runner.
  * Prints "TextStorySmoke OK" and exits 0.
  * Revision 2: wrap-width verification (runfile cache-bust).
  */
-#:project ../src/Anvil.Text/Anvil.Text.csproj
-#:project ../src/Anvil.Story/Anvil.Story.csproj
+#:project ../src/AmoyFeels.Text/AmoyFeels.Text.csproj
+#:project ../src/AmoyFeels.Story/AmoyFeels.Story.csproj
 
-using Anvil.Story;
-using Anvil.Text;
+using AmoyFeels.Story;
+using AmoyFeels.Text;
 using Brutal.Numerics;
 
 static void Require(bool condition, string what)

@@ -1,4 +1,4 @@
-// Render2DSmoke — the style-agnostic 2D sprite path (Anvil.Render) on Vulkan via BRUTAL.
+// Render2DSmoke — the style-agnostic 2D sprite path (AmoyFeels.Render) on Vulkan via BRUTAL.
 //
 // Run on Apple silicon (GLFW's dlopen can't find Homebrew's libvulkan):
 //   ../../with-vulkan.sh dotnet run Render2DSmoke.cs
@@ -12,11 +12,11 @@
 // plus layer ordering (ascending Layer), UV region sampling and the pixel-perfect camera.
 // Escape closes.
 
-#:project ../src/Anvil.Render/Anvil.Render.csproj
+#:project ../src/AmoyFeels.Render/AmoyFeels.Render.csproj
 #:package Ahwoo.Brutal.Glfw@2026.10.5
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
-using Anvil.Render;
+using AmoyFeels.Render;
 using Brutal.GlfwApi;
 using Brutal.Numerics;
 
@@ -32,7 +32,7 @@ try
     Glfw.WindowHint(GlfwWindowHint.Resizable, Glfw.Constants.GLFW_FALSE);
 
     using var window = Glfw.CreateWindow(
-        new GlfwWindow.CreateInfo { Title = "Anvil Render 2D", Size = new int2(640, 480) }
+        new GlfwWindow.CreateInfo { Title = "AmoyFeels Render 2D", Size = new int2(640, 480) }
     );
 
     window.OnKey += (handle, key, _, _, _) =>

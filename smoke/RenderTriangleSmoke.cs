@@ -1,19 +1,19 @@
-// RenderTriangleSmoke — Anvil.Render on Vulkan 1.3 via BRUTAL.
+// RenderTriangleSmoke — AmoyFeels.Render on Vulkan 1.3 via BRUTAL.
 //
 // Run on Apple silicon (GLFW's dlopen can't find Homebrew's libvulkan):
 //   ../../with-vulkan.sh dotnet run RenderTriangleSmoke.cs
 // Env fallback (same effect):
 //   DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib dotnet run RenderTriangleSmoke.cs
 //
-// Opens a 640x480 "Anvil Render" window, clears to dark blue-grey, draws one
+// Opens a 640x480 "AmoyFeels Render" window, clears to dark blue-grey, draws one
 // coloured triangle (Mesh with per-vertex colours) through the Renderer API with
 // a static camera, and runs until the window closes (Escape also closes).
 
-#:project ../src/Anvil.Render/Anvil.Render.csproj
+#:project ../src/AmoyFeels.Render/AmoyFeels.Render.csproj
 #:package Ahwoo.Brutal.Glfw@2026.10.5
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
-using Anvil.Render;
+using AmoyFeels.Render;
 using Brutal.GlfwApi;
 using Brutal.Numerics;
 
@@ -29,7 +29,7 @@ try
     Glfw.WindowHint(GlfwWindowHint.Resizable, Glfw.Constants.GLFW_FALSE);
 
     using var window = Glfw.CreateWindow(
-        new GlfwWindow.CreateInfo { Title = "Anvil Render", Size = new int2(640, 480) }
+        new GlfwWindow.CreateInfo { Title = "AmoyFeels Render", Size = new int2(640, 480) }
     );
 
     window.OnKey += (handle, key, _, _, _) =>

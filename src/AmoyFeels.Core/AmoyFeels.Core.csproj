@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>AmoyFeels</RootNamespace>
+    <AssemblyName>AmoyFeels.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Versions match the #:package pins in samples/Hello/*.cs -->
+    <PackageReference Include="Ahwoo.Brutal.Glfw" Version="2026.10.5" />
+    <PackageReference Include="Ahwoo.Brutal.Logging" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
+  </ItemGroup>
+
+</Project>

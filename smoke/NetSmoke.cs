@@ -1,14 +1,14 @@
 /*
  * NetSmoke
  *
- * Headless smoke test for Anvil.Net: starts a NetServer on 127.0.0.1:27888, connects a
- * NetClient, sends "hello from anvil" to the server, broadcasts "roger" back, verifies
+ * Headless smoke test for AmoyFeels.Net: starts a NetServer on 127.0.0.1:27888, connects a
+ * NetClient, sends "hello from amoyfeels" to the server, broadcasts "roger" back, verifies
  * both payloads byte-for-byte, then prints "NetSmoke OK".
  */
-#:project ../src/Anvil.Net/Anvil.Net.csproj
+#:project ../src/AmoyFeels.Net/AmoyFeels.Net.csproj
 
 using System.Text;
-using Anvil.Net;
+using AmoyFeels.Net;
 
 const ushort Port = 27888;
 
@@ -23,7 +23,7 @@ if (!client.Connect("127.0.0.1", Port))
 
 Console.WriteLine($"connected: client.IsConnected={client.IsConnected}, server.PeerCount={server.PeerCount}");
 
-client.Send(Encoding.UTF8.GetBytes("hello from anvil"));
+client.Send(Encoding.UTF8.GetBytes("hello from amoyfeels"));
 if (!WaitForServer(server, 3000, out var hello))
 {
     Console.WriteLine("NetSmoke FAIL (server never received the hello)");
@@ -42,7 +42,7 @@ var rogerText = Encoding.UTF8.GetString(roger.Data);
 Console.WriteLine($"server received \"{helloText}\" from peer {hello.PeerIndex}");
 Console.WriteLine($"client received \"{rogerText}\" from peer {roger.PeerIndex}");
 
-if (helloText != "hello from anvil" || rogerText != "roger")
+if (helloText != "hello from amoyfeels" || rogerText != "roger")
 {
     Console.WriteLine("NetSmoke FAIL (payload mismatch)");
     return 1;
