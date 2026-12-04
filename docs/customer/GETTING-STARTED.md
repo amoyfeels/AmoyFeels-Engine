@@ -96,6 +96,30 @@ while (!window.ShouldClose)
 }
 ```
 
+## Pathfinding quick taste
+
+Route agents across a tilemap with deterministic A* and let the crowd resolve local
+avoidance (zero-alloc per frame):
+
+```csharp
+using AmoyFeels.Pathfinding;
+
+var navgrid = NavGrid.FromTilemap(map, layer).Eroded(agentRadius: 6f);
+var finder = new Pathfinder(navgrid);
+
+var path = new Path();
+finder.FindPath(startCell, goalCell, path);   // deterministic A*, expansion-budgeted
+if (path.Status == PathStatus.Found)
+    PathSmoother.Smooth(navgrid, path);       // string-pulled waypoints
+
+var crowd = new Crowd(navgrid);
+var agent = crowd.AddAgent(position, radius: 5f, maxSpeed: 120f);
+// each frame: drive the agent's PreferredVelocity toward the next waypoint…
+crowd.Update(delta);   // …and the crowd resolves neighbour/obstacle avoidance
+```
+
+Installing the engine (SDK packages, hardened builds, installers): [INSTALL](INSTALL.md).
+
 ## Health checks
 
 Every subsystem ships a small smoke program under `engine/smoke/` (one per area:

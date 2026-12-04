@@ -59,11 +59,25 @@ layers, particle system — the demo's coin juice is the reference) · Box2D 2D 
 (boxes/circles, sensors with events, raycasts) · save/load (versioned slots,
 CRC-verified, migration hooks) · multi-clock time system (pause, slow-mo, fixed-step
 physics) · audio with **volume buses** (Master/Music/Sfx/Ui) plus SFX and looping/fading
-music · tolerant settings store (platform config dirs, portable mode) · job system
+music · tolerant settings store (platform config dirs, portable mode) · **pathfinding**
+(deterministic A* navgrid from tilemap collision, radius erosion for agent size,
+string-pulled smoothing, velocity-sampling local avoidance — `Crowd`) · job system
 (schedule, parallel-for, dependencies — the frame itself is single-threaded; jobs are
 for heavy parallel work and are completed before draw) · asset containers (ZLib,
 CRC-verified) · crash reporting (breadcrumbs, panic reports) · OS permission seam ·
 developer console + HUD overlay (ImGui — *tools UI, not player UI*).
+
+## SDK installers (developers install the engine; players install nothing)
+
+| Platform | Installer | Installs to |
+|---|---|---|
+| macOS arm64 | `AmoyFeelsSDK-<version>.pkg` (signed + notarized) | `/usr/local/amoyfeels/{sdk/<version>/, feed/}` |
+| Windows x64 / arm64 | WiX MSI (per-user default; `ALLUSERS=1` for machine-wide) | `%LOCALAPPDATA%\AmoyFeels\{sdk\<version>\, feed\}` |
+| Linux x64 / arm64 | `.deb` / `.rpm`, plus tarball fallback | `/opt/amoyfeels/{sdk/<version>/, feed/}` |
+
+All platforms: registers the `amoyfeels-local` NuGet source once (idempotent); versions
+install side-by-side and upgrades are additive; uninstall is per-version and removes
+the NuGet source with the last version. See [INSTALL](INSTALL.md).
 
 ## Offline / anti-reverse-engineering posture
 
@@ -98,6 +112,8 @@ backends are pending. **Read [PERMISSIONS.md](PERMISSIONS.md) before shipping on
 - **Music plays one track at a time** — looping and fade in/out ship; crossfade is
   planned.
 - **Effects are per-sprite** (flash/desaturate); per-material effect params are planned.
+- **Pure local avoidance can reach local minima** in concave geometry (a crowd can
+  push an agent into a corner) — pair avoidance with A* replanning.
 - **Demo-level choices** (not engine limits): the demo keeps 3 save slots and restarts
   the VN typewriter reveal after a load (story position is saved at node level).
 - Legacy artifacts exist in the tree (3D mesh path, glTF loading, a networking layer)

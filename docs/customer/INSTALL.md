@@ -197,6 +197,7 @@ plus a warning**, never a failed build. Never commit real values to the repo.
 Also on macOS: TCC usage keys in `Info.plist` before shipping (microphone/camera
 etc.) — see [PERMISSIONS.md](PERMISSIONS.md).
 
+<a id="anti-reverse-engineering-posture"></a>
 ## 5. Anti-reverse-engineering posture
 
 **Honest framing:** this is *hardening*, not DRM. It raises the cost of reverse

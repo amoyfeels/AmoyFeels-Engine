@@ -92,3 +92,11 @@ support window) are tracked as `TODO(THE BUSINESS DECISION)` blocks in
   `AmoyFeels.Settings` (tolerant settings store — platform config dirs, portable mode),
   scene transitions (`TransitionController`: fade/wipes/slide), `AmoyFeels.Jobs`
   (wave-bridge over `Brutal.Concurrency`: handles, parallel-for, `DependsOn`).
+
+
+- **M8 (ship kit + pathfinding)** — `AmoyFeels.Pathfinding` (deterministic A* navgrid,
+  string-pulled smoothing, ORCA-lite local avoidance via time-of-closest-approach
+  velocity sampling), hardened release matrix (osx-arm64 · win-x64/arm64 ·
+  linux-x64/arm64: codesign+notarize, `/GUARD:CF`, full RELRO) and platform-native SDK
+  installers (`.pkg` / MSI / `.deb` / `.rpm` / tar; version-stamped `sdk/<version>/` +
+  shared `feed/`, `amoyfeels-local` NuGet source) with `INSTALL.md`.
