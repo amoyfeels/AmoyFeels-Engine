@@ -68,6 +68,9 @@ sealed class SceneMenu : IDemoScene
 
     public string Status => "main menu";
 
+    /// <summary>Which button currently holds UI focus (0=Continue, 1=New Game, 2=Sandbox, 3=Quit) — selftest seam.</summary>
+    public int FocusedIndex => _focus.FocusedIndex;
+
     public void Enter()
     {
         _focus.SetItems(0); // documented FocusGraph reset: parks the focus back at the top

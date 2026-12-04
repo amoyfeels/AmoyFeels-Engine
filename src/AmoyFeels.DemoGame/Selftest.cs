@@ -27,6 +27,7 @@ sealed class Selftest
     readonly Func<string?> _lastCrashReport;
     readonly string _crashDir;
     readonly Func<float> _realSeconds;
+    readonly Func<int> _menuFocus;
     float _phaseStart;
     float _stickStart;
 
@@ -42,7 +43,7 @@ sealed class Selftest
     float _shakeStart;     // pickup moment in real seconds (shake-decay marker)
 
     public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub,
-        Func<string> sceneName, Func<bool> isPaused, Func<int, string> slotPath,
+        Func<string> sceneName, Func<int> menuFocus, Func<bool> isPaused, Func<int, string> slotPath,
         Func<float> gameplayDelta, Func<float> uiDelta, Func<string?> lastCrashReport,
         Func<float> realSeconds, string crashDir)
     {
@@ -51,6 +52,7 @@ sealed class Selftest
         _submit = submit;
         _hub = hub;
         _sceneName = sceneName;
+        _menuFocus = menuFocus;
         _isPaused = isPaused;
         _slotPath = slotPath;
         _gameplayDelta = gameplayDelta;
@@ -123,16 +125,32 @@ sealed class Selftest
                 _wait = 15;
                 break;
 
-            case 1:
+            case 1: // SEEK focus to "New Game" (index 1) with verified taps — injected edges
+                    // can double-register or miss (the UiContext/ActionMap edge race), so
+                    // never assume a tap landed: check FocusedIndex before accepting.
+                if (_menuFocus() == 1)
+                {
+                    Console.WriteLine("selftest: menu focus on New Game");
+                    _sub = 3;
+                    _wait = 5;
+                    break;
+                }
+
+                if (BudgetExceeded(3f))
+                {
+                    Fail($"menu nav could not reach New Game (focus {_menuFocus()})");
+                    break;
+                }
+
                 _hub.InjectGamepad(0, Pad(GamepadButton.DpadDown, true));
                 _sub = 2;
-                _wait = 3;
+                _wait = 2;
                 break;
 
             case 2:
                 _hub.InjectGamepad(0, Pad(GamepadButton.DpadDown, false));
-                _sub = 3;
-                _wait = 10;
+                _sub = 1;
+                _wait = 6;
                 break;
 
             case 3:

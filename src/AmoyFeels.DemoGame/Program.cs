@@ -205,7 +205,7 @@ sealed class Game : IDisposable
             {
                 Console.WriteLine($"selftest submit: {cmd}");
                 _console.Submit(cmd);
-            }, _hub, SceneName, () => _pause!.IsOpen, slot => _slots!.PathFor(slot),
+            }, _hub, SceneName, () => _menu!.FocusedIndex, () => _pause!.IsOpen, slot => _slots!.PathFor(slot),
                 () => _gameplay!.Delta, () => _ui!.Delta, () => _lastCrashReport,
                 () => _time!.Real.TotalUnscaled,
                 Path.Combine(Environment.CurrentDirectory, "crash-reports"));
