@@ -1,5 +1,5 @@
 // PanelSmoke — headless verification of the AmoyFeels.Panel tool (engine/tools).
-// (content bump v2: projects registry — busts the runfile stale-build cache)
+// (content bump v3: world proxy — busts the runfile stale-build cache)
 //
 // Boots the Panel as a real subprocess (--port/--token/--links-dir seams) and a
 // real in-process LinkServer as its game, then checks the panel contract:
@@ -15,6 +15,9 @@
 //   /api/projects              project registry: add a fixture folder (scan rule),
 //                              list, switch active, persistence re-read from disk,
 //                              invalid folder → 400 "not an AmoyFeels project".
+//   /api/world proxy           shape passthrough from a stub game, ?since= forwarding,
+//                              game-side 401 passthrough, and the fetch/SSE auth
+//                              asymmetry (?ptoken= is SSE-only, never on fetches).
 //
 // Run from the repo root:  dotnet run engine/smoke/PanelSmoke.cs
 
@@ -294,6 +297,65 @@ static void RunChecks()
         Check(st == 400 && badResp.Contains("not an AmoyFeels project"),
             "projects: invalid folder rejected 400 (contract error message)");
         try { Directory.Delete(fixtureRoot, recursive: true); } catch { }
+
+        // ---- 8: world proxy (stub game — shape passthrough, since, auth) ----
+        // A canned /world responder: keeps this smoke independent of the game side.
+        var stubProbe = new TcpListener(System.Net.IPAddress.Loopback, 0);
+        stubProbe.Start();
+        var stubPort = ((System.Net.IPEndPoint)stubProbe.LocalEndpoint).Port;
+        stubProbe.Stop();
+        var stub = new System.Net.HttpListener();
+        stub.Prefixes.Add($"http://127.0.0.1:{stubPort}/");
+        stub.Start();
+        var stubTask = Task.Run(() =>
+        {
+            try
+            {
+                while (stub.IsListening)
+                {
+                    var rctx = stub.GetContext();
+                    var tokenOk = rctx.Request.Headers["X-GameLink-Token"] == "game-tok";
+                    var sinceQ = rctx.Request.QueryString["since"];
+                    // Hand-built JSON: JsonSerializer is disabled in runfiles.
+                    var payload = !tokenOk
+                        ? "{\"ok\":false,\"error\":\"unauthorized\"}"
+                        : sinceQ == "7"
+                            ? "{\"seq\":4,\"entities\":[{\"id\":1,\"name\":\"StubSince\",\"parent\":0,\"components\":[]}]}"
+                            : "{\"seq\":3,\"entities\":[{\"id\":1,\"name\":\"Stub\",\"parent\":0,\"components\":[]},{\"id\":2,\"name\":\"Child\",\"parent\":1,\"components\":[]}]}";
+                    var buf = Encoding.UTF8.GetBytes(payload);
+                    rctx.Response.StatusCode = tokenOk ? 200 : 401;
+                    rctx.Response.OutputStream.Write(buf, 0, buf.Length);
+                    rctx.Response.Close();
+                }
+            }
+            catch (Exception) { /* listener stopped */ }
+        });
+
+        var worldResp = Get($"/api/world?port={stubPort}&token=game-tok", panelToken, out st);
+        var worldOk = false;
+        var parentOk = false;
+        using (var doc = JsonDocument.Parse(worldResp))
+        {
+            var ents = doc.RootElement.GetProperty("entities");
+            worldOk = st == 200 && ents[0].GetProperty("name").GetString() == "Stub";
+            parentOk = ents[1].GetProperty("parent").GetInt32() == 1;
+        }
+        Check(worldOk && parentOk, "world: /api/world passes the game's shape through unchanged");
+
+        var sinceResp = Get($"/api/world?port={stubPort}&token=game-tok&since=7", panelToken, out st);
+        using (var doc = JsonDocument.Parse(sinceResp))
+        {
+            Check(st == 200 && doc.RootElement.GetProperty("entities")[0].GetProperty("name").GetString() == "StubSince",
+                "world: ?since= is forwarded to the game");
+        }
+
+        Get($"/api/world?port={stubPort}&token=game-tok", null, out st);
+        Check(st == 401, "world: fetch endpoint rejects missing Bearer (401)");
+        Get($"/api/world?port={stubPort}&token=game-tok&ptoken={panelToken}", null, out st);
+        Check(st == 401, "world: ?ptoken= NOT accepted on fetch endpoints (SSE-only asymmetry)");
+        var wrongGame = Get($"/api/world?port={stubPort}&token=WRONG", panelToken, out st);
+        Check(st == 401 && wrongGame.Contains("unauthorized"), "world: game-side 401 passes through with status");
+        try { stub.Stop(); stubTask.Wait(1000); } catch { }
     }
     finally
     {

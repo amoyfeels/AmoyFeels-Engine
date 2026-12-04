@@ -3,7 +3,7 @@
 // headers, so SSE endpoints also accept ?ptoken=<panel token> (query form).
 import type {
   Api, BuildStatus, ConsoleResult, GameLinkInfo, Health, HelpDoc,
-  LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb
+  LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
 } from './types';
 
 export class RealApi implements Api {
@@ -65,6 +65,34 @@ export class RealApi implements Api {
       `/api/stream/logs?port=${port}&token=${encodeURIComponent(token)}&since=${since}`,
       raw => onData((JSON.parse(raw) as { entries: LogEntry[] }).entries)
     );
+  }
+
+  world(port: number, token: string, since?: number): Promise<WorldData> {
+    const s = since === undefined ? '' : `&since=${since}`;
+    return this.req<WorldData>(`/api/world?port=${port}&token=${encodeURIComponent(token)}${s}`);
+  }
+
+  streamWorld(port: number, token: string, onData: (w: WorldData) => void): () => void {
+    // P1: polling every 500ms — the world changes far slower than stats.
+    let last = -1;
+    let stopped = false;
+    const tick = async (): Promise<void> => {
+      try {
+        const w = await this.world(port, token);
+        if (!stopped && w.seq !== last) {
+          last = w.seq;
+          onData(w);
+        }
+      } catch {
+        // game went away mid-poll — keep quiet, the next tick retries
+      }
+    };
+    void tick();
+    const id = setInterval(() => void tick(), 500);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+    };
   }
 
   buildStatus(): Promise<BuildStatus> {

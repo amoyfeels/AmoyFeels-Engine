@@ -9,7 +9,8 @@ export const ui = $state({
   simulated: true,
   panelToken: '',
   projects: [] as ProjectInfo[],
-  activeProjectPath: null as string | null
+  activeProjectPath: null as string | null,
+  selectedEntity: null as number | null
 });
 
 // Non-reactive handle set once at boot.

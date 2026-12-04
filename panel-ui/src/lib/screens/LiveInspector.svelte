@@ -3,8 +3,11 @@
   import Tile from '../ui/Tile.svelte';
   import Spark from '../ui/Spark.svelte';
   import Pill from '../ui/Pill.svelte';
+  import Hierarchy from '../panels/Hierarchy.svelte';
+  import InspectorPane from '../panels/InspectorPane.svelte';
+  import PlayControls from '../panels/PlayControls.svelte';
   import { api, ui } from '../state.svelte';
-  import type { LogEntry, StatsSnapshot, Verb } from '../api/types';
+  import type { LogEntry, StatsSnapshot, Verb, WorldData } from '../api/types';
 
   const HIST = 120;
   let stats = $state<StatsSnapshot | null>(null);
@@ -17,6 +20,52 @@
   let paused = $state(false);
   let levels = $state<Record<LogEntry['level'], boolean>>({ debug: true, info: true, warn: true, error: true });
   let gains = $state({ master: 0.8, music: 1, sfx: 1, ui: 1 });
+  let world = $state<WorldData | null>(null);
+
+  // Resizable side panes — widths persisted in localStorage.
+  function loadW(key: string, def: number): number {
+    const v = Number(localStorage.getItem(`amoyfeels.panel.live.${key}`));
+    return Number.isFinite(v) && v >= 160 && v <= 480 ? v : def;
+  }
+  let leftW = $state(loadW('left', 220));
+  let rightW = $state(loadW('right', 260));
+
+  function startDrag(side: 'left' | 'right') {
+    return (ev: MouseEvent) => {
+      ev.preventDefault();
+      const startX = ev.clientX;
+      const startW = side === 'left' ? leftW : rightW;
+      const move = (e: MouseEvent): void => {
+        const d = side === 'left' ? e.clientX - startX : startX - e.clientX;
+        const w = Math.min(480, Math.max(160, startW + d));
+        if (side === 'left') leftW = w;
+        else rightW = w;
+      };
+      const up = (): void => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        localStorage.setItem(`amoyfeels.panel.live.${side}`, String(side === 'left' ? leftW : rightW));
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+    };
+  }
+
+  function keyResize(side: 'left' | 'right') {
+    return (ev: KeyboardEvent) => {
+      const step = ev.shiftKey ? 32 : 8;
+      const raw = ev.key === 'ArrowLeft' ? -step : ev.key === 'ArrowRight' ? step : 0;
+      if (!raw) return;
+      ev.preventDefault();
+      const d = side === 'left' ? raw : -raw;
+      const w = Math.min(480, Math.max(160, (side === 'left' ? leftW : rightW) + d));
+      if (side === 'left') leftW = w;
+      else rightW = w;
+      localStorage.setItem(`amoyfeels.panel.live.${side}`, String(w));
+    };
+  }
+
+  const selected = $derived(world?.entities.find(e => e.id === ui.selectedEntity) ?? null);
 
   $effect(() => {
     const g = ui.attached;
@@ -34,6 +83,16 @@
       stopStats();
       stopLogs();
     };
+  });
+
+  // World introspection (Hierarchy/Inspector) — polled ~500ms by the api layer.
+  $effect(() => {
+    const g = ui.attached;
+    if (!g) return;
+    const stop = api.streamWorld(g.port, g.token, w => {
+      world = w;
+    });
+    return () => stop();
   });
 
   async function send(c: string): Promise<void> {
@@ -69,7 +128,20 @@
     <button class="primary" onclick={() => (ui.screen = 'dashboard')}>Go to Dashboard</button>
   </Card>
 {:else}
-  <div class="grid">
+  <div class="livehead">
+    <span class="lhtitle">Live Inspector</span>
+    <PlayControls frame={stats ? stats.game.frame : 0} />
+  </div>
+  <div class="split" style="grid-template-columns: {leftW}px 6px minmax(320px, 1fr) 6px {rightW}px">
+    <aside class="pane">
+      <div class="panehead">Hierarchy</div>
+      <Hierarchy {world} />
+    </aside>
+    <div class="handle" role="slider" aria-orientation="horizontal" tabindex="0"
+      aria-label="Resize hierarchy pane" aria-valuemin={160} aria-valuemax={480} aria-valuenow={leftW}
+      onmousedown={startDrag('left')} onkeydown={keyResize('left')}></div>
+    <main class="mid">
+    <div class="grid">
     <div class="tiles">
       <Tile label="FPS" value={stats ? stats.fps.toFixed(1) : '—'} tone="accent" />
       <Tile label="Frame" value={stats ? stats.frameMs.toFixed(1) : '—'} unit="ms" tone="accent" />
@@ -157,6 +229,15 @@
         {/each}
       </div>
     </Card>
+    </div>
+    </main>
+    <div class="handle" role="slider" aria-orientation="horizontal" tabindex="0"
+      aria-label="Resize inspector pane" aria-valuemin={160} aria-valuemax={480} aria-valuenow={rightW}
+      onmousedown={startDrag('right')} onkeydown={keyResize('right')}></div>
+    <aside class="pane">
+      <div class="panehead">Inspector</div>
+      <InspectorPane entity={selected} />
+    </aside>
   </div>
 {/if}
 
@@ -192,4 +273,34 @@
   .chip { padding: 2px 10px; font-size: 11px; border-radius: 20px; }
   .chip.off { opacity: .4; }
   .dim { color: var(--dim); }
+
+  /* ---- 3-pane editor layout (Hierarchy | live content | Inspector) ---- */
+  .livehead {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .lhtitle { font-weight: 700; font-size: 14px; }
+  .split {
+    display: grid; grid-template-columns: 220px 6px minmax(320px, 1fr) 6px 260px;
+    gap: 0; min-height: 0; height: calc(100vh - 150px);
+  }
+  .pane {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .panehead {
+    padding: 6px 10px; border-bottom: 1px solid var(--line);
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--acc);
+  }
+  .handle {
+    cursor: col-resize; background: transparent; position: relative;
+  }
+  .handle:hover { background: color-mix(in srgb, var(--acc) 25%, transparent); }
+  .mid { min-width: 0; overflow: auto; padding-right: 2px; }
+  .mid .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+  @media (max-width: 1100px) {
+    .split { grid-template-columns: 1fr !important; height: auto; }
+    .handle { display: none; }
+    .pane { max-height: 260px; margin-bottom: 10px; }
+  }
 </style>

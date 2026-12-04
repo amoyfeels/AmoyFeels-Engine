@@ -3,7 +3,7 @@
 // pass mock data off as real: initApi() flags `simulated` and the shell shows a banner.
 import type {
   Api, BuildStatus, ConsoleResult, GameLinkInfo, Health, HelpDoc,
-  LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb
+  LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
 } from './types';
 
 const VERBS: Verb[] = [
@@ -14,6 +14,11 @@ const VERBS: Verb[] = [
   { name: 'fx', help: 'palette swap / flash demo effects', usage: 'fx <palette N|flash>' },
   { name: 'transition', help: 'play a scene transition', usage: 'transition <fade|wipeleft|wiperight|slideup>' },
   { name: 'stress', help: 'set the stress-scene sprite count', usage: 'stress <N>' },
+  { name: 'pause', help: 'freeze the update clock (render keeps presenting)', usage: 'pause' },
+  { name: 'resume', help: 'unfreeze the update clock', usage: 'resume' },
+  { name: 'step', help: 'advance exactly N fixed updates while paused', usage: 'step [N]' },
+  { name: 'timescale', help: 'set the clock scale', usage: 'timescale <0.25|0.5|1|2>' },
+  { name: 'time', help: 'report clock state (running/paused, scale, frame)', usage: 'time' },
   { name: 'quit', help: 'close the game', usage: 'quit' }
 ];
 
@@ -34,6 +39,8 @@ function jn(n: number, digits = 1): string {
 
 export class MockApi implements Api {
   private frame = 1024;
+  private paused = false;
+  private timescale = 1;
   private seq = 0;
   private mockProjects: ProjectInfo[] = [
     { name: 'DemoGame', path: '~/games/DemoGame', engineVersion: 'source', lastOpened: new Date(Date.now() - 3_600_000).toISOString() },
@@ -50,7 +57,7 @@ export class MockApi implements Api {
 
   private walk(): StatsSnapshot {
     const s = this.current;
-    this.frame += 6;
+    if (!this.paused) this.frame += Math.max(1, Math.round(6 * this.timescale));
     s.fps = Math.min(60, Math.max(52, s.fps + (Math.random() - 0.5) * 1.6));
     s.frameMs = 1000 / s.fps + (Math.random() - 0.5) * 0.4;
     s.renderer.drawCalls = Math.max(2, Math.round(26 + (Math.random() - 0.5) * 6));
@@ -111,6 +118,28 @@ export class MockApi implements Api {
     if (verb === 'stress') {
       return { ok: true, output: `stress sprites = ${parts[1] ?? '2000'}` };
     }
+    if (verb === 'pause') {
+      this.paused = true;
+      return { ok: true, output: `time: paused scale=${jn(this.timescale, 2)} frame=${this.frame}` };
+    }
+    if (verb === 'resume') {
+      this.paused = false;
+      return { ok: true, output: `time: running scale=${jn(this.timescale, 2)} frame=${this.frame}` };
+    }
+    if (verb === 'step') {
+      const n = Math.max(1, Math.round(Number(parts[1] ?? '1')) || 1);
+      this.frame += n;
+      return { ok: true, output: `stepped ${n} update(s) — frame=${this.frame}` };
+    }
+    if (verb === 'timescale') {
+      const x = Number(parts[1]);
+      if (!Number.isFinite(x) || x <= 0) return { ok: false, output: 'usage: timescale <0.25|0.5|1|2>' };
+      this.timescale = x;
+      return { ok: true, output: `time: scale=${jn(x, 2)}` };
+    }
+    if (verb === 'time') {
+      return { ok: true, output: `time: ${this.paused ? 'paused' : 'running'} scale=${jn(this.timescale, 2)} frame=${this.frame}` };
+    }
     if (verb === 'quit') {
       return { ok: true, output: 'quit requested' };
     }
@@ -127,6 +156,166 @@ export class MockApi implements Api {
       const [level, msg] = LOG_LINES[this.seq % LOG_LINES.length]!;
       onData([{ seq: ++this.seq, t: new Date().toLocaleTimeString(), level, msg }]);
     }, 900);
+    return () => clearInterval(id);
+  }
+
+  // ---- world introspection (Hierarchy/Inspector) --------------------------
+  private worldSeq = 1;
+
+  private mockWorld: WorldData = {
+    seq: 1,
+    entities: [
+      {
+        id: 1, name: 'Player', parent: 0,
+        components: [
+          { typeName: 'Transform', fields: [
+            { name: 'position', kind: 'vec2', value: '3.2, 3.5', writable: true },
+            { name: 'rotation', kind: 'float', value: '0.0', writable: true },
+            { name: 'scale', kind: 'vec2', value: '1.0, 1.0', writable: true }
+          ] },
+          { typeName: 'PhysicsBody', fields: [
+            { name: 'bodyType', kind: 'enum', value: 'dynamic', writable: true },
+            { name: 'velocity', kind: 'vec2', value: '0.0, 0.0', writable: true }
+          ] },
+          { typeName: 'Sprite2D', fields: [
+            { name: 'texture', kind: 'string', value: 'player.png', writable: true },
+            { name: 'layer', kind: 'int', value: '4', writable: true },
+            { name: 'blend', kind: 'enum', value: 'alpha', writable: true }
+          ] }
+        ]
+      },
+      {
+        id: 2, name: 'Sword', parent: 1,
+        components: [
+          { typeName: 'Transform', fields: [
+            { name: 'position', kind: 'vec2', value: '0.5, 0.1', writable: true },
+            { name: 'rotation', kind: 'float', value: '35.0', writable: true },
+            { name: 'scale', kind: 'vec2', value: '1.0, 1.0', writable: true }
+          ] },
+          { typeName: 'Sprite2D', fields: [
+            { name: 'texture', kind: 'string', value: 'sword.png', writable: true },
+            { name: 'layer', kind: 'int', value: '5', writable: true },
+            { name: 'blend', kind: 'enum', value: 'alpha', writable: true }
+          ] }
+        ]
+      },
+      {
+        id: 3, name: 'Cape', parent: 1,
+        components: [
+          { typeName: 'Transform', fields: [
+            { name: 'position', kind: 'vec2', value: '-0.2, 0.3', writable: true },
+            { name: 'rotation', kind: 'float', value: '0.0', writable: true },
+            { name: 'scale', kind: 'vec2', value: '1.0, 1.0', writable: true }
+          ] },
+          { typeName: 'Sprite2D', fields: [
+            { name: 'texture', kind: 'string', value: 'cape.png', writable: true },
+            { name: 'layer', kind: 'int', value: '3', writable: true },
+            { name: 'blend', kind: 'enum', value: 'alpha', writable: true }
+          ] }
+        ]
+      },
+      {
+        id: 4, name: 'Main Camera', parent: 0,
+        components: [
+          { typeName: 'Transform', fields: [
+            { name: 'position', kind: 'vec2', value: '0.0, 0.0', writable: true },
+            { name: 'rotation', kind: 'float', value: '0.0', writable: true },
+            { name: 'scale', kind: 'vec2', value: '1.0, 1.0', writable: true }
+          ] },
+          { typeName: 'Camera', fields: [
+            { name: 'zoom', kind: 'float', value: '2.0', writable: true },
+            { name: 'shaking', kind: 'bool', value: 'false', writable: false }
+          ] }
+        ]
+      },
+      {
+        id: 5, name: 'Tilemap', parent: 0,
+        components: [
+          { typeName: 'Transform', fields: [
+            { name: 'position', kind: 'vec2', value: '0.0, 0.0', writable: false },
+            { name: 'rotation', kind: 'float', value: '0.0', writable: false },
+            { name: 'scale', kind: 'vec2', value: '1.0, 1.0', writable: false }
+          ] },
+          { typeName: 'Tilemap', fields: [
+            { name: 'size', kind: 'vec2', value: '64, 36', writable: false },
+            { name: 'layers', kind: 'int', value: '3', writable: false }
+          ] }
+        ]
+      },
+      ...['Crate A', 'Crate B', 'Crate C'].map((name, i): WorldData['entities'][number] => ({
+        id: 6 + i, name, parent: 0,
+        components: [
+          { typeName: 'Transform', fields: [
+            { name: 'position', kind: 'vec2', value: `${(8 + i * 1.5).toFixed(1)}, 5.0`, writable: true },
+            { name: 'rotation', kind: 'float', value: '0.0', writable: true },
+            { name: 'scale', kind: 'vec2', value: '1.0, 1.0', writable: true }
+          ] },
+          { typeName: 'PhysicsBody', fields: [
+            { name: 'bodyType', kind: 'enum', value: 'dynamic', writable: true },
+            { name: 'velocity', kind: 'vec2', value: '0.0, 0.0', writable: true }
+          ] },
+          { typeName: 'Sprite2D', fields: [
+            { name: 'texture', kind: 'string', value: 'crate.png', writable: true },
+            { name: 'layer', kind: 'int', value: '2', writable: true },
+            { name: 'blend', kind: 'enum', value: 'alpha', writable: true }
+          ] }
+        ]
+      })),
+      ...['Tree 1', 'Tree 2', 'Tree 3'].map((name, i): WorldData['entities'][number] => ({
+        id: 9 + i, name, parent: 0,
+        components: [
+          { typeName: 'Transform', fields: [
+            { name: 'position', kind: 'vec2', value: `${(2 + i * 6).toFixed(1)}, 1.5`, writable: true },
+            { name: 'rotation', kind: 'float', value: '0.0', writable: true },
+            { name: 'scale', kind: 'vec2', value: '1.0, 1.0', writable: true }
+          ] },
+          { typeName: 'Sprite2D', fields: [
+            { name: 'texture', kind: 'string', value: 'tree.png', writable: true },
+            { name: 'layer', kind: 'int', value: '1', writable: true },
+            { name: 'blend', kind: 'enum', value: 'alpha', writable: true }
+          ] }
+        ]
+      })),
+      {
+        id: 12, name: 'Villager', parent: 0,
+        components: [
+          { typeName: 'Transform', fields: [
+            { name: 'position', kind: 'vec2', value: '12.0, 7.5', writable: true },
+            { name: 'rotation', kind: 'float', value: '0.0', writable: true },
+            { name: 'scale', kind: 'vec2', value: '1.0, 1.0', writable: true }
+          ] },
+          { typeName: 'Sprite2D', fields: [
+            { name: 'texture', kind: 'string', value: 'villager.png', writable: true },
+            { name: 'layer', kind: 'int', value: '4', writable: true },
+            { name: 'blend', kind: 'enum', value: 'alpha', writable: true }
+          ] }
+        ]
+      }
+    ]
+  };
+
+  async world(_port: number, _token: string, _since?: number): Promise<WorldData> {
+    // The mock world "lives": the player drifts while the clock runs (paused = frozen).
+    const player = this.mockWorld.entities.find(e => e.name === 'Player');
+    const pos = player?.components.find(c => c.typeName === 'Transform')?.fields.find(f => f.name === 'position');
+    if (pos && !this.paused) {
+      const x = Number(pos.value.split(',')[0]) + this.timescale * 0.4;
+      pos.value = `${x.toFixed(2)}, 3.50`;
+    }
+    this.mockWorld.seq = ++this.worldSeq;
+    return structuredClone(this.mockWorld);
+  }
+
+  streamWorld(_port: number, _token: string, onData: (w: WorldData) => void): () => void {
+    let last = -1;
+    const id = setInterval(() => {
+      void this.world(0, '').then(w => {
+        if (w.seq !== last) {
+          last = w.seq;
+          onData(w);
+        }
+      });
+    }, 500);
     return () => clearInterval(id);
   }
 

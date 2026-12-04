@@ -96,6 +96,33 @@ export interface ProjectsState {
   active: string | null;
 }
 
+export type FieldKind = 'float' | 'int' | 'bool' | 'string' | 'vec2' | 'enum';
+
+export interface FieldDesc {
+  name: string;
+  kind: FieldKind;
+  value: string;
+  writable: boolean;
+}
+
+export interface ComponentDesc {
+  typeName: string;
+  fields: FieldDesc[];
+}
+
+export interface EntityDesc {
+  id: number;
+  name: string;
+  /** Parent entity id, or 0 for roots (flat list — the client builds the tree). */
+  parent: number;
+  components: ComponentDesc[];
+}
+
+export interface WorldData {
+  seq: number;
+  entities: EntityDesc[];
+}
+
 /** One interface, two implementations: realApi (HTTP/SSE) and mockApi (simulation). */
 export interface Api {
   health(): Promise<Health>;
@@ -107,6 +134,10 @@ export interface Api {
   streamStats(port: number, token: string, onData: (s: StatsSnapshot) => void): () => void;
   /** SSE-style stream of log entries. Returns an unsubscribe fn. */
   streamLogs(port: number, token: string, since: number, onData: (entries: LogEntry[]) => void): () => void;
+  /** World introspection snapshot: entity tree + inspectable components. */
+  world(port: number, token: string, since?: number): Promise<WorldData>;
+  /** Poll-based world stream (~500ms; /api/world has no SSE — polling is enough). Returns an unsubscribe fn. */
+  streamWorld(port: number, token: string, onData: (w: WorldData) => void): () => void;
   buildStatus(): Promise<BuildStatus>;
   signing(): Promise<SigningStatus>;
   help(): Promise<HelpDoc>;

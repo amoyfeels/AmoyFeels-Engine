@@ -155,6 +155,7 @@ internal static class PanelInfo
         new { method = "GET", path = "/api/games", auth = "bearer", note = "live game links (dead pids dropped)" },
         new { method = "GET", path = "/api/stats?port=&token=", auth = "bearer", note = "proxy game /stats (token = game link token)" },
         new { method = "GET", path = "/api/commands?port=&token=", auth = "bearer", note = "proxy game /commands" },
+        new { method = "GET", path = "/api/world?port=&token=&since=", auth = "bearer", note = "proxy game /world — entity tree + inspectable components (Hierarchy/Inspector)" },
         new { method = "POST", path = "/api/console?port=&token=", auth = "bearer", note = "body {\"cmd\":\"music calm\"} → game /console" },
         new { method = "GET", path = "/api/stream/stats?port=&token=", auth = "bearer|?ptoken=", note = "SSE: stats json every 250ms" },
         new { method = "GET", path = "/api/stream/logs?port=&token=&since=", auth = "bearer|?ptoken=", note = "SSE: new log entries" },

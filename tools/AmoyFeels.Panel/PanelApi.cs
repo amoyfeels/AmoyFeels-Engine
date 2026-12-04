@@ -56,6 +56,13 @@ internal static class PanelApi
             Proxy(ctx, HttpMethod.Get, "/stats")));
         app.MapGet("/api/commands", (Func<HttpContext, Task<IResult>>)(ctx =>
             Proxy(ctx, HttpMethod.Get, "/commands")));
+        // World introspection (Hierarchy/Inspector panes) — forwards ?since= to the game.
+        app.MapGet("/api/world", (Func<HttpContext, Task<IResult>>)(ctx =>
+        {
+            var sinceRaw = ctx.Request.Query["since"].ToString();
+            var path = long.TryParse(sinceRaw, out var s) ? $"/world?since={s}" : "/world";
+            return Proxy(ctx, HttpMethod.Get, path);
+        }));
         app.MapPost("/api/console", (Func<HttpContext, Task<IResult>>)(ctx =>
             Proxy(ctx, HttpMethod.Post, "/console")));
 
