@@ -23,9 +23,11 @@ using AmoyFeels.Tween;
 using PopTween = AmoyFeels.Tween.Tween; // the AmoyFeels.Tween NAMESPACE shadows the Tween class inside AmoyFeels.* — alias it
 using Brutal.Numerics;
 
+using AmoyFeels.GameLink;
+
 namespace AmoyFeels.DemoGame;
 
-sealed class SceneSandbox : IDemoScene
+sealed class SceneSandbox : IDemoScene, IWorldProbe
 {
     const float TileSize = 16f;
     const int MapTilesX = 24;
@@ -215,6 +217,108 @@ sealed class SceneSandbox : IDemoScene
 
     /// <summary>All live physics bodies (tile collision + coins + player) — stats panel.</summary>
     public int PhysicsBodyCount => TileBodyCount + _coins.Count + 1;
+
+    // ---- IWorldProbe (P1 editor panels) -------------------------------------------
+    // Entity ids: 1 = player, 2.. = coins (stable list indices). Collected coins stay
+    // listed. Writable seams use real engine APIs only (velocity via SetLinearVelocity,
+    // the player's flash channel): Transform.Position is read-only because
+    // PhysicsWorld2D v1 has no body teleport.
+
+    public void ListEntities(List<EntityInfo> into)
+    {
+        into.Add(new EntityInfo { Id = 1, Name = "player", Parent = 0 });
+        for (var i = 0; i < _coins.Count; i++)
+            into.Add(new EntityInfo
+            {
+                Id = 2 + i,
+                Name = _coins[i].Collected ? $"coin {i} (collected)" : $"coin {i}",
+                Parent = 0,
+            });
+    }
+
+    public IEnumerable<FieldDesc> Describe(int id, string typeName)
+    {
+        if (!TryHandle(id, out var handle) || !_physics.TryGetBody(handle, out var body))
+            return Array.Empty<FieldDesc>();
+
+        switch (typeName)
+        {
+            case "Transform":
+                return new[]
+                {
+                    new FieldDesc { Name = "Position", Kind = FieldKind.Vec2,
+                        Value = FieldText.Vec2(body.Position.X, body.Position.Y), Writable = false },
+                    new FieldDesc { Name = "Rotation", Kind = FieldKind.Float,
+                        Value = FieldText.Float(body.Rotation), Writable = false },
+                };
+            case "PhysicsBody":
+            {
+                var vel = _physics.GetLinearVelocity(handle);
+                return new[]
+                {
+                    new FieldDesc { Name = "BodyType", Kind = FieldKind.Enum,
+                        Value = body.IsSensor ? "sensor" : "dynamic", Writable = false },
+                    new FieldDesc { Name = "Awake", Kind = FieldKind.Bool,
+                        Value = FieldText.Bool(body.IsAwake), Writable = false },
+                    // Velocity is read-only here on purpose (live-proven): the player's
+                    // velocity is re-driven from input every frame, and the coins are
+                    // static sensors (Box2D silently ignores SetLinearVelocity on those).
+                    new FieldDesc { Name = "Velocity", Kind = FieldKind.Vec2,
+                        Value = FieldText.Vec2(vel.X, vel.Y), Writable = false },
+                };
+            }
+            case "Sprite2D":
+                return id == 1
+                    ? new[]
+                    {
+                        new FieldDesc { Name = "Texture", Kind = FieldKind.String,
+                            Value = "player", Writable = false },
+                        new FieldDesc { Name = "Flash", Kind = FieldKind.Float,
+                            Value = FieldText.Float(_playerFlash), Writable = true },
+                    }
+                    : new[]
+                    {
+                        new FieldDesc { Name = "Texture", Kind = FieldKind.String,
+                            Value = "coin", Writable = false },
+                        new FieldDesc { Name = "Collected", Kind = FieldKind.Bool,
+                            Value = FieldText.Bool(_coins[id - 2].Collected), Writable = false },
+                    };
+            default:
+                return Array.Empty<FieldDesc>();
+        }
+    }
+
+    public void SetField(int id, string typeName, string field, string value)
+    {
+        if (!TryHandle(id, out var handle))
+            throw new ArgumentException($"unknown entity {id}");
+
+        // Values arrive pre-validated and invariant-canonicalized ("x,y", "0.5").
+        switch (typeName, field)
+        {
+            case ("Sprite2D", "Flash") when id == 1:
+                _playerFlash = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+                return;
+            default:
+                throw new ArgumentException($"{typeName}.{field} is not writable in this scene");
+        }
+    }
+
+    bool TryHandle(int id, out Body2DHandle handle)
+    {
+        if (id == 1)
+        {
+            handle = _player;
+            return true;
+        }
+        if (id >= 2 && id - 2 < _coins.Count)
+        {
+            handle = _coins[id - 2].Handle;
+            return true;
+        }
+        handle = default;
+        return false;
+    }
 
     /// <summary>Alive particles (AmoyFeels.Feel emission-order pool walk) — stats panel.</summary>
     public int AliveParticleCount

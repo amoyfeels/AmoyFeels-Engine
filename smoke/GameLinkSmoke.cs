@@ -1,6 +1,7 @@
 // GameLinkSmoke — headless verification of AmoyFeels.GameLink (no window, no GPU).
 // (content bump: initial GameLink/Panel lane — busts the runfile stale-build cache)
 // (content bump v2: WriteJson buffer-length fix — bust the cache again)
+// (content bump v3: P1 world introspection + time control — bust it once more)
 //
 // Covers the link seam end-to-end over real HTTP against an in-process LinkServer:
 //   /hello        health without a token; /stats rejects missing tokens (401) and
@@ -13,12 +14,18 @@
 //   allocs        200 sequential /stats requests, measured honestly (per-request
 //                 process-wide GC delta — HttpListener allocates contexts per
 //                 request, so "zero" is the goal of OUR code, reported as-is).
+//   inspect (P1)  InspectRegistry describe/SetField (kind validation, invariant),
+//   world   (P1)  /world tree shape + since semantics, /world/field via the pump.
+//   time    (P1)  pause/resume/step/timescale/time verbs — proven under a de-DE
+//                 culture (0.5, never 0,5 — lesson #10) and on a real GameClock.
 //
 // Run from the repo root:  dotnet run engine/smoke/GameLinkSmoke.cs
 
 #:project ../src/AmoyFeels.GameLink/AmoyFeels.GameLink.csproj
+#:project ../src/AmoyFeels.Time/AmoyFeels.Time.csproj
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
@@ -59,6 +66,44 @@ static void RunChecks()
         GameName = "FakeGame", Frame = 4242,
     };
 
+    // P1 fixtures: an inspectable fake world (1 root, 2+3 children, 4 grandchild —
+    // a valid tree) with one describable component per entity.
+    var entityFields = new Dictionary<int, Dictionary<string, string>>
+    {
+        [1] = new() { ["Hp"] = "10", ["Pos"] = "1.5,2.5" },
+        [2] = new() { ["Hp"] = "20", ["Pos"] = "0,0" },
+        [3] = new() { ["Hp"] = "30", ["Pos"] = "1,1" },
+        [4] = new() { ["Hp"] = "40", ["Pos"] = "2,2" },
+    };
+    var parents = new Dictionary<int, int> { [1] = 0, [2] = 1, [3] = 1, [4] = 2 };
+    var worldSeq = 7; // bumped when the "world changes" — clients pass it as since
+
+    var inspect = new InspectRegistry();
+    inspect.Register("TestComp",
+        id => entityFields.TryGetValue(id, out var f)
+            ? new[]
+            {
+                new FieldDesc { Name = "Hp", Kind = FieldKind.Int, Value = f["Hp"], Writable = true },
+                new FieldDesc { Name = "Pos", Kind = FieldKind.Vec2, Value = f["Pos"], Writable = true },
+                new FieldDesc { Name = "Label", Kind = FieldKind.String, Value = $"e{id}", Writable = false },
+            }
+            : Array.Empty<FieldDesc>(),
+        (id, field, value) =>
+        {
+            if (!entityFields.TryGetValue(id, out var f))
+                throw new ArgumentException($"unknown entity {id}");
+            f[field] = value; // pre-validated + invariant-canonicalized by InspectRegistry
+        });
+
+    WorldInfo BuildWorld()
+    {
+        var w = new WorldInfo { Seq = worldSeq };
+        foreach (var kv in parents)
+            w.Entities.Add(new EntityInfo { Id = kv.Key, Name = $"e{kv.Key}", Parent = kv.Value });
+        w.Entities.Sort((a, b) => a.Id.CompareTo(b.Id)); // deterministic order
+        return w;
+    }
+
     var queued = new Queue<Action>();
     using var link = new LinkServer(
         new LinkOptions
@@ -70,7 +115,7 @@ static void RunChecks()
             Token = "smoke-token-1234",
             Marshal = a => { lock (queued) queued.Enqueue(a); },
         },
-        () => stats, verbs);
+        () => stats, verbs, () => BuildWorld(), inspect);
     link.Start();
 
     var baseUri = $"http://127.0.0.1:{link.Port}";
@@ -226,8 +271,6 @@ static void RunChecks()
               && r.GetProperty("version").GetString() == "9.9.9",
             "discovery: JSON carries name/pid/port/token/startedAt/version");
     }
-    link.Dispose();
-    Check(!File.Exists(discoveryPath), "discovery: file removed on Dispose");
 
     // ---- 7: allocation honesty (the SERVER loop over /stats) -----------------
     // The probe speaks raw keep-alive HTTP and scans headers at the BYTE level so
@@ -361,6 +404,243 @@ static void RunChecks()
             $"alloc: server-side per-request allocation within budget ({perRequest:F0} B, "
             + $"{reconnects} reconnects — best effort, honest measurement)");
     }
+
+    // ---- 8: InspectRegistry (P1) ---------------------------------------------
+    var comps = inspect.DescribeEntity(2);
+    Check(comps.Count == 1 && comps[0].TypeName == "TestComp" && comps[0].Fields.Count == 3
+          && comps[0].Fields[0].Kind == FieldKind.Int,
+        "inspect: DescribeEntity returns registered components with kind-annotated fields");
+    Check(inspect.DescribeEntity(99).Count == 0,
+        "inspect: unknown entity describes empty");
+    Check(inspect.SetField(2, "TestComp", "Hp", "99", out _) && entityFields[2]["Hp"] == "99",
+        "inspect: SetField applies the canonical value");
+    Check(inspect.SetField(2, "TestComp", "Pos", "1.25,2.5", out _) && entityFields[2]["Pos"] == "1.25,2.5",
+        "inspect: vec2 field canonicalized invariant (x,y)");
+    Check(!inspect.SetField(2, "TestComp", "Hp", "9,5", out var errBad)
+          && errBad.Contains("not an integer"),
+        "inspect: malformed value rejected by kind (comma decimals never parse)");
+    Check(!inspect.SetField(2, "TestComp", "Label", "x", out var errRo)
+          && errRo.Contains("read-only"),
+        "inspect: read-only field rejected");
+    Check(!inspect.SetField(2, "Nope", "Hp", "1", out var errTy)
+          && errTy.Contains("unknown component"),
+        "inspect: unknown component rejected");
+    var inspectDupBlocked = false;
+    try { inspect.Register("TestComp", _ => Array.Empty<FieldDesc>()); }
+    catch (ArgumentException) { inspectDupBlocked = true; }
+    Check(inspectDupBlocked, "inspect: duplicate registration rejected");
+
+    // ---- 9: /world over HTTP (P1) --------------------------------------------
+    var worldBody = Get("/world?since=0", "smoke-token-1234", out st);
+    using (var doc = JsonDocument.Parse(worldBody))
+    {
+        var root = doc.RootElement;
+        var rows = new List<(int Id, int Parent)>();
+        foreach (var e in root.GetProperty("entities").EnumerateArray())
+            rows.Add((e.GetProperty("id").GetInt32(), e.GetProperty("parent").GetInt32()));
+        var byId = new Dictionary<int, int>();
+        foreach (var r in rows)
+            byId[r.Id] = r.Parent;
+        var treeOk = true;
+        foreach (var r in rows)
+        {
+            var hops = 0;
+            var cur = r.Parent;
+            while (cur != 0 && hops++ < 64)
+                cur = byId.TryGetValue(cur, out var p) ? p : -1;
+            if (cur != 0)
+                treeOk = false; // orphan or cycle
+        }
+        Check(st == 200 && root.GetProperty("seq").GetInt32() == 7 && rows.Count == 4 && treeOk,
+            "world: /world returns entities whose parent ids form a valid tree");
+        var comp = root.GetProperty("entities")[0].GetProperty("components")[0];
+        Check(comp.GetProperty("type").GetString() == "TestComp"
+              && comp.GetProperty("fields")[0].GetProperty("kind").GetString() == "int"
+              && comp.GetProperty("fields")[2].GetProperty("writable").GetBoolean() == false,
+            "world: components carry type + kind-annotated fields + writability");
+    }
+    // Large-payload regression (the live demo caught the non-expandable-buffer bug):
+    // 200 extra entities push the response well past the 4KB pooled buffer.
+    for (var i = 100; i < 300; i++)
+    {
+        parents[i] = 0;
+        entityFields[i] = new() { ["Hp"] = "1", ["Pos"] = "0,0" };
+    }
+    var bigBody = Get("/world?since=0", "smoke-token-1234", out st);
+    using (var doc = JsonDocument.Parse(bigBody))
+    {
+        Check(st == 200 && doc.RootElement.GetProperty("total").GetInt32() == 204
+              && doc.RootElement.GetProperty("entities").GetArrayLength() == 204,
+            "world: large payload (204 entities) serializes past the 4KB buffer");
+    }
+    for (var i = 100; i < 300; i++)
+    {
+        parents.Remove(i);
+        entityFields.Remove(i);
+    }
+    var worldSinceBody = Get("/world?since=7", "smoke-token-1234", out st);
+    using (var doc = JsonDocument.Parse(worldSinceBody))
+    {
+        Check(st == 200 && doc.RootElement.GetProperty("entities").GetArrayLength() == 0
+              && doc.RootElement.GetProperty("seq").GetInt32() == 7,
+            "world: since == seq returns an empty list (unchanged)");
+    }
+    Get("/world", null, out st);
+    Check(st == 401, "world: /world without token rejected (401)");
+
+    // ---- 10: /world/field writes through the marshal pump (P1) -----------------
+    var pumping2 = true;
+    var pump2 = new Thread(() =>
+    {
+        while (Volatile.Read(ref pumping2))
+        {
+            Action? a = null;
+            lock (queued) queued.TryDequeue(out a);
+            if (a is not null) a();
+            else Thread.Sleep(5);
+        }
+    }) { IsBackground = true };
+    pump2.Start();
+
+    var setBody = Post("/world/field",
+        "{\"entity\":2,\"type\":\"TestComp\",\"field\":\"Pos\",\"value\":\"3.5,4.5\"}",
+        "smoke-token-1234", out st);
+    using (var doc = JsonDocument.Parse(setBody))
+    {
+        Check(st == 200 && doc.RootElement.GetProperty("ok").GetBoolean()
+              && entityFields[2]["Pos"] == "3.5,4.5",
+            "world: POST /world/field applies through the marshal pump (invariant value)");
+    }
+    var roBody = Post("/world/field",
+        "{\"entity\":2,\"type\":\"TestComp\",\"field\":\"Label\",\"value\":\"x\"}",
+        "smoke-token-1234", out st);
+    using (var doc = JsonDocument.Parse(roBody))
+    {
+        Check(st == 200 && !doc.RootElement.GetProperty("ok").GetBoolean()
+              && doc.RootElement.GetProperty("error").GetString()!.Contains("read-only"),
+            "world: writable=false write rejected with error");
+    }
+    Post("/world/field", "not json", "smoke-token-1234", out st);
+    Check(st == 400, "world: malformed /world/field body rejected (400)");
+    Get("/world/field", "smoke-token-1234", out st);
+    Check(st == 405, "world: GET /world/field rejected (405)");
+
+    // ---- 11: time-control verbs, proven under a comma-decimal culture --------
+    // The fake loop advances `updates` only while running (like the demo's dt>0
+    // accounting); the verbs drive it through TimeControl exactly as the demo does.
+    long updates = 0;
+    var timePaused = false;
+    var timeScale = 1f;
+    var control = new TimeControl
+    {
+        State = () => new TimeState
+        {
+            Paused = timePaused,
+            Scale = timeScale,
+            Updates = Interlocked.Read(ref updates),
+            Total = updates / 60f,
+            TotalUnscaled = 12.5f,
+        },
+        SetPaused = v => timePaused = v,
+        SetScale = v => timeScale = v,
+        Step = n => Interlocked.Add(ref updates, n),
+    };
+    TimeVerbs.Register(verbs, control);
+    var loopRunning = true;
+    var loopThread = new Thread(() =>
+    {
+        while (Volatile.Read(ref loopRunning))
+        {
+            if (!Volatile.Read(ref timePaused))
+                Interlocked.Increment(ref updates);
+            Thread.Sleep(5);
+        }
+    }) { IsBackground = true };
+    loopThread.Start();
+
+    var oldCulture = CultureInfo.CurrentCulture;
+    var oldDefault = CultureInfo.DefaultThreadCurrentCulture;
+    CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+    CultureInfo.DefaultThreadCurrentCulture = new CultureInfo("de-DE");
+    try
+    {
+        var tsBody = Post("/console", "{\"cmd\":\"timescale 0.5\"}", "smoke-token-1234", out st);
+        using (var doc = JsonDocument.Parse(tsBody))
+        {
+            var output = doc.RootElement.GetProperty("output").GetString()!;
+            Check(st == 200 && output.Contains("scale = 0.5") && !output.Contains("0,5"),
+                "time: timescale parses + reports invariant under de-DE (0.5, never 0,5)");
+        }
+        Check(Math.Abs(timeScale - 0.5f) < 0.0001f,
+            "time: timescale reached the real clock channel");
+
+        var timeBody = Post("/console", "{\"cmd\":\"time\"}", "smoke-token-1234", out st);
+        using (var doc = JsonDocument.Parse(timeBody))
+        {
+            var output = doc.RootElement.GetProperty("output").GetString()!;
+            Check(st == 200 && output.Contains("scale = 0.5") && output.Contains("unscaled = 12.5s")
+                  && !output.Contains("0,5") && !output.Contains("12,5"),
+                "time: `time` output fully invariant under de-DE");
+        }
+
+        Post("/console", "{\"cmd\":\"pause\"}", "smoke-token-1234", out st);
+        var frozen = Interlocked.Read(ref updates);
+        Thread.Sleep(60);
+        Get("/stats", "smoke-token-1234", out st);
+        Check(st == 200 && Interlocked.Read(ref updates) == frozen,
+            "time: pause freezes the update counter while /stats still responds");
+
+        var stepBody = Post("/console", "{\"cmd\":\"step 3\"}", "smoke-token-1234", out st);
+        using (var doc = JsonDocument.Parse(stepBody))
+        {
+            Check(st == 200 && Interlocked.Read(ref updates) == frozen + 3
+                  && doc.RootElement.GetProperty("output").GetString()!.Contains("stepped 3"),
+                "time: step 3 advances exactly 3 updates while paused");
+        }
+
+        Post("/console", "{\"cmd\":\"resume\"}", "smoke-token-1234", out st);
+        Thread.Sleep(30);
+        var stepRefused = Post("/console", "{\"cmd\":\"step 1\"}", "smoke-token-1234", out st);
+        using (var doc = JsonDocument.Parse(stepRefused))
+        {
+            Check(doc.RootElement.GetProperty("output").GetString()!.Contains("not paused"),
+                "time: step while running is refused");
+        }
+        var flowing = Interlocked.Read(ref updates);
+        Thread.Sleep(60);
+        Check(Interlocked.Read(ref updates) > flowing,
+            "time: resume lets updates flow again");
+    }
+    finally
+    {
+        CultureInfo.CurrentCulture = oldCulture;
+        CultureInfo.DefaultThreadCurrentCulture = oldDefault;
+    }
+    Volatile.Write(ref pumping2, false);
+    pump2.Join();
+    Volatile.Write(ref loopRunning, false);
+    loopThread.Join();
+
+    // ---- 12: timescale on the real GameClock (AmoyFeels.Time semantics) -------
+    var clock = new AmoyFeels.Time.GameClock("gameplay");
+    var verbs2 = new VerbRegistry();
+    TimeVerbs.Register(verbs2, new TimeControl
+    {
+        SetScale = v => clock.TimeScale = v,
+        State = () => new TimeState { Scale = clock.TimeScale, Total = clock.Total, TotalUnscaled = clock.TotalUnscaled },
+    });
+    verbs2.Execute("timescale 2");
+    clock.Tick(0.1f);
+    Check(Math.Abs(clock.Delta - 0.2f) < 0.0001f,
+        "time: timescale 2 doubles the real clock delta (0.1 -> 0.2)");
+    verbs2.Execute("timescale 1");
+    clock.Tick(0.1f);
+    Check(Math.Abs(clock.Delta - 0.1f) < 0.0001f,
+        "time: timescale 1 restores real time on the real clock");
+
+    // Main-link dispose is last: the P1 sections above need a live listener.
+    link.Dispose();
+    Check(!File.Exists(discoveryPath), "discovery: file removed on Dispose");
 
     try { Directory.Delete(dir, recursive: true); } catch { }
     Console.WriteLine(failed == 0 ? "GameLinkSmoke OK" : $"GameLinkSmoke FAILED ({failed} checks)");
