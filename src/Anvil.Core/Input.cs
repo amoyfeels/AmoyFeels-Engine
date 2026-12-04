@@ -8,7 +8,7 @@ namespace Anvil;
 /// State is refreshed by <see cref="AppWindow.PollEvents" />; key queries go to GLFW's
 /// own per-window state, so call PollEvents once per frame before reading.
 /// </summary>
-public static class Input
+public static class InputState
 {
     private static GlfwWindow? s_window;
     private static float2 s_mouse;

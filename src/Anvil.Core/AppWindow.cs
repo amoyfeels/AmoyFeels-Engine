@@ -47,7 +47,7 @@ public sealed class AppWindow : IDisposable
         );
 
         _window.OnKey += HandleKey;
-        Input.Attach(_window);
+        InputState.Attach(_window);
     }
 
     /// <summary>True when the user asked to close the window.</summary>
@@ -66,11 +66,11 @@ public sealed class AppWindow : IDisposable
     /// </summary>
     public event Action<GlfwKey, int, int, int, int>? OnKey;
 
-    /// <summary>Polls OS events and refreshes <see cref="Input" /> state. Call once per frame.</summary>
+    /// <summary>Polls OS events and refreshes <see cref="InputState" /> state. Call once per frame.</summary>
     public void PollEvents()
     {
         Glfw.PollEvents();
-        Input.Refresh(_window);
+        InputState.Refresh(_window);
     }
 
     private void HandleKey(GlfwWindow window, GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods)
