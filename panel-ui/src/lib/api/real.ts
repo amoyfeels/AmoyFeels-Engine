@@ -6,6 +6,19 @@ import type {
   LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
 } from './types';
 
+async function parseJson<T>(res: Response, path: string): Promise<T> {
+  // Never let an empty/garbage body surface as a raw browser JSON error.
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(
+      `${path} -> empty or non-JSON response (HTTP ${res.status}). ` +
+        'The panel server is likely an older build than this UI — restart the panel tool.'
+    );
+  }
+}
+
 export class RealApi implements Api {
   constructor(private panelToken: string) {}
 
@@ -19,7 +32,7 @@ export class RealApi implements Api {
       }
     });
     if (!res.ok) throw new Error(`${path} -> HTTP ${res.status}`);
-    return (await res.json()) as T;
+    return await parseJson<T>(res, path);
   }
 
   private sse(path: string, onMessage: (data: string) => void): () => void {
@@ -79,7 +92,7 @@ export class RealApi implements Api {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
       body: JSON.stringify({ entity, type, field, value })
     });
-    const body = (await res.json()) as { ok: boolean; output?: string; error?: string };
+    const body = await parseJson<{ ok: boolean; output?: string; error?: string }>(res, '/api/console');
     if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
   }
 
@@ -129,7 +142,7 @@ export class RealApi implements Api {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
       body: JSON.stringify({ path, force })
     });
-    const body = (await res.json()) as { ok: boolean; project?: ProjectInfo; error?: string };
+    const body = await parseJson<{ ok: boolean; project?: ProjectInfo; error?: string }>(res, '/api/projects');
     if (!res.ok || !body.ok || !body.project) throw new Error(body.error ?? `HTTP ${res.status}`);
     return body.project;
   }
@@ -139,7 +152,7 @@ export class RealApi implements Api {
     const res = await fetch(`/api/fs/list?path=${encodeURIComponent(path)}`, {
       headers: { Authorization: `Bearer ${this.panelToken}` }
     });
-    const body = (await res.json()) as FsListing;
+    const body = await parseJson<FsListing>(res, '/api/fs/list');
     if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
     return body;
   }
@@ -150,7 +163,7 @@ export class RealApi implements Api {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.panelToken}` }
     });
-    const body = (await res.json()) as NativeBrowseResult;
+    const body = await parseJson<NativeBrowseResult>(res, '/api/fs/native-browse');
     if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
     return body;
   }
@@ -161,7 +174,7 @@ export class RealApi implements Api {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
       body: JSON.stringify({ path })
     });
-    const body = (await res.json()) as { ok: boolean; error?: string };
+    const body = await parseJson<{ ok: boolean; error?: string }>(res, '/api/projects/active');
     if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
   }
 }
