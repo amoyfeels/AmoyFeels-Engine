@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Anvil.Packs</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!--
+      Native carrier: ships the zlib dylibs/dlls for win-x64, linux-x64 and osx-arm64.
+      Its managed facade (Brutal.ZLib.dll) is empty, so Anvil.Packs P/Invokes the
+      bundled "zlib" native library directly — see Zlib.cs.
+    -->
+    <PackageReference Include="Ahwoo.Brutal.ZLib" Version="2026.10.2" />
+  </ItemGroup>
+</Project>
