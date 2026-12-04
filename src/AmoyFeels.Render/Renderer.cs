@@ -413,6 +413,7 @@ public sealed partial class Renderer : IDisposable
         if (_frameOpen) throw new InvalidOperationException("BeginFrame called while a frame is already open.");
         _frameOpen = true;
         _viewProj = view * proj;
+        _stats = new RendererStats { Frames = _stats.Frames + 1 }; // per-frame counters reset; Frames is monotonic (RendererStats).
 
         // Minimized (or otherwise 0×0): skip the frame entirely — Draw and EndFrame no-op.
         var framebuffer = _window.FramebufferSize;
@@ -541,6 +542,9 @@ public sealed partial class Renderer : IDisposable
         _commandBuffer.BindVertexBuffers(0, [gpu.VertexBuffer], [new ByteSize64(0)]);
         _commandBuffer.BindIndexBuffer(gpu.IndexBuffer, new ByteSize64(0), VkIndexType.UInt32);
         _commandBuffer.DrawIndexed(gpu.IndexCount, 1, 0, 0, 0);
+        _stats.DrawCalls++;
+        _stats.Vertices += mesh.Positions.Length;
+        _stats.Indices += mesh.Indices.Length;
     }
 
     /// <summary>Ends the frame: submits the recorded commands and presents the swapchain image.</summary>

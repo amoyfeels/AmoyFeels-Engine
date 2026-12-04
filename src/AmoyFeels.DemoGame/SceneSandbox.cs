@@ -196,6 +196,21 @@ sealed class SceneSandbox : IDemoScene
     /// <summary>Static collision bodies built from the obstacle layer (HUD + self-test).</summary>
     public int TileBodyCount => _tileCollision?.BodyCount ?? 0;
 
+    /// <summary>All live physics bodies (tile collision + coins + player) — stats panel.</summary>
+    public int PhysicsBodyCount => TileBodyCount + _coins.Count + 1;
+
+    /// <summary>Alive particles (AmoyFeels.Feel emission-order pool walk) — stats panel.</summary>
+    public int AliveParticleCount
+    {
+        get
+        {
+            var n = 0;
+            for (var i = _particles.NextAliveSlot(-1); i >= 0; i = _particles.NextAliveSlot(i))
+                n++;
+            return n;
+        }
+    }
+
     /// <summary>Painted (non-empty) tiles across both layers (HUD).</summary>
     public int PaintedTiles => _paintedTiles;
 

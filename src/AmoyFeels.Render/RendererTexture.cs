@@ -213,6 +213,7 @@ public sealed partial class Renderer
         var gpu = GetOrCreateGpuMesh(mesh);
         _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, _texturedPipeline);
         _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _pipelineLayout, 0, [texture.Set], []);
+        _stats.TextureBinds++;
 
         var push = new DrawPush
         {
@@ -232,5 +233,8 @@ public sealed partial class Renderer
         _commandBuffer.BindVertexBuffers(0, [gpu.VertexBuffer], [new ByteSize64(0)]);
         _commandBuffer.BindIndexBuffer(gpu.IndexBuffer, new ByteSize64(0), VkIndexType.UInt32);
         _commandBuffer.DrawIndexed(gpu.IndexCount, 1, 0, 0, 0);
+        _stats.DrawCalls++;
+        _stats.Vertices += mesh.Positions.Length;
+        _stats.Indices += mesh.Indices.Length;
     }
 }

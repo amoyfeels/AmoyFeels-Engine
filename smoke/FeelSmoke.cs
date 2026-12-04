@@ -1,4 +1,5 @@
 // FeelSmoke — headless verification of AmoyFeels.Feel (no window, no GPU, no devices).
+// (content bump: renderer stats instrumentation — busts the runfile stale-build cache)
 //
 // Covers the four game-feel pieces through their public test seams:
 //   CameraFollow2D — pure ComputeFollow/ComputeGoal math: approach without overshoot,

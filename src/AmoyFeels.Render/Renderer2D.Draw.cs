@@ -26,6 +26,7 @@ public sealed partial class Renderer
             return;
 
         _sprites.Add(new SpriteQueued { Texture = texture, Sprite = sprite, Sequence = _spriteSequence++ });
+        _stats.SpritesSubmitted++;
     }
 
     /// <summary>
@@ -74,6 +75,9 @@ public sealed partial class Renderer
             }
         }
 
+        // Counter seam: the v1 batcher draws everything it queued, so culled is 0 unless
+        // a future batcher-level culling pass drops sprites before the vertex buffer.
+        _stats.SpritesCulled = _stats.SpritesSubmitted - _stats.SpritesDrawn;
         _sprites.Clear();
     }
 
@@ -81,6 +85,7 @@ public sealed partial class Renderer
     private unsafe void FlushChunk(int start, int chunk)
     {
         var span = CollectionsMarshal.AsSpan(_sprites);
+        _stats.Batches++;
 
         for (var i = 0; i < chunk; i++)
         {
@@ -103,6 +108,9 @@ public sealed partial class Renderer
             _spriteIndexPtr[ii + 5] = b + 3;
         }
 
+        _stats.SpritesDrawn += chunk;
+        _stats.Vertices += chunk * 4;
+        _stats.Indices += chunk * 6;
         _allocator.FlushAllocation(
             _spriteVertexAllocation,
             ByteSize.Zero,
@@ -125,7 +133,9 @@ public sealed partial class Renderer
             var run = span[start + runStart];
             var set = run.Texture.Filter == TextureFilter.Nearest ? run.Texture.Set2DNearest : run.Texture.Set2DLinear;
             _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _pipelineLayout, 0, [set], []);
+            _stats.TextureBinds++;
             _commandBuffer.DrawIndexed((i - runStart) * 6, 1, runStart * 6, 0, 0);
+            _stats.DrawCalls++;
             runStart = i;
         }
     }
