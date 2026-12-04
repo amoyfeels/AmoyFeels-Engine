@@ -1,0 +1,81 @@
+// realApi — talks to the AmoyFeels.Panel server (ASP.NET Core tool).
+// Auth: Authorization: Bearer <panel token> on fetches. EventSource cannot send
+// headers, so SSE endpoints also accept ?ptoken=<panel token> (query form).
+import type {
+  Api, BuildStatus, ConsoleResult, GameLinkInfo, Health, HelpDoc,
+  LogEntry, SigningStatus, StatsSnapshot, Verb
+} from './types';
+
+export class RealApi implements Api {
+  constructor(private panelToken: string) {}
+
+  private async req<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(path, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.panelToken}`,
+        ...(init?.headers ?? {})
+      }
+    });
+    if (!res.ok) throw new Error(`${path} -> HTTP ${res.status}`);
+    return (await res.json()) as T;
+  }
+
+  private sse(path: string, onMessage: (data: string) => void): () => void {
+    const sep = path.includes('?') ? '&' : '?';
+    const es = new EventSource(`${path}${sep}ptoken=${encodeURIComponent(this.panelToken)}`);
+    es.onmessage = (ev: MessageEvent<string>) => onMessage(ev.data);
+    return () => es.close();
+  }
+
+  health(): Promise<Health> {
+    return this.req<Health>('/api/health');
+  }
+
+  games(): Promise<GameLinkInfo[]> {
+    return this.req<GameLinkInfo[]>('/api/games');
+  }
+
+  stats(port: number, token: string): Promise<StatsSnapshot> {
+    return this.req<StatsSnapshot>(`/api/stats?port=${port}&token=${encodeURIComponent(token)}`);
+  }
+
+  commands(port: number, token: string): Promise<Verb[]> {
+    return this.req<{ verbs: Verb[] }>(`/api/commands?port=${port}&token=${encodeURIComponent(token)}`)
+      .then(r => r.verbs);
+  }
+
+  console(port: number, token: string, cmd: string): Promise<ConsoleResult> {
+    return this.req<ConsoleResult>(`/api/console?port=${port}&token=${encodeURIComponent(token)}`, {
+      method: 'POST',
+      body: JSON.stringify({ cmd })
+    });
+  }
+
+  streamStats(port: number, token: string, onData: (s: StatsSnapshot) => void): () => void {
+    return this.sse(
+      `/api/stream/stats?port=${port}&token=${encodeURIComponent(token)}`,
+      raw => onData(JSON.parse(raw) as StatsSnapshot)
+    );
+  }
+
+  streamLogs(port: number, token: string, since: number, onData: (entries: LogEntry[]) => void): () => void {
+    return this.sse(
+      `/api/stream/logs?port=${port}&token=${encodeURIComponent(token)}&since=${since}`,
+      raw => onData((JSON.parse(raw) as { entries: LogEntry[] }).entries)
+    );
+  }
+
+  buildStatus(): Promise<BuildStatus> {
+    return this.req<BuildStatus>('/api/build/status');
+  }
+
+  signing(): Promise<SigningStatus> {
+    return this.req<SigningStatus>('/api/build/signing');
+  }
+
+  help(): Promise<HelpDoc> {
+    return this.req<HelpDoc>('/api/help');
+  }
+}

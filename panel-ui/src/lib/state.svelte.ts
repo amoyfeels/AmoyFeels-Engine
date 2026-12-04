@@ -1,0 +1,17 @@
+// Shared app state (Svelte 5 runes in a module — shared across components).
+import type { Api, GameLinkInfo } from './api/types';
+
+export type Screen = 'dashboard' | 'live' | 'console' | 'build' | 'settings';
+
+export const ui = $state({
+  screen: 'dashboard' as Screen,
+  attached: null as GameLinkInfo | null,
+  simulated: true,
+  panelToken: ''
+});
+
+// Non-reactive handle set once at boot.
+export let api: Api;
+export function setApi(a: Api): void {
+  api = a;
+}

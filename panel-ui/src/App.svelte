@@ -1,0 +1,106 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { initApi, readStoredToken } from './lib/api/index';
+  import { ui, setApi } from './lib/state.svelte';
+  import Dashboard from './lib/screens/Dashboard.svelte';
+  import LiveInspector from './lib/screens/LiveInspector.svelte';
+  import ConsoleScreen from './lib/screens/ConsoleScreen.svelte';
+  import BuildShip from './lib/screens/BuildShip.svelte';
+  import SettingsDocs from './lib/screens/SettingsDocs.svelte';
+
+  let ready = $state(false);
+
+  onMount(() => {
+    ui.panelToken = readStoredToken();
+    initApi().then(sel => {
+      setApi(sel.api);
+      ui.simulated = sel.simulated;
+      ready = true;
+    });
+  });
+
+  const nav: Array<{ id: typeof ui.screen; label: string }> = [
+    { id: 'dashboard', label: '▦ Dashboard' },
+    { id: 'live', label: '◉ Live Inspector' },
+    { id: 'console', label: '›_ Console' },
+    { id: 'build', label: '⛭ Build & Ship' },
+    { id: 'settings', label: '⚙ Settings & Docs' }
+  ];
+</script>
+
+<div class="app">
+  <header class="topbar">
+    <span class="logo">◈ AmoyFeels Panel</span>
+    <span class="pill">Project: DemoGame ▾</span>
+    <span class="pill">SDK feed: amoyfeels-local ✓</span>
+    {#if ready && !ui.simulated && ui.attached}
+      <span class="pill live">● Live — {ui.attached.name} :{ui.attached.port}</span>
+    {:else if ready && ui.simulated}
+      <span class="pill sim">● Simulated</span>
+    {:else}
+      <span class="pill">○ No game</span>
+    {/if}
+  </header>
+
+  <div class="body">
+    <nav class="sidebar">
+      {#each nav as item (item.id)}
+        <button
+          class="navitem"
+          class:on={ui.screen === item.id}
+          onclick={() => (ui.screen = item.id)}
+        >{item.label}</button>
+      {/each}
+    </nav>
+
+    <main class="content">
+      {#if ui.simulated && ready}
+        <div class="banner">SIMULATED DATA — no game connected (mock mode). Start a dev build of your game, or run the Panel server.</div>
+      {/if}
+      {#if ready}
+        {#if ui.screen === 'dashboard'}<Dashboard />
+        {:else if ui.screen === 'live'}<LiveInspector />
+        {:else if ui.screen === 'console'}<ConsoleScreen />
+        {:else if ui.screen === 'build'}<BuildShip />
+        {:else if ui.screen === 'settings'}<SettingsDocs />
+        {/if}
+      {:else}
+        <p class="boot">connecting…</p>
+      {/if}
+    </main>
+  </div>
+</div>
+
+<style>
+  .app { display: flex; flex-direction: column; height: 100vh; }
+  .topbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .logo { font-weight: 700; color: var(--acc); }
+  .pill {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 20px;
+    padding: 2px 12px; font-size: 11.5px; color: var(--dim);
+  }
+  .pill.live { color: var(--ok); border-color: var(--ok); }
+  .pill.sim { color: var(--warn); border-color: var(--warn); }
+  .body { display: flex; flex: 1; min-height: 0; }
+  .sidebar {
+    width: 190px; border-right: 1px solid var(--line);
+    padding: 10px 0; display: flex; flex-direction: column; gap: 2px;
+    background: var(--panel);
+  }
+  .navitem {
+    text-align: left; background: none; border: none; border-left: 3px solid transparent;
+    border-radius: 0; padding: 8px 18px; color: var(--dim);
+  }
+  .navitem.on { color: var(--acc); background: var(--panel2); border-left-color: var(--acc); }
+  .content { flex: 1; overflow: auto; padding: 18px 22px; }
+  .banner {
+    background: color-mix(in srgb, var(--warn) 12%, transparent);
+    border: 1px solid var(--warn); color: var(--warn);
+    border-radius: var(--radius-sm); padding: 8px 12px; margin-bottom: 14px; font-size: 12px;
+  }
+  .boot { color: var(--dim); padding: 20px; }
+</style>

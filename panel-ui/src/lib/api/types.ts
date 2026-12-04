@@ -1,0 +1,100 @@
+// API contract for the AmoyFeels Panel — engine-side truth lives in
+// engine/tools/AmoyFeels.Panel (server) and engine/src/AmoyFeels.GameLink (game seam).
+// Both realApi and mockApi implement exactly these shapes.
+
+export interface Health {
+  ok: boolean;
+  version: string;
+}
+
+export interface GameLinkInfo {
+  name: string;
+  pid: number;
+  port: number;
+  token: string;
+  startedAt: string;
+}
+
+export interface RendererStats {
+  drawCalls: number;
+  batches: number;
+  sprites: number;
+  textureBinds: number;
+  vertices: number;
+  indices: number;
+}
+
+export interface WorldStats {
+  entities: number;
+  bodies: number;
+  particles: number;
+}
+
+export interface StatsSnapshot {
+  fps: number;
+  frameMs: number;
+  renderer: RendererStats;
+  world: WorldStats;
+  memory: { managedBytes: number };
+  game: { name: string; frame: number };
+}
+
+export interface Verb {
+  name: string;
+  help: string;
+  usage: string;
+}
+
+export interface ConsoleResult {
+  ok: boolean;
+  output: string;
+}
+
+export interface LogEntry {
+  seq: number;
+  t: string;
+  level: 'debug' | 'info' | 'warn' | 'error';
+  msg: string;
+}
+
+export interface BuildArtifact {
+  name: string;
+  size: number;
+  when: string;
+}
+
+export interface BuildStatus {
+  artifacts?: BuildArtifact[];
+  note?: string;
+}
+
+export interface SigningStatus {
+  appleEnv: boolean;
+  signingId: boolean;
+}
+
+export interface HelpEndpoint {
+  method: string;
+  path: string;
+  description: string;
+}
+
+export interface HelpDoc {
+  endpoints: HelpEndpoint[];
+}
+
+/** One interface, two implementations: realApi (HTTP/SSE) and mockApi (simulation). */
+export interface Api {
+  health(): Promise<Health>;
+  games(): Promise<GameLinkInfo[]>;
+  stats(port: number, token: string): Promise<StatsSnapshot>;
+  commands(port: number, token: string): Promise<Verb[]>;
+  console(port: number, token: string, cmd: string): Promise<ConsoleResult>;
+  /** SSE-style stream of stats snapshots (~250ms). Returns an unsubscribe fn. */
+  streamStats(port: number, token: string, onData: (s: StatsSnapshot) => void): () => void;
+  /** SSE-style stream of log entries. Returns an unsubscribe fn. */
+  streamLogs(port: number, token: string, since: number, onData: (entries: LogEntry[]) => void): () => void;
+  buildStatus(): Promise<BuildStatus>;
+  signing(): Promise<SigningStatus>;
+  help(): Promise<HelpDoc>;
+}
