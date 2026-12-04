@@ -26,12 +26,12 @@ public sealed partial class Renderer
                 new VkDescriptorPoolSize
                 {
                     Type = VkDescriptorType.CombinedImageSampler,
-                    DescriptorCount = MaxTextures,
+                    DescriptorCount = MaxTextures * 3,
                 },
             ];
             var poolInfo = new DescriptorPoolEx.CreateInfo
             {
-                MaxSets = MaxTextures,
+                MaxSets = MaxTextures * 3,
                 Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit,
                 PoolSizes = poolSizes,
             };
@@ -189,6 +189,10 @@ public sealed partial class Renderer
             ImageInfo = &imageInfo,
         };
         _device.UpdateDescriptorSets([write], []);
+
+        // 2D sprite path: its own clamp-addressed sets (atlas-safe edges), one per filter.
+        texture.Set2DLinear = AllocateTextureSet(texture, _texture2DLinearSampler);
+        texture.Set2DNearest = AllocateTextureSet(texture, _texture2DNearestSampler);
 
         _textures.Add(texture);
         return texture;

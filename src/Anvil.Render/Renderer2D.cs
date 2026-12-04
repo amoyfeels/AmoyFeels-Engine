@@ -1,0 +1,350 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Brutal;
+using Brutal.Numerics;
+using Brutal.ShaderCApi;
+using Brutal.VulkanApi;
+using Brutal.VulkanApi.Abstractions;
+using Brutal.VulkanApi.Vma;
+
+namespace Anvil.Render;
+
+/// <summary>
+/// The style-agnostic 2D sprite path of the renderer (partial part of <see cref="Renderer"/>).
+///
+/// Usage: inside an open frame, call <see cref="Begin2D"/>, any number of
+/// <see cref="DrawSprite"/>, then <see cref="End2D"/> (before <c>EndFrame</c>). Sprites are
+/// BATCHED — one dynamic vertex/index buffer per frame chunk — and drawn with ascending
+/// <see cref="Sprite2D.Layer"/>, call order within a layer. Alpha is STRAIGHT
+/// (SrcAlpha/OneMinusSrcAlpha). No depth: ordering is entirely by layer + call order.
+///
+/// Art-style agnostic by construction: sampling is per-texture (<see cref="SetFilter"/>) so
+/// a Nearest-filtered pixel sprite and a Linear-filtered painted background coexist in one
+/// frame, and <see cref="OrthoCamera2D.PixelPerfect"/> snaps sprite origins to whole screen
+/// pixels for crisp pixel art while non-pixel-perfect cameras scale smoothly at any resolution.
+///
+/// World is Y-UP; vertices are generated in screen pixels and projected by an ortho matrix
+/// built from the window size (Vulkan clip is y-down, which the screen-pixel mapping matches
+/// directly). Rotation is clockwise on screen around <see cref="Sprite2D.Origin"/>.
+///
+/// AOT NOTE: the sprite vertex input is built explicitly (stride 32: pos/uv/color) — the
+/// reflection-free rule, see <see cref="Renderer"/>'s class doc.
+/// </summary>
+public sealed partial class Renderer
+{
+    /// <summary>vec2 position (screen px) + vec2 uv + vec4 color.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SpriteVertex
+    {
+        public float2 Position;
+        public float2 Uv;
+        public float4 Color;
+    }
+
+    private struct SpriteQueued
+    {
+        public Texture2D Texture;
+        public Sprite2D Sprite;
+        public int Sequence;
+    }
+
+    private struct SpritePush
+    {
+        public float4x4 Proj;
+    }
+
+    private const int SpriteVertexStride = 32;
+    private const int MaxSpritesPerFlush = 2048;
+
+    private bool _sprite2DReady;
+    private VkSampler _texture2DLinearSampler;
+    private VkSampler _texture2DNearestSampler;
+    private VkPipeline _spritePipeline;
+    private VkBuffer _spriteVertexBuffer;
+    private VmaAllocation _spriteVertexAllocation;
+    private VkBuffer _spriteIndexBuffer;
+    private VmaAllocation _spriteIndexAllocation;
+    private unsafe SpriteVertex* _spriteVertexPtr;
+    private unsafe uint* _spriteIndexPtr;
+
+    private readonly List<SpriteQueued> _sprites = [];
+    private bool _spriteActive;
+    private bool _spriteSkip;
+    private int _spriteSequence;
+    private float _spriteCamX;
+    private float _spriteCamY;
+    private float _spriteScaleX;
+    private float _spriteScaleY;
+    private float _spriteHalfW;
+    private float _spriteHalfH;
+    private bool _spritePixelPerfect;
+    private float4x4 _spriteProj;
+
+    /// <summary>
+    /// Sets how <paramref name="texture"/> is sampled by the 2D sprite path. Default is
+    /// <see cref="TextureFilter.Linear"/>. Immediate and free; call any time outside a draw.
+    /// </summary>
+    public void SetFilter(Texture2D texture, TextureFilter filter)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        ArgumentNullException.ThrowIfNull(texture);
+        texture.Filter = filter;
+    }
+
+    /// <summary>
+    /// Begins a 2D sprite batch inside the open frame. Sprites queue until
+    /// <see cref="End2D"/>, which sorts them (ascending <see cref="Sprite2D.Layer"/>, call
+    /// order within a layer) and draws them in one or few batched draw calls.
+    /// </summary>
+    public void Begin2D(OrthoCamera2D camera)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        if (!_frameOpen) throw new InvalidOperationException("Begin2D must be called between BeginFrame and EndFrame.");
+        ArgumentNullException.ThrowIfNull(camera);
+        if (camera.ViewSize.X <= 0 || camera.ViewSize.Y <= 0)
+            throw new ArgumentException("OrthoCamera2D.ViewSize must be positive.", nameof(camera));
+
+        _spriteActive = true;
+        _spriteSkip = _frameSkipped;
+        _sprites.Clear();
+        _spriteSequence = 0;
+        if (_spriteSkip)
+            return;
+
+        // Visible world area = ViewSize / Zoom, mapped onto the whole window.
+        var zoom = camera.PixelPerfect ? MathF.Max(1, MathF.Round(camera.Zoom)) : camera.Zoom;
+        if (zoom <= 0)
+            throw new ArgumentException("OrthoCamera2D.Zoom must be positive.", nameof(camera));
+
+        var width = _extent.Width;
+        var height = _extent.Height;
+        _spriteCamX = camera.Position.X;
+        _spriteCamY = camera.Position.Y;
+        _spriteScaleX = width * zoom / camera.ViewSize.X;
+        _spriteScaleY = height * zoom / camera.ViewSize.Y;
+        _spriteHalfW = width * 0.5f;
+        _spriteHalfH = height * 0.5f;
+        _spritePixelPerfect = camera.PixelPerfect;
+
+        // Screen px (y-down) → Vulkan clip (y-down): bottom=0, top=H maps 0→-1 … H→+1,
+        // verified against Brutal.Numerics' CreateOrthographicOffCenter row layout. No Y-flip
+        // (unlike the 3D y-up path) because screen pixels already run Vulkan's direction.
+        _spriteProj = float4x4.CreateOrthographicOffCenter(0, width, height, 0, 0, 1);
+    }
+
+    /// <summary>Uploads RGBA8 pixels and allocates the two 2D descriptor sets for a texture.</summary>
+    private VkDescriptorSet AllocateTextureSet(Texture2D texture, VkSampler sampler)
+    {
+        unsafe
+        {
+            var set = _device.AllocateDescriptorSet(_texturePool, _textureSetLayout);
+            var imageInfo = new VkDescriptorImageInfo
+            {
+                Sampler = sampler,
+                ImageView = texture.View,
+                ImageLayout = VkImageLayout.ShaderReadOnlyOptimal,
+            };
+            var write = new VkWriteDescriptorSet
+            {
+                DstSet = set,
+                DstBinding = 0,
+                DstArrayElement = 0,
+                DescriptorCount = 1,
+                DescriptorType = VkDescriptorType.CombinedImageSampler,
+                ImageInfo = &imageInfo,
+            };
+            _device.UpdateDescriptorSets([write], []);
+            return set;
+        }
+    }
+
+    /// <summary>Creates the 2D samplers, batch buffers and the sprite pipeline. Called from the ctor.</summary>
+    private void Init2DSupport()
+    {
+        unsafe
+        {
+            // The 2D path samples with CLAMP addressing (atlas-safe edges): a sprite atlas's
+            // sub-rects must not wrap-bleed into the opposite edge. Two samplers = the two
+            // filters; SetFilter picks between the per-texture sets written for each.
+            _texture2DLinearSampler = _device.CreateSampler(
+                new VkSamplerCreateInfo
+                {
+                    MagFilter = VkFilter.Linear,
+                    MinFilter = VkFilter.Linear,
+                    MipmapMode = VkSamplerMipmapMode.Linear,
+                    AddressModeU = VkSamplerAddressMode.ClampToEdge,
+                    AddressModeV = VkSamplerAddressMode.ClampToEdge,
+                    AddressModeW = VkSamplerAddressMode.ClampToEdge,
+                    MinLod = 0f,
+                    MaxLod = 0f,
+                },
+                null
+            );
+            _texture2DNearestSampler = _device.CreateSampler(
+                new VkSamplerCreateInfo
+                {
+                    MagFilter = VkFilter.Nearest,
+                    MinFilter = VkFilter.Nearest,
+                    MipmapMode = VkSamplerMipmapMode.Nearest,
+                    AddressModeU = VkSamplerAddressMode.ClampToEdge,
+                    AddressModeV = VkSamplerAddressMode.ClampToEdge,
+                    AddressModeW = VkSamplerAddressMode.ClampToEdge,
+                    MinLod = 0f,
+                    MaxLod = 0f,
+                },
+                null
+            );
+
+            // One batch chunk: MaxSpritesPerFlush quads (4 verts / 6 indices each), host-visible.
+            var vertexBytes = MaxSpritesPerFlush * 4 * SpriteVertexStride;
+            _allocator.CreateBuffer(
+                new VkBufferCreateInfo { Size = new ByteSize64((ulong)vertexBytes), Usage = VkBufferUsageFlags.VertexBufferBit },
+                new VmaAllocationCreateInfo
+                {
+                    Usage = VmaMemoryUsage.Auto,
+                    Flags = VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit,
+                },
+                out _spriteVertexBuffer,
+                out _spriteVertexAllocation,
+                out var vertexInfo
+            );
+            _spriteVertexPtr = (SpriteVertex*)vertexInfo.PMappedData;
+
+            var indexBytes = MaxSpritesPerFlush * 6 * sizeof(uint);
+            _allocator.CreateBuffer(
+                new VkBufferCreateInfo { Size = new ByteSize64((ulong)indexBytes), Usage = VkBufferUsageFlags.IndexBufferBit },
+                new VmaAllocationCreateInfo
+                {
+                    Usage = VmaMemoryUsage.Auto,
+                    Flags = VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit,
+                },
+                out _spriteIndexBuffer,
+                out _spriteIndexAllocation,
+                out var indexInfo
+            );
+            _spriteIndexPtr = (uint*)indexInfo.PMappedData;
+
+            if (Unsafe.SizeOf<SpriteVertex>() != SpriteVertexStride)
+                throw new InvalidOperationException("SpriteVertex layout changed; update the explicit vertex input descriptions.");
+            if (Unsafe.SizeOf<SpritePush>() > MaxPushConstantBytes)
+                throw new InvalidOperationException("SpritePush exceeds the push constant range.");
+
+            // Own ShaderC pass (the ctor's local compiler is gone by now) — same pattern.
+            using var compiler = ShaderC.CreateCompiler();
+            using var options = ShaderC.CreateCompilerOptions();
+
+            VkShaderModule Compile(ReadOnlySpan<byte> glsl, ShaderKind kind)
+            {
+                using var spirv = compiler.Compile(glsl, kind, "shader"u8, "main"u8, options);
+                return ShaderModuleExtensions.FromSpirv(
+                    _device,
+                    new ReadOnlySpan<byte>(spirv.GetBytes(), (int)spirv.GetLength()),
+                    null
+                );
+            }
+
+            using var stages = new ShaderStages(
+                _device,
+                [
+                    Presets.ShaderStage.Vertex(Compile(Shaders2D.SpriteVertexGlsl, ShaderKind.VertexShader)),
+                    Presets.ShaderStage.Fragment(Compile(Shaders2D.SpriteFragmentGlsl, ShaderKind.FragmentShader)),
+                ],
+                null
+            );
+
+            // AOT-SAFE explicit vertex input (stride 32): pos@0 (rg32f), uv@8 (rg32f), color@16 (rgba32f).
+            var vertexBinding = new VkVertexInputBindingDescription
+            {
+                Binding = 0,
+                Stride = new ByteSize32(SpriteVertexStride),
+                InputRate = VkVertexInputRate.Vertex,
+            };
+            var vertexAttributes = stackalloc VkVertexInputAttributeDescription[3];
+            vertexAttributes[0] = new VkVertexInputAttributeDescription
+            {
+                Location = 0,
+                Binding = 0,
+                Format = VkFormat.R32G32SFloat,
+                Offset = new ByteSize32(0),
+            };
+            vertexAttributes[1] = new VkVertexInputAttributeDescription
+            {
+                Location = 1,
+                Binding = 0,
+                Format = VkFormat.R32G32SFloat,
+                Offset = new ByteSize32(8),
+            };
+            vertexAttributes[2] = new VkVertexInputAttributeDescription
+            {
+                Location = 2,
+                Binding = 0,
+                Format = VkFormat.R32G32B32A32SFloat,
+                Offset = new ByteSize32(16),
+            };
+            var vertexInputState = new VkPipelineVertexInputStateCreateInfo
+            {
+                VertexBindingDescriptionCount = 1,
+                VertexBindingDescriptions = &vertexBinding,
+                VertexAttributeDescriptionCount = 3,
+                VertexAttributeDescriptions = vertexAttributes,
+            };
+
+            // No depth: sprites order by layer + call order. Depth format still declared to
+            // match the frame's rendering block (which carries a depth attachment).
+            var depthState = new VkPipelineDepthStencilStateCreateInfo
+            {
+                DepthTestEnable = false,
+                DepthWriteEnable = false,
+                DepthCompareOp = VkCompareOp.Always,
+                DepthBoundsTestEnable = false,
+                StencilTestEnable = false,
+                MinDepthBounds = 0f,
+                MaxDepthBounds = 1f,
+            };
+
+            var viewportState = new VkPipelineViewportStateCreateInfo
+            {
+                ViewportCount = 1,
+                ScissorCount = 1,
+            };
+            var dynamicStates = stackalloc VkDynamicState[2];
+            dynamicStates[0] = VkDynamicState.Viewport;
+            dynamicStates[1] = VkDynamicState.Scissor;
+            var dynamicState = new VkPipelineDynamicStateCreateInfo
+            {
+                DynamicStateCount = 2,
+                DynamicStates = dynamicStates,
+            };
+
+            var colorFormat = _colorFormat;
+            var rendering = new VkPipelineRenderingCreateInfo
+            {
+                ColorAttachmentCount = 1,
+                ColorAttachmentFormats = &colorFormat,
+                DepthAttachmentFormat = VkFormat.D32SFloat,
+            };
+
+            _spritePipeline = _device.CreateGraphicsPipeline(
+                VkPipelineCache.NullHandle,
+                new VkGraphicsPipelineCreateInfo
+                {
+                    Next = &rendering,
+                    StageCount = stages.Count,
+                    Stages = stages,
+                    VertexInputState = &vertexInputState,
+                    InputAssemblyState = Presets.InputAssembly.TriangleList,
+                    ViewportState = &viewportState,
+                    RasterizationState = Presets.Rasterization.Fill.CullNone,
+                    MultisampleState = Presets.Multisample.None,
+                    ColorBlendState = Presets.BlendState.BlendColorAlpha,
+                    DepthStencilState = &depthState,
+                    DynamicState = &dynamicState,
+                    Layout = _pipelineLayout,
+                },
+                null
+            );
+
+            _sprite2DReady = true;
+        }
+    }
+}
