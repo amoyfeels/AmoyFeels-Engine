@@ -108,7 +108,7 @@ public sealed unsafe class FontAtlas : IDisposable
 
             Check(FreeTypeNative.FT_Set_Pixel_Sizes(_face, 0, (uint)pixelHeight), "FT_Set_Pixel_Sizes");
 
-            var face = (FreeTypeNative.FaceRecView*)_face;
+            var face = FreeTypeNative.ReadFace((byte*)_face);
             Glyphs = new GlyphInfo[LastChar - FirstChar + 1];
 
             // Pass 1: measure every glyph and shelf-pack its destination rectangle.
@@ -120,9 +120,9 @@ public sealed unsafe class FontAtlas : IDisposable
             for (var c = FirstChar; c <= LastChar; c++)
             {
                 LoadChar(c);
-                var slot = (FreeTypeNative.GlyphSlotView*)face->Glyph;
-                var w = (int)slot->BitmapWidth;
-                var h = (int)slot->BitmapRows;
+                var slot = FreeTypeNative.ReadSlot((byte*)face.Glyph);
+                var w = (int)slot.Width;
+                var h = (int)slot.Rows;
 
                 if (w + 2 * Padding > AtlasWidth)
                     throw new NotSupportedException(
@@ -150,11 +150,11 @@ public sealed unsafe class FontAtlas : IDisposable
             Rgba = new byte[Width * Height * 4];
 
             // Metrics: scale font-unit values to pixels (fallback for non-scalable faces).
-            var unitsPerEm = face->UnitsPerEm;
+            var unitsPerEm = face.UnitsPerEm;
             if (unitsPerEm > 0)
             {
-                Ascent = face->Ascender * (float)pixelHeight / unitsPerEm;
-                LineHeight = face->Height * (float)pixelHeight / unitsPerEm;
+                Ascent = face.Ascender * (float)pixelHeight / unitsPerEm;
+                LineHeight = face.Height * (float)pixelHeight / unitsPerEm;
             }
             else
             {
@@ -166,17 +166,17 @@ public sealed unsafe class FontAtlas : IDisposable
             for (var c = FirstChar; c <= LastChar; c++)
             {
                 LoadChar(c);
-                var slot = (FreeTypeNative.GlyphSlotView*)face->Glyph;
-                var w = (int)slot->BitmapWidth;
-                var h = (int)slot->BitmapRows;
+                var slot = FreeTypeNative.ReadSlot((byte*)face.Glyph);
+                var w = (int)slot.Width;
+                var h = (int)slot.Rows;
                 var (dx, dy) = placements[c - FirstChar];
 
                 Blit(slot, dx, dy, w, h);
 
                 Glyphs[c - FirstChar] = new GlyphInfo(
-                    advance: slot->AdvanceX / 64f,
-                    bitmapLeft: slot->BitmapLeft,
-                    bitmapTop: slot->BitmapTop,
+                    advance: slot.AdvanceX / 64f,
+                    bitmapLeft: slot.Left,
+                    bitmapTop: slot.Top,
                     width: w,
                     height: h,
                     u0: dx / (float)Width,
@@ -196,18 +196,18 @@ public sealed unsafe class FontAtlas : IDisposable
     private void LoadChar(int c) =>
         Check(FreeTypeNative.FT_Load_Char(_face, c, FreeTypeNative.LoadRender), $"FT_Load_Char('{(char)c}')");
 
-    private void Blit(FreeTypeNative.GlyphSlotView* slot, int dx, int dy, int w, int h)
+    private void Blit(in FreeTypeNative.GlyphBitmap slot, int dx, int dy, int w, int h)
     {
         if (w == 0 || h == 0)
             return;
 
-        var mode = slot->BitmapPixelMode;
+        var mode = slot.PixelMode;
         if (mode != FreeTypeNative.PixelModeGray && mode != FreeTypeNative.PixelModeMono)
             throw new NotSupportedException($"Unsupported FreeType pixel mode {mode}; expected GRAY or MONO.");
 
-        var buffer = slot->BitmapBuffer;
-        var pitch = slot->BitmapPitch; // signed: rows go down via +pitch for either sign
-        var numGrays = slot->BitmapNumGrays;
+        var buffer = slot.Buffer;
+        var pitch = slot.Pitch; // signed: rows go down via +pitch for either sign
+        var numGrays = slot.NumGrays;
 
         for (var y = 0; y < h; y++)
         {
