@@ -4,7 +4,8 @@
 //
 // Flow: main menu -> (gamepad) New Game -> pause + save slot 0 -> sandbox coin pickup
 // -> save/load round-trip (slot 1) -> corrupt-slot resilience (slot 2) -> VN ending
-// walk -> stats + quit. Wipes ./saves when finished (it created it).
+// walk -> multi-clock slow-mo + deliberate panic (crash report) -> stats + quit.
+// Wipes ./saves and ./crash-reports when finished (it created them).
 
 using AmoyFeels.Input;
 using Brutal.GlfwApi;
@@ -21,6 +22,13 @@ sealed class Selftest
     readonly Func<string> _sceneName;
     readonly Func<bool> _isPaused;
     readonly Func<int, string> _slotPath;
+    readonly Func<float> _gameplayDelta;
+    readonly Func<float> _uiDelta;
+    readonly Func<string?> _lastCrashReport;
+    readonly string _crashDir;
+    readonly Func<float> _realSeconds;
+    float _phaseStart;
+    float _stickStart;
 
     int _phase;          // choreography step
     int _frames;         // frames spent in the current phase
@@ -32,7 +40,9 @@ sealed class Selftest
     int _expectedScore;
 
     public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub,
-        Func<string> sceneName, Func<bool> isPaused, Func<int, string> slotPath)
+        Func<string> sceneName, Func<bool> isPaused, Func<int, string> slotPath,
+        Func<float> gameplayDelta, Func<float> uiDelta, Func<string?> lastCrashReport,
+        Func<float> realSeconds, string crashDir)
     {
         _vn = vn;
         _sandbox = sandbox;
@@ -41,6 +51,11 @@ sealed class Selftest
         _sceneName = sceneName;
         _isPaused = isPaused;
         _slotPath = slotPath;
+        _gameplayDelta = gameplayDelta;
+        _uiDelta = uiDelta;
+        _lastCrashReport = lastCrashReport;
+        _realSeconds = realSeconds;
+        _crashDir = crashDir;
     }
 
     public void Update(float dt)
@@ -78,6 +93,9 @@ sealed class Selftest
                 WalkStory();
                 break;
             case 7:
+                TimeAndPanic();
+                break;
+            case 8:
                 WrapUp();
                 break;
             default:
@@ -134,7 +152,7 @@ sealed class Selftest
                     _hub.ClearInjected();
                     Go(1);
                 }
-                else if (_frames > 300)
+                else if (BudgetExceeded(10f))
                 {
                     Fail($"menu accept did not reach the VN scene (scene {_sceneName()})");
                 }
@@ -164,7 +182,7 @@ sealed class Selftest
             case 2:
                 if (!_isPaused())
                 {
-                    if (_frames > 150)
+                    if (BudgetExceeded(10f))
                         Fail("Esc did not open the pause menu");
                     return;
                 }
@@ -194,7 +212,7 @@ sealed class Selftest
                     _hub.ClearInjected();
                     Go(2);
                 }
-                else if (_frames > 150)
+                else if (BudgetExceeded(10f))
                 {
                     Fail($"Esc did not resume from the pause menu (paused={_isPaused()}, scene={_sceneName()})");
                 }
@@ -226,10 +244,10 @@ sealed class Selftest
                     return;
                 }
 
-                if (_frames > 600)
+                if (BudgetExceeded(20f))
                 {
                     _hub.ClearInjected();
-                    Fail($"no coin collected within 600 frames (player {_sandbox.PlayerPosition}, vel {_sandbox.PlayerVelocity}, stick {_hub.GetGamepad(0).LeftStick})");
+                    Fail($"no coin collected within 20 s (player {_sandbox.PlayerPosition}, vel {_sandbox.PlayerVelocity}, stick {_hub.GetGamepad(0).LeftStick})");
                     return;
                 }
 
@@ -237,7 +255,7 @@ sealed class Selftest
                     Console.WriteLine($"selftest: phase coin pos {_sandbox.PlayerPosition} vel {_sandbox.PlayerVelocity} stick {_hub.GetGamepad(0).LeftStick}");
 
                 // Hold stick up (Y-up world) until pickup — released only by the score check
-                // or the frame budget, so slow cold-start frames cannot outrun the coin.
+                // or the TIME budget, so unthrottled frame rates cannot outrun the coin.
                 _hub.InjectGamepad(0, new GamepadState
                 {
                     Connected = true,
@@ -260,7 +278,7 @@ sealed class Selftest
                 _submit("save 1");
                 Console.WriteLine($"selftest: saved slot 1 (pos {_expectedPos}, score {_expectedScore})");
                 _sub = 1;
-                _stickFrames = 0;
+                _stickStart = _realSeconds();
                 _wait = 10;
                 break;
 
@@ -270,7 +288,7 @@ sealed class Selftest
                     Connected = true,
                     LeftStick = new float2(0, -1),
                 });
-                if (++_stickFrames > 45)
+                if (_realSeconds() - _stickStart > 0.5f)
                 {
                     _hub.ClearInjected();
                     _sub = 2;
@@ -287,7 +305,7 @@ sealed class Selftest
                     _sub = 3;
                     _wait = 3;
                 }
-                else if (_frames > 400)
+                else if (BudgetExceeded(20f))
                 {
                     Fail($"player never moved away from {_expectedPos} (pos {_sandbox.PlayerPosition})");
                 }
@@ -303,7 +321,7 @@ sealed class Selftest
                     Go(4);
                     _wait = 10;
                 }
-                else if (_frames > 120)
+                else if (BudgetExceeded(10f))
                 {
                     Fail($"restore mismatch: expected pos {_expectedPos} score {_expectedScore}, got pos {pos} score {score}");
                 }
@@ -363,14 +381,14 @@ sealed class Selftest
         {
             _hub.ClearInjected();
             Console.WriteLine($"selftest: ending reached — '{_vn.Ending}'");
-            Go(7);
+            Go(7); // into the multi-clock + panic phase
             return;
         }
 
-        if (_frames > 2700)
+        if (BudgetExceeded(60f))
         {
             _hub.ClearInjected();
-            Fail("no ending reached within 2700 frames");
+            Fail("no ending reached within 60 s");
             return;
         }
 
@@ -418,6 +436,73 @@ sealed class Selftest
         }
     }
 
+    // ---- (e) multi-clock + crash reporting: slow-mo, restore, deliberate panic ----
+
+    void TimeAndPanic()
+    {
+        switch (_sub)
+        {
+            case 0:
+                _submit("time 0.5");
+                Console.WriteLine("selftest: submitted 'time 0.5'");
+                _sub = 1;
+                _wait = 30; // let several frames tick at the new scale
+                break;
+
+            case 1: // gameplay Delta must halve while the ui clock keeps real pace
+                var g = _gameplayDelta();
+                var u = _uiDelta();
+                if (g > 0f && g < u * 0.75f)
+                {
+                    Console.WriteLine($"selftest: slow-mo OK (gameplay dt {g * 1000f:F2} ms vs ui dt {u * 1000f:F2} ms)");
+                    _submit("time 1");
+                    Console.WriteLine("selftest: submitted 'time 1'");
+                    _sub = 2;
+                    _wait = 30;
+                }
+                else if (BudgetExceeded(10f))
+                {
+                    Fail($"slow-mo not applied: gameplay dt {g}, ui dt {u}");
+                }
+
+                break;
+
+            case 2:
+                var g2 = _gameplayDelta();
+                var u2 = _uiDelta();
+                if (g2 > u2 * 0.9f)
+                {
+                    Console.WriteLine($"selftest: time scale restored (gameplay dt {g2 * 1000f:F2} ms, ui dt {u2 * 1000f:F2} ms)");
+                    _submit("panic selftest");
+                    Console.WriteLine("selftest: submitted 'panic selftest'");
+                    _sub = 3;
+                    _wait = 30;
+                }
+                else if (BudgetExceeded(10f))
+                {
+                    Fail($"time scale not restored: gameplay dt {g2}, ui dt {u2}");
+                }
+
+                break;
+
+            default: // the panic is CAUGHT by the game: report written, game still alive
+                var report = _lastCrashReport();
+                if (report is not null && File.Exists(report))
+                {
+                    Console.WriteLine($"selftest: crash report written: {Path.GetFileName(report)}");
+                    Console.WriteLine("selftest: game survived panic (catch path, still running)");
+                    Go(8);
+                    _wait = 10;
+                }
+                else if (BudgetExceeded(10f))
+                {
+                    Fail("panic produced no crash report (or the game died)");
+                }
+
+                break;
+        }
+    }
+
     // ---- wrap up: stats, wipe the saves folder the self-test created, quit ----
 
     void WrapUp()
@@ -446,6 +531,24 @@ sealed class Selftest
                     Console.WriteLine($"selftest: saves cleanup failed ({e.Message}) — delete ./saves by hand");
                 }
 
+                try
+                {
+                    var removed = 0;
+                    foreach (var file in Directory.EnumerateFiles(_crashDir, "crash-*.txt"))
+                    {
+                        File.Delete(file);
+                        removed++;
+                    }
+
+                    Console.WriteLine(removed > 0
+                        ? $"selftest: crash reports cleaned up ({removed})"
+                        : "selftest: no crash reports to clean up");
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine($"selftest: crash-reports cleanup failed ({e.Message}) — delete them by hand");
+                }
+
                 _submit("quit");
                 Console.WriteLine("selftest: submitted 'quit'");
                 Console.WriteLine("selftest: complete");
@@ -456,6 +559,11 @@ sealed class Selftest
                 break;
         }
     }
+
+    /// <summary>True when the current phase has run longer than <paramref name="seconds"/> of real
+    /// time. Time-based budgets survive unthrottled render loops: an occluded window can fly
+    /// through thousands of frames per second, where frame budgets expire almost instantly.</summary>
+    bool BudgetExceeded(float seconds) => _realSeconds() - _phaseStart > seconds;
 
     static GamepadState Pad(GamepadButton button, bool down)
     {
@@ -476,7 +584,7 @@ sealed class Selftest
         Console.WriteLine($"selftest: FAIL — {message}");
         Environment.ExitCode = 1;
         _hub.ClearInjected();
-        Go(7); // walk to the cleanup/quit tail so the process still exits
+        Go(8); // walk to the cleanup/quit tail so the process still exits
     }
 
     void Go(int phase)
@@ -485,5 +593,6 @@ sealed class Selftest
         _frames = 0;
         _wait = 0;
         _sub = 0;
+        _phaseStart = _realSeconds();
     }
 }
