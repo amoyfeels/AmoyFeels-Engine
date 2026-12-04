@@ -24,6 +24,7 @@
 // All scene drawing is exactly N sprites: status text goes through the ImGui HUD so
 // the batcher numbers stay exact (the self-test asserts SpritesSubmitted == 2000).
 
+using System.Globalization;
 using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.Time;
@@ -203,7 +204,7 @@ sealed class SceneStress : IDemoScene
         }
 
         _count = next;
-        LastEventLine = $"stress auto: N={_count} fps={_shortFps:F1} draws={_renderer.Stats.DrawCalls}";
+        LastEventLine = string.Create(CultureInfo.InvariantCulture, $"stress auto: N={_count} fps={_shortFps:F1} draws={_renderer.Stats.DrawCalls}");
         Console.WriteLine(LastEventLine);
     }
 
@@ -215,10 +216,10 @@ sealed class SceneStress : IDemoScene
         var peak = Fmt.FormatBytes((long)_peakMemoryBytes);
 
         Console.WriteLine(broke
-            ? $"stress auto: STOP — rolling fps {_shortFps:F1} < {BreakFps:F0} at {_count} sprites"
+            ? string.Create(CultureInfo.InvariantCulture, $"stress auto: STOP — rolling fps {_shortFps:F1} < {BreakFps:F0} at {_count} sprites")
             : $"stress auto: STOP — ceiling {MaxCount} reached without dropping below {BreakFps:F0} fps");
         Console.WriteLine($"stress auto: max held >=15fps: {_autoLastGood} | broke at: {(broke ? _count.ToString() : "(none)")}");
-        Console.WriteLine($"stress auto: draws {s.DrawCalls} batches {s.Batches} drawn {s.SpritesDrawn} culled {s.SpritesCulled} binds {s.TextureBinds} frame {frameMs:F2} ms");
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"stress auto: draws {s.DrawCalls} batches {s.Batches} drawn {s.SpritesDrawn} culled {s.SpritesCulled} binds {s.TextureBinds} frame {frameMs:F2} ms"));
         Console.WriteLine($"stress auto: peak memory {peak}");
 
         LastResultLine = $"stress auto done: max {_autoLastGood} sprites held >=15 fps | peak {peak}";

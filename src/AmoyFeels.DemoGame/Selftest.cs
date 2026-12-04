@@ -8,6 +8,7 @@
 // -> wipeleft scene transition (midpoint switch) -> stats + quit.
 // Wipes ./saves and ./crash-reports when finished (it created them).
 
+using System.Globalization;
 using AmoyFeels.Input;
 using Brutal.GlfwApi;
 using Brutal.Numerics;
@@ -358,13 +359,13 @@ sealed class Selftest
                     var trauma = _sandbox.ShakeTrauma;
                     if (trauma < 0.05f)
                     {
-                        Console.WriteLine($"selftest: shake decayed (trauma {trauma:F3} < 0.05 after 2.5 s)");
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"selftest: shake decayed (trauma {trauma:F3} < 0.05 after 2.5 s)"));
                         Go(3);
                         _wait = 30; // settle: let friction stop the player before saving
                     }
                     else
                     {
-                        Fail($"shake did not decay: trauma {trauma:F3} after 2.5 s");
+                        Fail(string.Create(CultureInfo.InvariantCulture, $"shake did not decay: trauma {trauma:F3} after 2.5 s"));
                     }
                 }
 
