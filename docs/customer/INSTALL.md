@@ -51,7 +51,7 @@ Clone the repository and reference the packages as projects, as the
 ### Option B — NuGet packages (from `pack.sh`, or a hosted feed)
 
 ```bash
-./engine/build/pack.sh 0.1.0 ./nupkgs            # builds the 20 public packages
+./engine/build/pack.sh 0.1.0 ./nupkgs            # builds the 22 public packages
 dotnet nuget add source "$PWD/nupkgs" --name amoyfeels-local
 dotnet add package AmoyFeels.Core --version 0.1.0
 ```
@@ -67,7 +67,7 @@ Build the installers from `engine/installer/` (or take the CI-built artifacts):
 
 | Platform | Artifact | Command |
 |---|---|---|
-| macOS | `AmoyFeelsSDK-<version>.pkg` | `sudo installer -pkg AmoyFeelsSDK-<version>.pkg -target /` |
+| macOS | `AmoyFeelsSDK-<version>.pkg` | double-click (signed + notarized) · or `sudo installer -pkg AmoyFeelsSDK-<version>.pkg -target /` |
 | Windows | `AmoyFeelsSDK-<version>.msi` | double-click (per-user, no admin) · machine-wide: `msiexec /i AmoyFeelsSDK-<version>.msi ALLUSERS=1` |
 | Debian/Ubuntu | `amoyfeels-sdk-<version>.deb` | `sudo dpkg -i amoyfeels-sdk-<version>.deb` |
 | Fedora/RHEL | `amoyfeels-sdk-<version>.rpm` | `sudo rpm -i amoyfeels-sdk-<version>.rpm` |
@@ -78,7 +78,7 @@ PATH mutation, no telemetry):
 
 - **`<prefix>/sdk/<version>/`** — the starter project (`starter/`, ready to
   `dotnet run`), offline docs (`docs/`, includes `llms.txt`), `VERSION`.
-- **`<prefix>/feed/`** — the shared NuGet feed: this version's 20 `AmoyFeels.*`
+- **`<prefix>/feed/`** — the shared NuGet feed: this version's 22 `AmoyFeels.*`
   `.nupkg` files, **merged alongside other installed versions** (additive — a new
   installer version never removes old packages).
 - **One-time, idempotent feed registration** as NuGet source **`amoyfeels-local`**

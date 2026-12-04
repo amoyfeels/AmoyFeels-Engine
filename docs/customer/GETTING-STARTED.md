@@ -34,30 +34,40 @@ XML comments (build the site locally per `engine/docfx/README.md`).
 - A GPU with Vulkan 1.3 support:
   - **Windows / Linux:** the Vulkan loader ships with GPU drivers.
   - **macOS (Apple silicon):** Vulkan runs through MoltenVK. Install the
-    [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) **or** `brew install vulkan-loader molten-vk`.
+    [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) **or** `brew install molten-vk`.
     One macOS quirk (GLFW cannot find Homebrew's loader via the default library search
     path) is handled by the engine's launcher helper — see
     [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md) for the exact note.
 - Windows x64, Linux x64, or macOS Apple silicon (see [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md))
 
-## Getting the packages
+## Getting the SDK
 
-> ⚠️ TODO(THE BUSINESS DECISION): package feed location and acquisition flow
-> (public NuGet vs. private feed vs. licensed download) are not decided yet.
-> Placeholder command shape once the feed exists:
->
-> ```sh
-> dotnet add package AmoyFeels.Render
-> dotnet add package AmoyFeels.Physics2D
-> ```
+Install the platform SDK package — it registers the `amoyfeels-local` NuGet source and ships
+the starter project (see [INSTALL](INSTALL.md) for prefixes, uninstall and multi-version rules):
 
-Until the feed exists, the engine is used from source: the repository's `engine/src/`
-holds one `AmoyFeels.*` project per package.
+```sh
+macOS:    AmoyFeelsSDK-1.2.0.pkg   # double-click (signed + notarized)
+Windows:  AmoyFeelsSDK-1.2.0.msi   # double-click (per-user, no admin)
+Linux:    sudo dpkg -i amoyfeels-sdk-1.2.0.deb   # or .rpm / tarball + install.sh
+```
+
+Packages then restore offline (`dotnet add package AmoyFeels.Core --version 1.2.0`), and each
+project pins its engine version in its `.csproj`. Prefer to work from source? The repository's
+`engine/src/` holds one `AmoyFeels.*` project per package and supports `<ProjectReference>`
+consumption.
 
 ## Your first game
 
-The fastest orientation is the two built-in demo scenes, which together prove the
-"every art style" promise:
+Copy the starter and run it — a window opens with your game loop:
+
+```sh
+cp -r /usr/local/amoyfeels/sdk/1.2.0/starter ~/games/MyGame
+cd ~/games/MyGame
+dotnet run
+```
+
+The fastest orientation after that is the two built-in demo scenes (source checkout), which
+together prove the "every art style" promise:
 
 ```sh
 # from the repository root
@@ -125,8 +135,9 @@ Run the engine's browser control panel alongside a running dev build to watch li
 stats (FPS, draw calls, entities), stream logs, and drive the console verbs remotely:
 
 ```sh
-# with the demo (or your game) running in another terminal:
-dotnet run --project engine/tools/AmoyFeels.Panel     # prints the panel URL + token
+AmoyFeels.Panel                          # SDK install — prints the panel URL + token
+# or, from the source checkout:
+dotnet run --project engine/tools/AmoyFeels.Panel
 # open http://127.0.0.1:5177  (append ?token=<panel-token> to seed it in the browser)
 ```
 
