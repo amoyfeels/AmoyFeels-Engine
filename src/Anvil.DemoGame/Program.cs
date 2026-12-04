@@ -3,7 +3,7 @@
 // Twelve boxes fall onto a ground plane, a beacon cube spins overhead.
 //
 // Controls: ` (backquote) toggles the console, F1 toggles the HUD, Esc quits.
-// Console commands: spawn <n>, gravity <y>, reset, stats, quit.
+// Console commands: spawn <n>, gravity <y>, vsync <on|off>, reset, stats, quit.
 //
 // Apple silicon: run through the Vulkan launcher (GLFW can't dlopen Homebrew's loader):
 //   ../../with-vulkan.sh dotnet run
@@ -40,12 +40,13 @@ sealed class Game : IDisposable
     ConsoleWindow? _console;
     Anvil.Audio.AudioPlayer? _audio;
     Anvil.Audio.SoundHandle _blip;
+    Texture2D? _groundTexture;
     bool _hudVisible = true;
     float _smoothedFps = 60f;
 
     public void Run()
     {
-        _window = new AppWindow("Anvil DemoGame", new int2(1280, 720));
+        _window = new AppWindow("Anvil DemoGame", new int2(1280, 720), resizable: true);
         _renderer = new Renderer(_window.Native);
 
         // Audio is optional: a machine without an output device still runs the game.
@@ -64,6 +65,9 @@ sealed class Game : IDisposable
         _overlay = new DebugOverlay(_renderer, _window.Native);
         _renderer.Overlay = _overlay;
 
+        // Procedural checkerboard for the ground slab (no Anvil.Assets dependency here).
+        _groundTexture = _renderer.CreateTexture2D(256, 256, Primitives.MakeCheckerboard(256, 32));
+
         // In-game console (Brutal.ImGui.Abstractions): typed [TerminalAction] commands.
         _console = new ConsoleWindow();
         _console.DisableMessageFading();
@@ -72,6 +76,7 @@ sealed class Game : IDisposable
         _console.Terminal.RegisterCommand(ResetCommand);
         _console.Terminal.RegisterCommand(StatsCommand);
         _console.Terminal.RegisterCommand(QuitCommand);
+        _console.Terminal.RegisterCommand(VsyncCommand);
         _console.Terminal.OnOutput += (message, _) =>
         {
             _console.Print($"terminal: {message}");
@@ -83,7 +88,7 @@ sealed class Game : IDisposable
         // parser so automated verification can observe them on stdout. No effect otherwise.
         if (Environment.GetEnvironmentVariable("ANVIL_SELFTEST") == "1")
         {
-            foreach (var cmd in new[] { "stats", "spawn 2", "gravity -3.7", "reset", "quit" })
+            foreach (var cmd in new[] { "stats", "spawn 2", "gravity -3.7", "vsync off", "vsync on", "reset", "quit" })
             {
                 Console.WriteLine($"selftest submit: {cmd}");
                 _console.Submit(cmd);
@@ -167,7 +172,10 @@ sealed class Game : IDisposable
                 var e = buffer[i];
                 ref var renderable = ref _world.Get<Renderable>(e);
                 var transform = _world.Get<Transform>(e);
-                _renderer.Draw(renderable.Mesh, transform.LocalToWorld(), renderable.Color);
+                if (renderable.Texture is { } texture)
+                    _renderer.DrawTextured(renderable.Mesh, transform.LocalToWorld(), texture);
+                else
+                    _renderer.Draw(renderable.Mesh, transform.LocalToWorld(), renderable.Color);
             }
 
             // Debug UI (inside the ImGui frame that Renderer.BeginFrame opened).
@@ -176,6 +184,7 @@ sealed class Game : IDisposable
                 overlay.Begin("Anvil — HUD");
                 overlay.Text($"FPS {_smoothedFps:F0}   frame {time.Delta * 1000f:F2} ms");
                 overlay.Text($"entities {count}   physics bodies {_bodies.Count}");
+                overlay.Text($"present {_renderer.PresentModeName}   window {_window.Size.X}x{_window.Size.Y}");
                 overlay.Text("F1 HUD   ` console   Esc quit");
                 overlay.End();
             }
@@ -198,7 +207,7 @@ sealed class Game : IDisposable
     {
         var ground = _world.Create();
         _world.Add(ground, new Transform { Position = new float3(0, -0.5f, 0), Rotation = QuatIdentity, Scale = new float3(24, 1, 24) });
-        _world.Add(ground, new Renderable { Mesh = Primitives.Cube(), Color = new float4(0.22f, 0.25f, 0.30f, 1) });
+        _world.Add(ground, new Renderable { Mesh = Primitives.Cube(), Color = new float4(1, 1, 1, 1), Texture = _groundTexture });
         _bodies.Add((ground, _physics.AddStaticBox(new float3(0, -0.5f, 0), new float3(12, 0.5f, 12))));
 
         SpawnBoxes(boxCount);
@@ -286,6 +295,24 @@ sealed class Game : IDisposable
         _console?.Print($"fps {_smoothedFps:F0} | entities {count} | physics bodies {_bodies.Count}");
     }
 
+    [TerminalAction("vsync", "Toggle vsync: vsync <on|off>")]
+    void VsyncCommand(string mode = "on")
+    {
+        // Token parsed as string: the terminal's typed parsing is culture-sensitive upstream.
+        if (!mode.Equals("on", StringComparison.OrdinalIgnoreCase) && !mode.Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            _console?.Print($"vsync: use 'vsync on' or 'vsync off' (got '{mode}')");
+            return;
+        }
+
+        var enable = mode.Equals("on", StringComparison.OrdinalIgnoreCase);
+        if (_renderer!.SetVsync(enable))
+            _console?.Print($"vsync {(enable ? "on" : "off")} → {_renderer.PresentModeName}");
+        else
+            _console?.Print($"vsync off not supported by this surface (staying on {_renderer.PresentModeName})");
+        Log.Info($"vsync: present mode {_renderer.PresentModeName}");
+    }
+
     [TerminalAction("quit", "Close the game")]
     void QuitCommand()
     {
@@ -311,6 +338,7 @@ struct Renderable
 {
     public Mesh Mesh;
     public float4 Color;
+    public Texture2D? Texture;
 }
 
 struct Spin
@@ -351,6 +379,25 @@ sealed class SpinSystem : ISystem
 
 static class Primitives
 {
+    /// <summary>Procedural RGBA8 checkerboard with two colours.</summary>
+    public static byte[] MakeCheckerboard(int size, int cell)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var light = ((x / cell) + (y / cell)) % 2 == 0;
+                var i = (y * size + x) * 4;
+                pixels[i] = light ? (byte)200 : (byte)60;
+                pixels[i + 1] = light ? (byte)205 : (byte)70;
+                pixels[i + 2] = light ? (byte)215 : (byte)95;
+                pixels[i + 3] = 255;
+            }
+        }
+        return pixels;
+    }
+
     public static Mesh Cube()
     {
         var p = new float3[]

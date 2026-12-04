@@ -39,6 +39,7 @@ public sealed class DebugOverlay : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private double _lastTime;
+    private bool _uiFrameActive;
     private bool _windowVisible = true;
     private bool _disposed;
 
@@ -113,27 +114,35 @@ public sealed class DebugOverlay : IDisposable
     public bool WantCaptureMouse => !ImGui.GetIO().WantCaptureMouse.Equals(false);
 
     /// <summary>Begins an ImGui window. Follow with <see cref="Text"/> etc., then <see cref="End"/>.</summary>
-    public void Begin(string windowTitle) => _windowVisible = ImGui.Begin($"{windowTitle}");
+    public void Begin(string windowTitle)
+    {
+        if (_uiFrameActive)
+            _windowVisible = ImGui.Begin($"{windowTitle}");
+    }
 
     /// <summary>Draws a line of text inside the current window (no-op when collapsed).</summary>
     public void Text(string text)
     {
-        if (_windowVisible)
+        if (_uiFrameActive && _windowVisible)
             ImGui.Text($"{text}");
     }
 
     /// <summary>Draws a button; returns true when clicked.</summary>
-    public bool Button(string label) => _windowVisible && ImGui.Button($"{label}");
+    public bool Button(string label) => _uiFrameActive && _windowVisible && ImGui.Button($"{label}");
 
     /// <summary>Draws a checkbox bound to <paramref name="value"/>.</summary>
-    public bool Checkbox(string label, ref bool value) => _windowVisible && ImGui.Checkbox($"{label}", ref value);
+    public bool Checkbox(string label, ref bool value) => _uiFrameActive && _windowVisible && ImGui.Checkbox($"{label}", ref value);
 
     /// <summary>Draws a slider bound to <paramref name="value"/>.</summary>
     public bool SliderFloat(string label, ref float value, float min, float max) =>
-        _windowVisible && ImGui.SliderFloat($"{label}", ref value, min, max);
+        _uiFrameActive && _windowVisible && ImGui.SliderFloat($"{label}", ref value, min, max);
 
     /// <summary>Ends the window opened by <see cref="Begin"/> (always call after Begin).</summary>
-    public void End() => ImGui.End();
+    public void End()
+    {
+        if (_uiFrameActive)
+            ImGui.End();
+    }
 
     /// <summary>
     /// Starts the ImGui frame. Called by <see cref="Renderer.BeginFrame"/> after the 3D pass
@@ -141,6 +150,7 @@ public sealed class DebugOverlay : IDisposable
     /// </summary>
     internal void BeginUiFrame()
     {
+        _uiFrameActive = true;
         var now = _clock.Elapsed.TotalSeconds;
         var io = ImGui.GetIO();
         io.DeltaTime = (float)Math.Clamp(now - _lastTime, 1.0 / 1000.0, 0.25);
@@ -168,6 +178,7 @@ public sealed class DebugOverlay : IDisposable
     {
         ImGui.Render();
         _backend.RenderDrawData(ImGui.GetDrawData(), commandBuffer);
+        _uiFrameActive = false;
     }
 
     /// <summary>Feeds GLFW window events into ImGuiIO (keyboard, text, mouse).</summary>

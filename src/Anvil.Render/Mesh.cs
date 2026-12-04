@@ -8,5 +8,6 @@ public sealed class Mesh
     public float3[] Positions = [];
     public float3[] Normals = [];
     public float4[] Colors = [];
+    public float2[] Uvs = [];
     public uint[] Indices = [];
 }

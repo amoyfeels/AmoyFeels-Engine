@@ -17,7 +17,11 @@ public sealed class AppWindow : IDisposable
     private readonly GlfwWindow _window;
     private bool _disposed;
 
-    public AppWindow(string title, int2 size)
+    /// <param name="title">Window title.</param>
+    /// <param name="size">Initial content size in pixels.</param>
+    /// <param name="resizable">True to let the user resize the window (the renderer then
+    /// rebuilds its swapchain when the framebuffer size changes).</param>
+    public AppWindow(string title, int2 size, bool resizable = false)
     {
         if (Interlocked.Increment(ref s_liveWindows) == 1 && !Glfw.Init())
         {
@@ -30,6 +34,7 @@ public sealed class AppWindow : IDisposable
 
         // No graphics API: the renderer (OpenGL/Vulkan) owns the client API decision.
         Glfw.WindowHint(GlfwWindowHint.ClientApi, Glfw.Constants.GLFW_NO_API);
+        Glfw.WindowHint(GlfwWindowHint.Resizable, resizable ? Glfw.Constants.GLFW_TRUE : Glfw.Constants.GLFW_FALSE);
 
         _window = Glfw.CreateWindow(
             new GlfwWindow.CreateInfo
