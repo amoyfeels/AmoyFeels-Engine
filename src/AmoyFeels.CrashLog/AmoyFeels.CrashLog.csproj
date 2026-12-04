@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AmoyFeels.CrashLog</RootNamespace>
+    <Description>Panic API, crash reports, breadcrumbs and unclean-shutdown detection for the AmoyFeels Engine.</Description>
+  </PropertyGroup>
+</Project>
