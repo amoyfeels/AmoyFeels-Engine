@@ -21,7 +21,8 @@ game-feel toolkit (camera follow, screen shake, parallax, particles) · scene tr
 (fade/wipes/slide) · materials & effects (blend modes, palette swap, flash/desaturate,
 custom shaders) · audio with volume buses (Master/Music/Sfx/Ui) and looping/fading music
 · a tolerant settings store · a job system (schedule, parallel-for, dependencies) · a
-developer console and HUD overlay.
+developer console and HUD overlay · the **AmoyFeels.Panel** browser control panel
+(live inspector, console remote, build/ship view).
 
 **Docs site:** guides and the full API reference are published at
 <https://engine.amoyfeels.com> — the API reference is generated from the engine's
@@ -118,6 +119,22 @@ var agent = crowd.AddAgent(position, radius: 5f, maxSpeed: 120f);
 crowd.Update(delta);   // …and the crowd resolves neighbour/obstacle avoidance
 ```
 
+## Inspect your game — the AmoyFeels Panel
+
+Run the engine's browser control panel alongside a running dev build to watch live
+stats (FPS, draw calls, entities), stream logs, and drive the console verbs remotely:
+
+```sh
+# with the demo (or your game) running in another terminal:
+dotnet run --project engine/tools/AmoyFeels.Panel     # prints the panel URL + token
+# open http://127.0.0.1:5177  (append ?token=<panel-token> to seed it in the browser)
+```
+
+The game appears under **Detected games** → one-click **[Attach]**. Everything the
+panel does is also a plain HTTP API (`GET /api/help` lists every endpoint with its
+curl form — the same verbs the in-game console accepts: `volume`, `music`, `fx`,
+`transition`, `stress`). Dev-build only: a Release build ships without the link.
+
 Installing the engine (SDK packages, hardened builds, installers): [INSTALL](INSTALL.md).
 
 ## Health checks
@@ -125,7 +142,7 @@ Installing the engine (SDK packages, hardened builds, installers): [INSTALL](INS
 Every subsystem ships a small smoke program under `engine/smoke/` (one per area:
 core/ECS, rendering + materials, input, UI, text/story, physics, assets, audio + music,
 packs, save, time, crash log, permissions, settings, jobs, tilemaps, animation,
-tweening, game feel/transitions). They are headless
+tweening, game feel/transitions, pathfinding, panel (GameLink + server)). They are headless
 where possible and exit 0 on success — run them after any environment change to confirm
 your machine is healthy:
 

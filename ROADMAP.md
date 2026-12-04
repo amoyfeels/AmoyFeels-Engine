@@ -54,8 +54,10 @@ API stability, docs, licensing clarity and support boundaries all follow from th
    prefabs (binary, no reflection) still open.
 9. 🔶 **Ship kit** — crash log done (`AmoyFeels.CrashLog`); permissions seam done for
    macOS (`AmoyFeels.Permissions`); **docs site live at <https://engine.amoyfeels.com>**
-   (DocFX, generated from XML comments). Remaining: per-platform packaging,
-   notarization, Windows/Linux permission backends.
+   (DocFX, generated from XML comments); **hardened release matrix + platform-native
+   SDK installers shipped** (`INSTALL.md`: `.pkg` / MSI / `.deb` / `.rpm` / tar).
+   Remaining: Windows/Linux engine-level verification actually running, Windows/Linux
+   permission backends.
 
 ## Open questions (for the user)
 
@@ -100,3 +102,10 @@ support window) are tracked as `TODO(THE BUSINESS DECISION)` blocks in
   linux-x64/arm64: codesign+notarize, `/GUARD:CF`, full RELRO) and platform-native SDK
   installers (`.pkg` / MSI / `.deb` / `.rpm` / tar; version-stamped `sdk/<version>/` +
   shared `feed/`, `amoyfeels-local` NuGet source) with `INSTALL.md`.
+
+- **Panel wave (M8 continuation)** — Panel v1: `AmoyFeels.GameLink` (public **#22**,
+dev-build localhost attach seam), `AmoyFeels.Panel` host tool + Svelte 5 `panel-ui`
+(browser ⇄ ASP.NET host ⇄ running game; live stats, log stream, console verbs over
+HTTP), and the **v2 interop spike** — Bootsharp × `DialogueGraph` ran real engine C#
+in browser + Node (**GO**, with the Apple-Silicon toolchain caveat; see
+`engine/spike/bootsharp-story/`).
