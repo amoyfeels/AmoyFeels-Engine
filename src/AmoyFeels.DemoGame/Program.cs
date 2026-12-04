@@ -144,7 +144,7 @@ sealed class Game : IDisposable
         var fontPath = SystemFont.FindSystemFont()
             ?? throw new InvalidOperationException("No system font found for AmoyFeels.Text.");
         _vn = new SceneVn(_renderer, _hub, _map, _audio, fontPath);
-        _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, fontPath, _gameplay!);
+        _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, fontPath, _gameplay!, _ui!);
 
         // Save games: ./saves/slot-N.asav. Registry keys are registration ORDER —
         // see SaveState.cs; register exactly once per process, here at startup.

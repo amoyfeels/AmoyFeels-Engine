@@ -165,5 +165,76 @@ static class Art
         return pixels;
     }
 
+    /// <summary>
+    /// 4-tile tilesheet for the sandbox's TileSet (16px cells, row-major per the
+    /// sheet convention): grass light, grass dark (checker pair), stone (border)
+    /// and rock (obstacle). Tiles 2+ are the solid ones (TileMapCollision).
+    /// </summary>
+    public static byte[] TileSheet(int tileSize = 16)
+    {
+        var width = tileSize * 4;
+        var sheet = new byte[width * tileSize * 4];
+        Blit(sheet, width, Tile(tileSize, 92, 148, 84), tileSize, tileSize, 0, 0);
+        Blit(sheet, width, Tile(tileSize, 78, 126, 72), tileSize, tileSize, tileSize, 0);
+        Blit(sheet, width, Tile(tileSize, 132, 134, 140), tileSize, tileSize, tileSize * 2, 0);
+        Blit(sheet, width, Tile(tileSize, 104, 96, 84), tileSize, tileSize, tileSize * 3, 0);
+        return sheet;
+    }
+
+    /// <summary>
+    /// 4-frame walk cycle for the player flipbook (Animate.SpriteSheet: 16px frames
+    /// in one row). Each frame is the blob body with two leg stubs at a different
+    /// stride offset — contact, pass, contact, pass. The point is the ANIMATION
+    /// pipeline, not the artwork.
+    /// </summary>
+    public static byte[] WalkSheet(int frameSize = 16)
+    {
+        var width = frameSize * 4;
+        var sheet = new byte[width * frameSize * 4];
+        var strides = new (int Left, int Right)[] { (-2, 2), (0, 0), (2, -2), (0, 0) };
+        for (var f = 0; f < 4; f++)
+        {
+            Blit(sheet, width, Blob(frameSize, 74, 120, 210), frameSize, frameSize, f * frameSize, 0);
+            var cx = f * frameSize + frameSize / 2;
+            Leg(sheet, width, cx - 4 + strides[f].Left, frameSize - 5, 2, 5);
+            Leg(sheet, width, cx + 2 + strides[f].Right, frameSize - 5, 2, 5);
+        }
+
+        return sheet;
+    }
+
+    /// <summary>Copies an RGBA source image into an RGBA destination at (dstX, dstY).</summary>
+    static void Blit(byte[] dst, int dstWidth, byte[] src, int srcWidth, int srcHeight, int dstX, int dstY)
+    {
+        for (var y = 0; y < srcHeight; y++)
+        {
+            for (var x = 0; x < srcWidth; x++)
+            {
+                var s = (y * srcWidth + x) * 4;
+                var d = ((dstY + y) * dstWidth + dstX + x) * 4;
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+                dst[d + 2] = src[s + 2];
+                dst[d + 3] = src[s + 3];
+            }
+        }
+    }
+
+    /// <summary>One dark leg stub (2px wide by default) for the walk sheet.</summary>
+    static void Leg(byte[] dst, int dstWidth, int x0, int y0, int w, int h)
+    {
+        for (var y = 0; y < h; y++)
+        {
+            for (var x = 0; x < w; x++)
+            {
+                var d = ((y0 + y) * dstWidth + x0 + x) * 4;
+                dst[d] = 48;
+                dst[d + 1] = 78;
+                dst[d + 2] = 130;
+                dst[d + 3] = 255;
+            }
+        }
+    }
+
     static float Lerp(float a, float b, float t) => a + (b - a) * t;
 }

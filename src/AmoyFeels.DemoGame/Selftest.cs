@@ -38,6 +38,8 @@ sealed class Selftest
     int _stickFrames;    // how long an injected stick has been held
     float2 _expectedPos; // save/load round-trip expectation
     int _expectedScore;
+    string? _animStart;   // flipbook sample at stick start (animation-advance marker)
+    float _shakeStart;     // pickup moment in real seconds (shake-decay marker)
 
     public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub,
         Func<string> sceneName, Func<bool> isPaused, Func<int, string> slotPath,
@@ -230,17 +232,32 @@ sealed class Selftest
             case 0:
                 _submit("scene sandbox");
                 Console.WriteLine("selftest: submitted 'scene sandbox'");
+                Console.WriteLine($"selftest: tilemap world built ({_sandbox.PaintedTiles} tiles, {_sandbox.TileBodyCount} collision bodies)");
+                if (_sandbox.TileBodyCount <= 0)
+                {
+                    Fail("tilemap collision built no static bodies");
+                    return;
+                }
+
                 _sub = 1;
                 _wait = 5;
                 break;
 
-            default:
+            case 1: // hold stick up (Y-up world) until the coin pickup fires the juice
+                if (_animStart is null)
+                    _animStart = _sandbox.PlayerAnimState;
+
                 if (_sandbox.Score >= 1)
                 {
-                    _hub.ClearInjected();
+                    var animEnd = _sandbox.PlayerAnimState;
+                    if (_animStart != animEnd)
+                        Console.WriteLine($"selftest: animation advancing ({_animStart} -> {animEnd})");
+                    else
+                        Fail($"player animation never advanced while moving (stayed {animEnd})");
                     Console.WriteLine($"selftest: coin picked up via injected gamepad stick (score {_sandbox.Score}, remaining {_sandbox.CoinsRemaining})");
-                    Go(3);
-                    _wait = 30; // settle: let friction stop the player before saving
+                    _hub.ClearInjected();
+                    _shakeStart = _realSeconds();
+                    _sub = 2;
                     return;
                 }
 
@@ -262,6 +279,39 @@ sealed class Selftest
                     LeftStick = new float2(0, 1),
                 });
                 _stickFrames++;
+                break;
+
+            case 2: // the OutBack coin-pop tween must reach its target (ui clock)
+                if (_sandbox.PopCompletedCount >= 1)
+                {
+                    Console.WriteLine($"selftest: coin pop tween completed (count {_sandbox.PopCompletedCount})");
+                    _hub.ClearInjected();
+                    _sub = 3;
+                }
+                else if (BudgetExceeded(20f))
+                {
+                    _hub.ClearInjected();
+                    Fail("coin pop tween never completed");
+                }
+
+                break;
+
+            case 3: // trauma decays below 0.05 within 2.5 s of the pickup (SECONDS budget)
+                if (_realSeconds() - _shakeStart > 2.5f)
+                {
+                    var trauma = _sandbox.ShakeTrauma;
+                    if (trauma < 0.05f)
+                    {
+                        Console.WriteLine($"selftest: shake decayed (trauma {trauma:F3} < 0.05 after 2.5 s)");
+                        Go(3);
+                        _wait = 30; // settle: let friction stop the player before saving
+                    }
+                    else
+                    {
+                        Fail($"shake did not decay: trauma {trauma:F3} after 2.5 s");
+                    }
+                }
+
                 break;
         }
     }

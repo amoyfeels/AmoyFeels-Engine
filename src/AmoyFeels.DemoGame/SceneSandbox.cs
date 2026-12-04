@@ -1,14 +1,26 @@
 // SceneSandbox — the pixel-art proof scene (Nearest filtering, PixelPerfect camera).
 //
-// Proves: crisp integer-scaled pixel art, batched tile ground, Box2D bodies + sensors
-// (coin pickups fire OnSensorEnter), gamepad/keyboard movement through ActionMap/InputHub,
-// camera follow with pixel snapping, and small NEAREST-filtered "pixel text" for the HUD.
+// Proves: crisp integer-scaled pixel art, a REAL tilemap world (AmoyFeels.Tilemaps:
+// ground + obstacle layers, collision built from the obstacle layer), a flipbook
+// player (AmoyFeels.Animate: walk/idle clips, flip X by direction), Box2D bodies +
+// sensors (coin pickups fire OnSensorEnter), parallax backgrounds + camera follow
+// (AmoyFeels.Feel), coin juice (shake + particles + an OutBack pop tween from
+// AmoyFeels.Tween), gamepad/keyboard movement through ActionMap/InputHub, and small
+// NEAREST-filtered "pixel text" for the HUD.
+//
+// World convention: the tilemap owns the coordinates — 24x16 tiles of 16px starting at
+// the world origin, ROW 0 = TOP (Y-up), so the map spans world [0,384]x[0,256].
 
+using AmoyFeels.Animate;
+using AmoyFeels.Feel;
 using AmoyFeels.Input;
 using AmoyFeels.Physics2D;
 using AmoyFeels.Render;
 using AmoyFeels.Text;
+using AmoyFeels.Tilemaps;
 using AmoyFeels.Time;
+using AmoyFeels.Tween;
+using PopTween = AmoyFeels.Tween.Tween; // the AmoyFeels.Tween NAMESPACE shadows the Tween class inside AmoyFeels.* — alias it
 using Brutal.Numerics;
 
 namespace AmoyFeels.DemoGame;
@@ -20,43 +32,93 @@ sealed class SceneSandbox : IDemoScene
     const int MapTilesY = 16;
     const float MoveSpeed = 96f; // pixels per second
 
+    // TileSet indices (Art.TileSheet, row-major): 0/1 grass checker pair,
+    // 2 stone border, 3 rock obstacle. Tiles >= FirstSolidTile block movement.
+    const int TileGrassLight = 0;
+    const int TileGrassDark = 1;
+    const int TileStone = 2;
+    const int TileRock = 3;
+    const int FirstSolidTile = 2;
+
     readonly Renderer _renderer;
     readonly InputHub _hub;
     readonly ActionMap _map;
     readonly AmoyFeels.Audio.AudioPlayer? _audio;
     readonly AmoyFeels.Audio.SoundHandle _blip;
     readonly GameClock _gameplay;
+    readonly GameClock _ui; // pop tweens tick here so they finish inside the hit-stop
     readonly FixedStepAccumulator _fixed = new(1f / 60f, 8);
 
     readonly OrthoCamera2D _camera = new()
     {
-        Position = new float2(0, 0),
+        Position = new float2(192, 128),
         Zoom = 2,
         PixelPerfect = true, // crisp pixel art: integer zoom + snapped sprite positions
         ViewSize = new float2(480, 270),
     };
 
+    // The follow driver owns _camera; drawing goes through _drawCamera so the shake
+    // offset never leaks into the follow state (and the HUD stays screen-fixed).
+    readonly OrthoCamera2D _drawCamera = new()
+    {
+        Position = new float2(192, 128),
+        Zoom = 2,
+        PixelPerfect = true,
+        ViewSize = new float2(480, 270),
+    };
+
     readonly FontAtlas _hudFont;
     readonly Texture2D _hudText;
-    readonly Texture2D _tile;
     readonly Texture2D _coin;
-    readonly Texture2D _blob;
     readonly Texture2D _white;
+    readonly Texture2D _spark;
+
+    // Tile world (AmoyFeels.Tilemaps). The map is constant; only physics rebuilds.
+    readonly TileMap _tileMap;
+    readonly TileSet _tileSet;
+    TileMapCollision _tileCollision = null!;
+
+    // Player flipbook (AmoyFeels.Animate).
+    readonly Texture2D _walkTex;
+    readonly SpriteSheet _walkSheet;
+    readonly AnimationClip _walkClip;
+    readonly AnimationClip _idleClip;
+    readonly Animator _animator = new();
+    bool _facingLeft;
+
+    // Feel (AmoyFeels.Feel): follow camera, trauma shake, particle bursts, parallax.
+    readonly CameraFollow2D _follow;
+    readonly ScreenShake _shake = new();
+    readonly ParticleSystem2D _particles = new(256);
+    readonly ParallaxLayer _skyLayer;
+    readonly ParallaxLayer _hillLayer;
+
+    // Coin-juice pops (AmoyFeels.Tween): a quick OutBack scale-pop that then disappears.
+    sealed class Pop
+    {
+        public float2 Pos;
+        public float Scale = 1f;
+    }
+
+    readonly List<Pop> _pops = [];
+    readonly TweenManager _tweens = new();
 
     PhysicsWorld2D _physics = null!;
     readonly List<(Body2DHandle Handle, float2 Pos, bool Collected)> _coins = [];
-    readonly List<(float2 Pos, float2 Half)> _rocks = [];
     Body2DHandle _player;
     float2 _playerStart;
     bool _sensorsHooked;
+    int _paintedTiles;
 
-    public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.Audio.AudioPlayer? audio, string fontPath, GameClock gameplay)
+    public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.Audio.AudioPlayer? audio,
+        string fontPath, GameClock gameplay, GameClock ui)
     {
         _renderer = renderer;
         _hub = hub;
         _map = map;
         _audio = audio;
         _gameplay = gameplay;
+        _ui = ui;
         _blip = audio is null ? default : audio.LoadTone(1320, 0.07f, 0.35f);
 
         // Small pixel text: Nearest filtering keeps the glyphs crunchy at 2x zoom.
@@ -64,14 +126,52 @@ sealed class SceneSandbox : IDemoScene
         _hudText = renderer.CreateTexture2D(_hudFont.Width, _hudFont.Height, _hudFont.Rgba);
         renderer.SetFilter(_hudText, TextureFilter.Nearest);
 
-        _tile = renderer.CreateTexture2D(16, 16, Art.Tile(16, 92, 148, 84));
-        renderer.SetFilter(_tile, TextureFilter.Nearest);
+        // Tilemap: one 4-tile sheet (grass x2, stone, rock), 2 layers.
+        _tileSet = new TileSet(renderer.CreateTexture2D(64, 16, Art.TileSheet(16)), 16, 16);
+        renderer.SetFilter(_tileSet.Texture!, TextureFilter.Nearest);
+        _tileMap = BuildTileMap();
+        _paintedTiles = CountPaintedTiles();
+
+        // Player flipbook: 4-frame walk sheet -> SpriteSheet -> clips -> Animator.
+        _walkTex = renderer.CreateTexture2D(64, 16, Art.WalkSheet(16));
+        renderer.SetFilter(_walkTex, TextureFilter.Nearest);
+        _walkSheet = new SpriteSheet(64, 16, 16, 16, 4);
+        _walkClip = new AnimationClip("walk", _walkSheet.AllFrames(), loop: true, defaultFrameDuration: 0.12f);
+        _idleClip = new AnimationClip("idle", [_walkSheet.Frame(0)], loop: true, defaultFrameDuration: 0.25f);
+
         _coin = renderer.CreateTexture2D(8, 8, Art.Coin());
         renderer.SetFilter(_coin, TextureFilter.Nearest);
-        _blob = renderer.CreateTexture2D(12, 12, Art.Blob(12, 74, 120, 210));
-        renderer.SetFilter(_blob, TextureFilter.Nearest);
         _white = renderer.CreateTexture2D(4, 4, Art.White());
         renderer.SetFilter(_white, TextureFilter.Nearest);
+        _spark = renderer.CreateTexture2D(8, 8, Art.Glow(8));
+        renderer.SetFilter(_spark, TextureFilter.Nearest);
+
+        // Parallax backgrounds: two depth layers. The brief's 0.3/0.6 are the
+        // HORIZONTAL drift; Y factor 0 keeps each layer screen-anchored vertically so
+        // it always covers the view (Parallax tiles horizontally only, RepeatX).
+        var sky = renderer.CreateTexture2D(256, 256, Art.Gradient(256,
+            new float4(0.16f, 0.20f, 0.38f, 1), new float4(0.42f, 0.48f, 0.66f, 1), new float4(0.72f, 0.56f, 0.44f, 1)));
+        var hills = renderer.CreateTexture2D(128, 128, Art.Glow(128));
+        _skyLayer = new ParallaxLayer
+        {
+            Texture = sky,
+            ScrollFactor = new float2(0.3f, 0f),
+            Offset = new float2(0, 128),
+            Tint = new float4(1, 1, 1, 0.9f),
+            DrawLayer = -2,
+            RepeatX = true,
+        };
+        _hillLayer = new ParallaxLayer
+        {
+            Texture = hills,
+            ScrollFactor = new float2(0.6f, 0f),
+            Offset = new float2(64, 96),
+            Tint = new float4(0.55f, 0.62f, 0.85f, 0.55f),
+            DrawLayer = -1,
+            RepeatX = true,
+        };
+
+        _follow = new CameraFollow2D(_camera) { Deadzone = new float2(6, 6) };
     }
 
     /// <summary>Collected coin count (HUD + console + self-test).</summary>
@@ -90,8 +190,23 @@ sealed class SceneSandbox : IDemoScene
         }
     }
 
-    /// <summary>Short status line for the HUD.</summary>
-    public string Status => $"coins {Score}/{_coins.Count}";
+    /// <summary>Short status line for the HUD (tile + collision-body counts included).</summary>
+    public string Status => $"coins {Score}/{_coins.Count}  tiles {_paintedTiles}  bodies {TileBodyCount}";
+
+    /// <summary>Static collision bodies built from the obstacle layer (HUD + self-test).</summary>
+    public int TileBodyCount => _tileCollision?.BodyCount ?? 0;
+
+    /// <summary>Painted (non-empty) tiles across both layers (HUD).</summary>
+    public int PaintedTiles => _paintedTiles;
+
+    /// <summary>Player flipbook state "clip:frame" (self-test: animation advances while moving).</summary>
+    public string PlayerAnimState => $"{_animator.CurrentClip?.Name ?? "none"}:{_animator.CurrentFrameIndex}";
+
+    /// <summary>Completed coin-pop tweens (self-test: the OutBack pop reaches its target).</summary>
+    public int PopCompletedCount { get; private set; }
+
+    /// <summary>Current screen-shake trauma (self-test: decays below 0.05 within 2.5 s).</summary>
+    public float ShakeTrauma => _shake.Trauma;
 
     /// <summary>Player position in world px (self-test diagnostics).</summary>
     public float2 PlayerPosition => BodyPos(_player);
@@ -119,37 +234,97 @@ sealed class SceneSandbox : IDemoScene
     {
         Score = 0;
         _coins.Clear();
-        _rocks.Clear();
+        ResetJuice();
         if (_physics is not null)
             _physics.Dispose();
         _physics = new PhysicsWorld2D(new float2(0, 0)); // top-down: no gravity
         _sensorsHooked = false;
-        _playerStart = new float2(0, -20);
+        _playerStart = new float2(MapTilesX * TileSize * 0.5f, MapTilesY * TileSize * 0.5f);
         BuildWorld();
+    }
+
+    void ResetJuice()
+    {
+        _pops.Clear();
+        _tweens.KillAll();
+        _particles.Clear();
+        _shake.Reset();
+        PopCompletedCount = 0;
+    }
+
+    /// <summary>
+    /// The tilemap world: ground layer = grass checker, obstacle layer = a stone
+    /// border ring plus a few rock runs (kept clear of the centre corridor the
+    /// self-test drives through). Row 0 = TOP per the Tilemaps convention.
+    /// </summary>
+    TileMap BuildTileMap()
+    {
+        var map = new TileMap(MapTilesX, MapTilesY, (int)TileSize);
+        var ground = map.AddLayer("ground");
+        var obstacles = map.AddLayer("obstacles");
+
+        for (var y = 0; y < MapTilesY; y++)
+        {
+            for (var x = 0; x < MapTilesX; x++)
+                map.SetTile(ground, x, y, (x + y) % 2 == 0 ? TileGrassLight : TileGrassDark);
+        }
+
+        // Stone border ring.
+        for (var x = 0; x < MapTilesX; x++)
+        {
+            map.SetTile(obstacles, x, 0, TileStone);
+            map.SetTile(obstacles, x, MapTilesY - 1, TileStone);
+        }
+
+        for (var y = 1; y < MapTilesY - 1; y++)
+        {
+            map.SetTile(obstacles, 0, y, TileStone);
+            map.SetTile(obstacles, MapTilesX - 1, y, TileStone);
+        }
+
+        // Rock runs — obstacle patches away from the centre corridor (cols 10-14).
+        for (var x = 3; x <= 6; x++)
+            map.SetTile(obstacles, x, 4, TileRock);
+        for (var x = 17; x <= 20; x++)
+            map.SetTile(obstacles, x, 6, TileRock);
+        for (var x = 3; x <= 6; x++)
+            map.SetTile(obstacles, x, 11, TileRock);
+        for (var x = 16; x <= 19; x++)
+            map.SetTile(obstacles, x, 13, TileRock);
+        map.SetTile(obstacles, 8, 2, TileRock);
+        map.SetTile(obstacles, 8, 3, TileRock);
+        map.SetTile(obstacles, 15, 12, TileRock);
+        map.SetTile(obstacles, 15, 13, TileRock);
+
+        return map;
+    }
+
+    int CountPaintedTiles()
+    {
+        var n = 0;
+        for (var layer = 0; layer < _tileMap.LayerCount; layer++)
+        {
+            for (var y = 0; y < MapTilesY; y++)
+            {
+                for (var x = 0; x < MapTilesX; x++)
+                {
+                    if (_tileMap.GetTile(layer, x, y) >= 0)
+                        n++;
+                }
+            }
+        }
+
+        return n;
     }
 
     void BuildWorld(bool defaultCoins = true)
     {
         HookSensors();
 
-        // Border walls (static) around the map.
-        var mapW = MapTilesX * TileSize;
-        var mapH = MapTilesY * TileSize;
-        _physics.AddStaticBox(new float2(0, mapH / 2), new float2(mapW / 2 + 8, 8));
-        _physics.AddStaticBox(new float2(0, -mapH / 2), new float2(mapW / 2 + 8, 8));
-        _physics.AddStaticBox(new float2(-mapW / 2, 0), new float2(8, mapH / 2 + 8));
-        _physics.AddStaticBox(new float2(mapW / 2, 0), new float2(8, mapH / 2 + 8));
-
-        // Rocks (static obstacles), drawn as darker blobs.
-        foreach (var (pos, half) in new (float2, float2)[]
-                 {
-                     (new float2(-70, 30), new float2(14, 10)), (new float2(60, -20), new float2(12, 12)),
-                     (new float2(20, 60), new float2(10, 14)), (new float2(-40, -55), new float2(16, 9)),
-                 })
-        {
-            _rocks.Add((pos, half));
-            _physics.AddStaticBox(pos, half);
-        }
+        // The obstacle layer becomes the static collision (greedy run merge). This
+        // replaces the old hand-placed border walls and rocks entirely.
+        _tileCollision = new TileMapCollision(_physics, _tileMap, static t => t >= FirstSolidTile);
+        _tileCollision.BuildStatic(1);
 
         // Player: dynamic circle, velocity-driven (top-down movement).
         _player = _physics.AddDynamicCircle(_playerStart, 7, 1);
@@ -160,11 +335,11 @@ sealed class SceneSandbox : IDemoScene
         if (!defaultCoins)
             return;
         AddCoin(_playerStart + new float2(0, 40));
-        AddCoin(new float2(-90, 70));
-        AddCoin(new float2(95, 55));
-        AddCoin(new float2(-110, -60));
-        AddCoin(new float2(110, -70));
-        AddCoin(new float2(0, 85));
+        AddCoin(new float2(120, 200));
+        AddCoin(new float2(264, 192));
+        AddCoin(new float2(104, 72));
+        AddCoin(new float2(280, 64));
+        AddCoin(new float2(192, 216));
     }
 
     void HookSensors()
@@ -184,8 +359,43 @@ sealed class SceneSandbox : IDemoScene
                 Score++;
                 _audio?.Play(_blip);
                 Log.Info($"coin collected: score {Score}/{_coins.Count}");
+                Juice(_coins[i].Pos);
             }
         };
+    }
+
+    /// <summary>
+    /// The coin-pickup juice: trauma shake, a gold particle burst, and an OutBack
+    /// scale-pop that then disappears. The pop tween runs on the UI clock so it
+    /// finishes even inside the 0.08 s hit-stop that follows a pickup.
+    /// </summary>
+    void Juice(float2 pos)
+    {
+        _shake.AddTrauma(0.35f);
+
+        _particles.Emit(new ParticleConfig
+        {
+            Position = pos,
+            VelocityMin = new float2(-70, -40),
+            VelocityMax = new float2(70, 140),
+            LifeSecondsMin = 0.4f,
+            LifeSecondsMax = 0.6f,
+            SizeStart = new float2(3, 3),
+            SizeEnd = new float2(1, 1),
+            ColorStart = new float4(1f, 0.85f, 0.3f, 1f),
+            ColorEnd = new float4(1f, 0.55f, 0.1f, 0f),
+            GravityY = -260f,
+        }, 14);
+
+        var pop = new Pop { Pos = pos };
+        _pops.Add(pop);
+        var tween = new PopTween(v => pop.Scale = v, 1f, 1.8f, 0.18f, EaseKind.OutBack);
+        tween.OnComplete += () =>
+        {
+            _pops.Remove(pop);
+            PopCompletedCount++;
+        };
+        _tweens.Add(tween);
     }
 
     void AddCoin(float2 pos)
@@ -217,52 +427,47 @@ sealed class SceneSandbox : IDemoScene
         // pause freeze reach the simulation automatically (AmoyFeels.Time).
         _fixed.Advance(_gameplay, _physics.Step);
 
-        // Camera follow (smooth lerp; the PixelPerfect camera snaps rendering to whole px).
-        var target = BodyPos(_player);
-        var t = 1f - MathF.Exp(-6f * dt);
-        _camera.Position += (target - _camera.Position) * t;
+        // Flipbook (AmoyFeels.Animate) on the gameplay clock: walk while moving,
+        // idle when still, flip X by horizontal direction.
+        var vel = _physics.GetLinearVelocity(_player);
+        var moving = vel.X * vel.X + vel.Y * vel.Y > 4f;
+        _animator.Play(moving ? _walkClip : _idleClip);
+        if (vel.X < -4f)
+            _facingLeft = true;
+        else if (vel.X > 4f)
+            _facingLeft = false;
+        _animator.Update(dt);
+
+        // Camera follow (deadzone + smoothing; PixelPerfect snapping is built in).
+        _follow.Target = BodyPos(_player);
+        _follow.Update(dt, vel);
+        _shake.Update(dt);
+
+        // Juice tick. Pops deliberately run on the UI clock: the coin hit-stop zeroes
+        // the gameplay delta for ~0.08 s and the pop should still finish.
+        _particles.Update(dt);
+        _tweens.Update(_ui.Delta);
     }
 
     public void Draw(Renderer r, bool acceptInput)
     {
-        r.Begin2D(_camera);
+        // Shake is visual-only: applied to the draw camera, never to the follow state.
+        _drawCamera.Position = _camera.Position + _shake.Offset;
+        r.Begin2D(_drawCamera);
 
-        // ---- Layer 0: tile ground (batched; alternating tints = cheap checker variation).
-        for (var ty = 0; ty < MapTilesY; ty++)
-        {
-            for (var tx = 0; tx < MapTilesX; tx++)
-            {
-                var world = TileToWorld(tx, ty);
-                var pathRow = ty == MapTilesY / 2;
-                var tint = pathRow
-                    ? new float4(1.35f, 1.12f, 0.82f, 1)
-                    : ((tx + ty) % 2 == 0 ? new float4(1f, 1f, 1f, 1) : new float4(0.86f, 0.94f, 0.84f, 1));
-                r.DrawSprite(_tile, new Sprite2D
-                {
-                    Position = world,
-                    Size = new float2(TileSize, TileSize),
-                    Color = tint,
-                    Origin = new float2(0.5f, 0.5f),
-                    Layer = 0,
-                });
-            }
-        }
+        var visible = new float2(_drawCamera.ViewSize.X / _drawCamera.Zoom, _drawCamera.ViewSize.Y / _drawCamera.Zoom);
 
-        // ---- Layer 1: rocks.
-        foreach (var (pos, half) in _rocks)
-        {
-            r.DrawSprite(_blob, new Sprite2D
-            {
-                Position = pos,
-                Size = new float2(half.X * 2, half.Y * 2),
-                Color = new float4(0.55f, 0.55f, 0.60f, 1),
-                Origin = new float2(0.5f, 0.5f),
-                Layer = 1,
-            });
-        }
+        // ---- Parallax backgrounds (AmoyFeels.Feel): two depth layers behind all.
+        Parallax.DrawLayer(r, _drawCamera, _skyLayer, visible);
+        Parallax.DrawLayer(r, _drawCamera, _hillLayer, visible);
 
-        // ---- Layer 2: coins (collected ones stop drawing; their sensor stays — documented
-        //      PhysicsWorld2D v1 limitation: no per-body removal).
+        // ---- Tilemap world (AmoyFeels.Tilemaps): ground + obstacles, culled to view.
+        TileMapDraw.Draw(r, _tileMap, _tileSet, _drawCamera, 0, 0);
+        TileMapDraw.Draw(r, _tileMap, _tileSet, _drawCamera, 1, 1);
+
+        // ---- Layer 2: coins (collected ones stop drawing; their sensor stays —
+        //      documented PhysicsWorld2D v1 limitation: no per-body removal), then the
+        //      pop tweens and the particle bursts.
         foreach (var (handle, pos, collected) in _coins)
         {
             if (collected)
@@ -277,23 +482,43 @@ sealed class SceneSandbox : IDemoScene
             });
         }
 
-        // ---- Layer 3: player.
+        foreach (var pop in _pops)
+        {
+            r.DrawSprite(_coin, new Sprite2D
+            {
+                Position = pop.Pos,
+                Size = new float2(12 * pop.Scale, 12 * pop.Scale),
+                Color = new float4(1, 1, 1, 1),
+                Origin = new float2(0.5f, 0.5f),
+                Layer = 2,
+            });
+        }
+
+        _particles.Draw(r, _spark, 2);
+
+        // ---- Layer 3: the flipbook player (frame + flip from the Animator).
         var p = BodyPos(_player);
-        r.DrawSprite(_blob, new Sprite2D
+        var frame = _animator.CurrentClip is null ? _walkSheet.Frame(0) : _animator.CurrentFrame;
+        r.DrawSprite(_walkTex, new Sprite2D
         {
             Position = p,
-            Size = new float2(15, 15),
+            Size = new float2(16, 16),
+            UvMin = frame.UvMin,
+            UvMax = frame.UvMax,
+            FlipX = _facingLeft,
             Color = new float4(1, 1, 1, 1),
             Origin = new float2(0.5f, 0.5f),
             Layer = 3,
         });
 
-        // ---- Layer 4: pixel HUD text, screen-anchored through the camera.
-        var visible = new float2(_camera.ViewSize.X / _camera.Zoom, _camera.ViewSize.Y / _camera.Zoom);
-        var hudLeft = _camera.Position.X - visible.X / 2 + 8;
-        var hudTop = _camera.Position.Y + visible.Y / 2 - 8;
-        Text(r, $"coins {Score}/{_coins.Count}", new float2(hudLeft, hudTop), 220, new float4(1, 1, 0.75f, 1), 4);
-        Text(r, "WASD/arrows + gamepad | 1: VN  2: sandbox", new float2(hudLeft, hudTop - 18), 260, new float4(0.92f, 0.92f, 0.86f, 0.95f), 4);
+        // ---- Layer 4: pixel HUD text, screen-anchored through the DRAW camera so the
+        //      shake offset cancels out and the HUD stays put on screen.
+        var hudLeft = _drawCamera.Position.X - visible.X / 2 + 8;
+        var hudTop = _drawCamera.Position.Y + visible.Y / 2 - 8;
+        Text(r, $"coins {Score}/{_coins.Count}   tiles {_paintedTiles}   bodies {TileBodyCount}",
+            new float2(hudLeft, hudTop), 260, new float4(1, 1, 0.75f, 1), 4);
+        Text(r, "WASD/arrows + gamepad | 1: VN  2: sandbox", new float2(hudLeft, hudTop - 18), 260,
+            new float4(0.92f, 0.92f, 0.86f, 0.95f), 4);
 
         r.End2D();
     }
@@ -325,7 +550,7 @@ sealed class SceneSandbox : IDemoScene
     {
         Score = 0;
         _coins.Clear();
-        _rocks.Clear();
+        ResetJuice();
         if (_physics is not null)
             _physics.Dispose();
         _physics = new PhysicsWorld2D(new float2(0, 0));
@@ -341,13 +566,10 @@ sealed class SceneSandbox : IDemoScene
 
         _physics.SetLinearVelocity(_player, state.PlayerVel);
         _camera.Position = state.CameraPos;
+        _follow.Target = BodyPos(_player);
         Score = state.Score;
         Log.Info($"sandbox restored: score {Score}, coins {_coins.Count}, player {state.PlayerPos}");
     }
-
-    float2 TileToWorld(int tx, int ty) => new(
-        (tx - MapTilesX / 2 + 0.5f) * TileSize,
-        (ty - MapTilesY / 2 + 0.5f) * TileSize);
 
     float2 BodyPos(Body2DHandle handle) =>
         _physics.TryGetBody(handle, out var body) ? body.Position : new float2(0, 0);
