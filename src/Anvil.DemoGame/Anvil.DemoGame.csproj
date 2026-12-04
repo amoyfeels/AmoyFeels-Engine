@@ -9,4 +9,8 @@
     <ProjectReference Include="../Anvil.Render/Anvil.Render.csproj" />
     <ProjectReference Include="../Anvil.Physics/Anvil.Physics.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Ahwoo.Brutal.ImGui" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.ImGui.Abstractions" Version="2026.10.3" />
+  </ItemGroup>
 </Project>

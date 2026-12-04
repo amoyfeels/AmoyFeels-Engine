@@ -74,6 +74,7 @@ public sealed class Renderer : IDisposable
     private readonly Queue _queue;
     private readonly VmaAllocator _allocator;
 
+    private readonly VkFormat _colorFormat;
     private readonly VkExtent2D _extent;
     private readonly VkImage[] _swapchainImages;
     private readonly VkImageView[] _swapchainViews;
@@ -97,6 +98,20 @@ public sealed class Renderer : IDisposable
     private int _imageIndex;
     private bool _frameOpen;
     private bool _disposed;
+
+    /// <summary>Optional Dear ImGui debug overlay, recorded inside EndFrame's second rendering block.</summary>
+    public DebugOverlay? Overlay { get; set; }
+
+    /// <summary>Vulkan objects the overlay's ImGui backend needs.</summary>
+    internal DeviceEx Device => _device;
+
+    internal Queue GraphicsQueue => _queue;
+
+    internal VkExtent2D Extent => _extent;
+
+    internal VkFormat ColorFormat => _colorFormat;
+
+    internal int SwapchainImageCount => _swapchainImages.Length;
 
     public unsafe Renderer(GlfwWindow window)
     {
@@ -211,7 +226,8 @@ public sealed class Renderer : IDisposable
         Span<VkSurfaceFormatKHR> surfaceFormats =
             stackalloc VkSurfaceFormatKHR[_physicalDevice.GetSurfaceFormatsKHR_Count(_surface)];
         _physicalDevice.GetSurfaceFormatsKHR_Write(_surface, surfaceFormats);
-        var colorFormat = surfaceFormats[0].Format;
+        _colorFormat = surfaceFormats[0].Format;
+        var colorFormat = _colorFormat;
 
         _swapchain = _device.CreateSwapchainKHR(
             new VkSwapchainCreateInfoKHR
@@ -509,6 +525,8 @@ public sealed class Renderer : IDisposable
             }
         );
         _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, _pipeline);
+
+        Overlay?.BeginUiFrame();
     }
 
     /// <summary>Draws a mesh with a model transform and a tint colour through the single pipeline.</summary>
@@ -549,6 +567,31 @@ public sealed class Renderer : IDisposable
         _frameOpen = false;
 
         _commandBuffer.EndRendering();
+
+        // Overlay pass: a second dynamic-rendering block (color only, LoadOp = Load) so the
+        // ImGui pipeline — created against a matching color-only render pass — binds inside
+        // an exactly compatible pass. Depth is untouched and the 3D pixels are preserved.
+        if (Overlay is { } overlay)
+        {
+            var overlayAttachment = new VkRenderingAttachmentInfo
+            {
+                ImageView = _swapchainViews[_imageIndex],
+                ImageLayout = VkImageLayout.ColorAttachmentOptimal,
+                LoadOp = VkAttachmentLoadOp.Load,
+                StoreOp = VkAttachmentStoreOp.Store,
+            };
+            _commandBuffer.BeginRendering(
+                new VkRenderingInfo
+                {
+                    RenderArea = new VkRect2D(_extent),
+                    LayerCount = 1,
+                    ColorAttachmentCount = 1,
+                    ColorAttachments = &overlayAttachment,
+                }
+            );
+            overlay.Record(_commandBuffer);
+            _commandBuffer.EndRendering();
+        }
 
         TransitionImage(
             _swapchainImages[_imageIndex],
@@ -702,6 +745,9 @@ public sealed class Renderer : IDisposable
         // Handles aren't IDisposable: destroy them by hand once the GPU is idle, before
         // disposing the owning device and instance wrappers.
         _device.WaitIdle();
+
+        Overlay?.Dispose();
+        Overlay = null;
 
         foreach (var gpu in _gpuMeshes.Values)
         {

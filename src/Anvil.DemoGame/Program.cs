@@ -1,5 +1,9 @@
-// Anvil DemoGame — the integration layer: ECS + Jolt physics + Vulkan renderer + camera.
-// Twelve boxes fall onto a ground plane, a beacon cube spins overhead, Esc quits.
+// Anvil DemoGame — the integration layer: ECS + Jolt physics + Vulkan renderer + camera,
+// with a Dear ImGui debug overlay (HUD) and an in-game console.
+// Twelve boxes fall onto a ground plane, a beacon cube spins overhead.
+//
+// Controls: ` (backquote) toggles the console, F1 toggles the HUD, Esc quits.
+// Console commands: spawn <n>, gravity <y>, reset, stats, quit.
 //
 // Apple silicon: run through the Vulkan launcher (GLFW can't dlopen Homebrew's loader):
 //   ../../with-vulkan.sh dotnet run
@@ -12,6 +16,8 @@ using Anvil.Ecs;
 using Anvil.Physics;
 using Anvil.Render;
 using Brutal.GlfwApi;
+using Brutal.ImGuiApi;
+using Brutal.ImGuiApi.Abstractions;
 using Brutal.Numerics;
 
 using var game = new Game();
@@ -20,49 +26,89 @@ game.Run();
 sealed class Game : IDisposable
 {
     const float FixedStep = 1f / 60f;
-    const int BoxCount = 12;
+    const int InitialBoxCount = 12;
     static readonly float4 QuatIdentity = new(0, 0, 0, 1);
 
-    readonly World _world = new();
-    readonly SystemScheduler _systems = new();
-    readonly PhysicsWorld _physics = new();
+    World _world = new();
+    SystemScheduler _systems = new();
+    PhysicsWorld _physics = new();
     readonly List<(Entity Entity, BodyHandle Handle)> _bodies = [];
+    readonly Random _rng = new(42);
     AppWindow? _window;
     Renderer? _renderer;
+    DebugOverlay? _overlay;
+    ConsoleWindow? _console;
+    bool _hudVisible = true;
+    float _smoothedFps = 60f;
 
     public void Run()
     {
         _window = new AppWindow("Anvil DemoGame", new int2(1280, 720));
         _renderer = new Renderer(_window.Native);
-        _window.OnKey += (key, _, _, _, _) => { if (key == GlfwKey.Escape) _window.Native.ShouldClose = true; };
 
-        // Ground: 24x1x24 slab, static body.
-        var ground = _world.Create();
-        _world.Add(ground, new Transform { Position = new float3(0, -0.5f, 0), Rotation = QuatIdentity, Scale = new float3(24, 1, 24) });
-        _world.Add(ground, new Renderable { Mesh = Primitives.Cube(), Color = new float4(0.22f, 0.25f, 0.30f, 1) });
-        _bodies.Add((ground, _physics.AddStaticBox(new float3(0, -0.5f, 0), new float3(12, 0.5f, 12))));
+        // The overlay owns the ImGui context + Vulkan backend; the console below draws
+        // through it. Attach it to the renderer so EndFrame records it in the frame.
+        _overlay = new DebugOverlay(_renderer, _window.Native);
+        _renderer.Overlay = _overlay;
 
-        // Boxes dropped from staggered heights.
-        var rng = new Random(42);
-        for (var i = 0; i < BoxCount; i++)
+        // In-game console (Brutal.ImGui.Abstractions): typed [TerminalAction] commands.
+        _console = new ConsoleWindow();
+        _console.DisableMessageFading();
+        _console.Terminal.RegisterCommand(SpawnCommand);
+        _console.Terminal.RegisterCommand(GravityCommand);
+        _console.Terminal.RegisterCommand(ResetCommand);
+        _console.Terminal.RegisterCommand(StatsCommand);
+        _console.Terminal.RegisterCommand(QuitCommand);
+        _console.Terminal.OnOutput += (message, _) =>
         {
-            var pos = new float3((float)(rng.NextDouble() * 6 - 3), 2f + i * 1.1f, (float)(rng.NextDouble() * 6 - 3));
-            var e = _world.Create();
-            _world.Add(e, new Transform { Position = pos, Rotation = QuatIdentity, Scale = new float3(1, 1, 1) });
-            _world.Add(e, new Renderable
+            _console.Print($"terminal: {message}");
+            Console.WriteLine($"terminal: {message}"); // parse errors also reach stdout, so they are observable
+        };
+        _console.Print("Anvil console ready — try: spawn 5, stats, reset, help via commands"u8);
+
+        // Self-test hook (ANVIL_SELFTEST=1): run real command lines through the terminal
+        // parser so automated verification can observe them on stdout. No effect otherwise.
+        if (Environment.GetEnvironmentVariable("ANVIL_SELFTEST") == "1")
+        {
+            foreach (var cmd in new[] { "stats", "spawn 2", "gravity -3.7", "reset", "quit" })
             {
-                Mesh = Primitives.Cube(),
-                Color = new float4((float)rng.NextDouble() * 0.7f + 0.3f, (float)rng.NextDouble() * 0.7f + 0.3f, (float)rng.NextDouble() * 0.7f + 0.3f, 1),
-            });
-            _bodies.Add((e, _physics.AddDynamicBox(pos, new float3(0.5f, 0.5f, 0.5f), 1f)));
+                Console.WriteLine($"selftest submit: {cmd}");
+                _console.Submit(cmd);
+            }
         }
 
-        // Beacon: a spinning cube driven by a system (no physics), proving ECS updates.
-        var beacon = _world.Create();
-        _world.Add(beacon, new Transform { Position = new float3(0, 6, 0), Rotation = QuatIdentity, Scale = new float3(1.4f, 1.4f, 1.4f) });
-        _world.Add(beacon, new Renderable { Mesh = Primitives.Cube(), Color = new float4(1f, 0.8f, 0.2f, 1) });
-        _world.Add(beacon, new Spin { Speed = 1.2f });
-        _systems.Add(new SpinSystem());
+        // AppWindow.OnKey: (key, scancode, action, mods, windowIndex) with raw GLFW ints
+        // (press=1, release=0, repeat=2) per the Anvil.Core docs.
+        _window.OnKey += (key, _, action, _, _) =>
+        {
+            if (action != 1)
+                return;
+
+            switch (key)
+            {
+                case GlfwKey.Escape:
+                    // While typing in the console, Esc closes the console instead of the game.
+                    if (_console is { IsOpen: true } && _overlay?.WantCaptureKeyboard == true)
+                        _console.Hide();
+                    else
+                        _window.Native.ShouldClose = true;
+                    break;
+                case GlfwKey.GraveAccent:
+                    if (_console is { } console)
+                    {
+                        if (console.IsOpen)
+                            console.Hide();
+                        else
+                            console.Show();
+                    }
+                    break;
+                case GlfwKey.F1:
+                    _hudVisible = !_hudVisible;
+                    break;
+            }
+        };
+
+        BuildScene(InitialBoxCount);
 
         var camera = new Camera { Position = new float3(11, 8, 11), Target = new float3(0, 1.5f, 0) };
 
@@ -79,6 +125,8 @@ sealed class Game : IDisposable
             clock.Restart();
             time.Total += time.Delta;
             time.Frame++;
+            if (time.Delta > 0.0001f)
+                _smoothedFps = _smoothedFps * 0.95f + (1f / time.Delta) * 0.05f;
 
             accumulator += time.Delta;
             while (accumulator >= FixedStep)
@@ -98,6 +146,7 @@ sealed class Game : IDisposable
             _systems.Update(_world, time);
 
             _renderer.BeginFrame(camera.View(), camera.Projection(_window.Size.X / (float)_window.Size.Y));
+
             _world.Query<Renderable>(buffer, out var count);
             for (var i = 0; i < count; i++)
             {
@@ -106,6 +155,23 @@ sealed class Game : IDisposable
                 var transform = _world.Get<Transform>(e);
                 _renderer.Draw(renderable.Mesh, transform.LocalToWorld(), renderable.Color);
             }
+
+            // Debug UI (inside the ImGui frame that Renderer.BeginFrame opened).
+            if (_hudVisible && _overlay is { } overlay)
+            {
+                overlay.Begin("Anvil — HUD");
+                overlay.Text($"FPS {_smoothedFps:F0}   frame {time.Delta * 1000f:F2} ms");
+                overlay.Text($"entities {count}   physics bodies {_bodies.Count}");
+                overlay.Text("F1 HUD   ` console   Esc quit");
+                overlay.End();
+            }
+
+            if (_console is { IsOpen: true } && _overlay is not null)
+            {
+                var viewport = ImGui.GetMainViewport();
+                _console.Draw(viewport.Pos, viewport.Size, time.Delta);
+            }
+
             _renderer.EndFrame();
 
             if (time.Frame % 300 == 0)
@@ -113,13 +179,119 @@ sealed class Game : IDisposable
         }
     }
 
+    /// <summary>Builds the ground, boxes and beacon and registers the systems.</summary>
+    void BuildScene(int boxCount)
+    {
+        var ground = _world.Create();
+        _world.Add(ground, new Transform { Position = new float3(0, -0.5f, 0), Rotation = QuatIdentity, Scale = new float3(24, 1, 24) });
+        _world.Add(ground, new Renderable { Mesh = Primitives.Cube(), Color = new float4(0.22f, 0.25f, 0.30f, 1) });
+        _bodies.Add((ground, _physics.AddStaticBox(new float3(0, -0.5f, 0), new float3(12, 0.5f, 12))));
+
+        SpawnBoxes(boxCount);
+
+        // Beacon: a spinning cube driven by a system (no physics), proving ECS updates.
+        var beacon = _world.Create();
+        _world.Add(beacon, new Transform { Position = new float3(0, 6, 0), Rotation = QuatIdentity, Scale = new float3(1.4f, 1.4f, 1.4f) });
+        _world.Add(beacon, new Renderable { Mesh = Primitives.Cube(), Color = new float4(1f, 0.8f, 0.2f, 1) });
+        _world.Add(beacon, new Spin { Speed = 1.2f });
+        _systems.Add(new SpinSystem());
+    }
+
+    /// <summary>Drops n dynamic boxes from staggered heights.</summary>
+    void SpawnBoxes(int n)
+    {
+        for (var i = 0; i < n; i++)
+        {
+            var pos = new float3((float)(_rng.NextDouble() * 6 - 3), 2f + i * 1.1f, (float)(_rng.NextDouble() * 6 - 3));
+            var e = _world.Create();
+            _world.Add(e, new Transform { Position = pos, Rotation = QuatIdentity, Scale = new float3(1, 1, 1) });
+            _world.Add(e, new Renderable
+            {
+                Mesh = Primitives.Cube(),
+                Color = new float4((float)_rng.NextDouble() * 0.7f + 0.3f, (float)_rng.NextDouble() * 0.7f + 0.3f, (float)_rng.NextDouble() * 0.7f + 0.3f, 1),
+            });
+            _bodies.Add((e, _physics.AddDynamicBox(pos, new float3(0.5f, 0.5f, 0.5f), 1f)));
+        }
+    }
+
+    /// <summary>Rebuilds the whole scene from scratch (reset command).</summary>
+    void ResetScene()
+    {
+        _bodies.Clear();
+        _world = new World();
+        _systems = new SystemScheduler();
+        // Anvil.Physics documents one PhysicsWorld per process (Jolt type registration is
+        // process-global): Dispose unregisters, the fresh ctor re-registers.
+        _physics.Dispose();
+        _physics = new PhysicsWorld();
+        BuildScene(InitialBoxCount);
+    }
+
+    // ---- Console commands: plain methods with [TerminalAction]; the terminal parses
+    // ---- typed arguments (see samples/Hello/HelloImGuiAbstractions.cs).
+
+    [TerminalAction("spawn", "Drop n boxes: spawn <count>")]
+    void SpawnCommand(int count = 1)
+    {
+        var n = Math.Clamp(count, 1, 200);
+        SpawnBoxes(n);
+        _console?.Print($"spawned {n} box(es)");
+    }
+
+    [TerminalAction("gravity", "Set gravity Y in m/s^2: gravity <y>")]
+    void GravityCommand(string y = "-9.81")
+    {
+        // The terminal's own float parsing is culture-sensitive ("-3.7" parses as -37 on
+        // comma-decimal locales), so the raw token is parsed here with the invariant culture.
+        if (!float.TryParse(y, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var gy))
+        {
+            _console?.Print($"gravity: cannot parse '{y}' (use e.g. gravity -3.7)");
+            return;
+        }
+
+        // Honest limitation: Anvil.Physics v1 (PhysicsWorld) exposes no SetGravity — Jolt
+        // runs at its default (0, -9.81, 0). The requested value is echoed and logged; the
+        // wrapper is the right place for a future SetGravity (tracked upstream in the group).
+        _console?.Print($"gravity {gy:F2} requested — PhysicsWorld v1 has no SetGravity (Jolt default -9.81).");
+        _console?.Print("value logged; use 'reset' to re-drop the scene at default gravity.");
+        Log.Warn($"gravity command: unsupported by PhysicsWorld API (requested y={gy:F2})");
+    }
+
+    [TerminalAction("reset", "Clear and respawn the scene")]
+    void ResetCommand()
+    {
+        ResetScene();
+        _console?.Print($"scene reset — {InitialBoxCount} boxes");
+    }
+
+    [TerminalAction("stats", "Print fps, frame time, entities and bodies")]
+    void StatsCommand()
+    {
+        Span<Entity> buffer = stackalloc Entity[256];
+        _world.Query<Renderable>(buffer, out var count);
+        _console?.Print($"fps {_smoothedFps:F0} | entities {count} | physics bodies {_bodies.Count}");
+    }
+
+    [TerminalAction("quit", "Close the game")]
+    void QuitCommand()
+    {
+        _console?.Print("quitting");
+        _window!.Native.ShouldClose = true;
+    }
+
     public void Dispose()
     {
-        _renderer?.Dispose();
+        _console?.Dispose();   // draws through the overlay's context — dispose first
+        _renderer?.Dispose();  // owns the overlay (context, backend, render pass)
         _window?.Dispose();
         _physics.Dispose();
     }
 }
+partial class GameCommands
+{
+}
+
 
 struct Renderable
 {
