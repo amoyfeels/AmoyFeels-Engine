@@ -400,9 +400,11 @@ export class MockApi implements Api {
     };
   }
 
-  async addProject(path: string): Promise<ProjectInfo> {
+  async addProject(path: string, force = false): Promise<ProjectInfo> {
     const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
     if (!name || path.trim() === '') throw new Error('not an AmoyFeels project');
+    const isProject = name === 'SpaceGame' || name === 'PuzzleGame';
+    if (!isProject && !force) throw new Error('not an AmoyFeels project');
     const existing = this.mockProjects.find(p => p.path === path);
     if (existing) return existing;
     const p: ProjectInfo = { name, path, engineVersion: 'mock', lastOpened: null };

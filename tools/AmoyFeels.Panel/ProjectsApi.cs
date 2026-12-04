@@ -53,10 +53,12 @@ internal sealed class ProjectsStore
 
     /// <summary>Add a project folder (it becomes a root). Throws ArgumentException
     /// with the contract's message when the folder hosts no AmoyFeels project.</summary>
-    public object AddProject(string path)
+    public object AddProject(string path, bool force = false)
     {
         path = Path.GetFullPath(path);
-        if (!IsProjectFolder(path))
+        if (!Directory.Exists(path))
+            throw new ArgumentException("no such folder");
+        if (!force && !IsProjectFolder(path))
             throw new ArgumentException("not an AmoyFeels project");
         lock (_gate)
         {
@@ -213,12 +215,12 @@ internal static class ProjectsApi
 
         app.MapPost("/api/projects", (Func<HttpContext, Task<IResult>>)(async ctx =>
         {
-            var path = await ReadPath(ctx);
+            var (path, force) = await ReadBody(ctx);
             if (path is null)
                 return Results.Json(new { ok = false, error = "path required" }, statusCode: 400);
             try
             {
-                return Results.Json(new { ok = true, project = store.AddProject(path) });
+                return Results.Json(new { ok = true, project = store.AddProject(path, force) });
             }
             catch (ArgumentException e)
             {
@@ -228,7 +230,7 @@ internal static class ProjectsApi
 
         app.MapPost("/api/projects/active", (Func<HttpContext, Task<IResult>>)(async ctx =>
         {
-            var path = await ReadPath(ctx);
+            var (path, _) = await ReadBody(ctx);
             if (path is null)
                 return Results.Json(new { ok = false, error = "path required" }, statusCode: 400);
             try
@@ -281,18 +283,20 @@ internal static class ProjectsApi
         }));
     }
 
-    private static async Task<string?> ReadPath(HttpContext ctx)
+    private static async Task<(string? Path, bool Force)> ReadBody(HttpContext ctx)
     {
         using var reader = new StreamReader(ctx.Request.Body);
         var body = await reader.ReadToEndAsync(ctx.RequestAborted);
         try
         {
             using var doc = JsonDocument.Parse(body);
-            return doc.RootElement.TryGetProperty("path", out var p) ? p.GetString() : null;
+            var path = doc.RootElement.TryGetProperty("path", out var p) ? p.GetString() : null;
+            var force = doc.RootElement.TryGetProperty("force", out var f) && f.ValueKind == JsonValueKind.True;
+            return (path, force);
         }
         catch (JsonException)
         {
-            return null;
+            return (null, false);
         }
     }
 }

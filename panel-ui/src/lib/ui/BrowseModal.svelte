@@ -7,14 +7,16 @@
 
   let {
     open,
-    onPick,
+    onAdded,
     onClose
-  }: { open: boolean; onPick: (path: string) => void; onClose: () => void } = $props();
+  }: { open: boolean; onAdded: () => void; onClose: () => void } = $props();
 
   let path = $state('');
   let listing: FsListing | null = $state(null);
   let error = $state('');
   let loading = $state(false);
+  let confirmPath = $state('');
+  let busy = $state(false);
 
   async function load(p: string): Promise<void> {
     loading = true;
@@ -35,6 +37,28 @@
 
   function enter(name: string): void {
     void load(path.replace(/\/+$/, '') + '/' + name);
+  }
+
+  // Selecting a folder IS the add action. A folder that is not an AmoyFeels
+  // game project gets a prompt instead of a dead-end error (user-requested UX).
+  async function add(p: string, force: boolean): Promise<void> {
+    busy = true;
+    error = '';
+    try {
+      await api.addProject(p, force);
+      confirmPath = '';
+      onAdded();
+      onClose();
+    } catch (e) {
+      const msg = String(e instanceof Error ? e.message : e);
+      if (!force && msg.includes('not an AmoyFeels project')) confirmPath = p;
+      else {
+        error = msg;
+        confirmPath = '';
+      }
+    } finally {
+      busy = false;
+    }
   }
 </script>
 
@@ -68,10 +92,23 @@
         {/if}
         {#if error}<p class="err">{error}</p>{/if}
       </div>
-      <div class="actions">
-        <button class="primary" onclick={() => onPick(path)} disabled={!listing}>Select this folder</button>
-        <button onclick={onClose}>Cancel</button>
-      </div>
+      {#if confirmPath}
+        <div class="confirm">
+          <p>⚠ <code>{confirmPath}</code> is not an AmoyFeels game project.</p>
+          <p class="dim">Add it anyway? (It is registered as a plain folder root — any AmoyFeels projects inside it up to 3 levels deep will still be discovered.)</p>
+          <div class="actions">
+            <button class="primary" onclick={() => add(confirmPath, true)} disabled={busy}>Add anyway</button>
+            <button onclick={() => (confirmPath = '')} disabled={busy}>Cancel</button>
+          </div>
+        </div>
+      {:else}
+        <div class="actions">
+          <button class="primary" onclick={() => add(path, false)} disabled={!listing || busy}>
+            Add this project
+          </button>
+          <button onclick={onClose} disabled={busy}>Cancel</button>
+        </div>
+      {/if}
     </div>
   </div>
 {/if}
@@ -107,6 +144,11 @@
     padding: 1px 8px; font-size: 10.5px;
   }
   .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .confirm {
+    border: 1px solid var(--warn); border-radius: 8px; padding: 10px 12px; margin-top: 12px;
+  }
+  .confirm p { margin: 0 0 6px; font-size: 12.5px; }
+  .confirm code { color: var(--warn); word-break: break-all; }
   .dim { color: var(--dim); font-size: 12px; padding: 8px; }
   .err { color: var(--warn); font-size: 12px; padding: 8px; }
 </style>

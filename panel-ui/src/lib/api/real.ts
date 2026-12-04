@@ -122,12 +122,12 @@ export class RealApi implements Api {
     return this.req<ProjectsState>('/api/projects');
   }
 
-  async addProject(path: string): Promise<ProjectInfo> {
+  async addProject(path: string, force = false): Promise<ProjectInfo> {
     // Surface the server's own error text (e.g. "not an AmoyFeels project").
     const res = await fetch('/api/projects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
-      body: JSON.stringify({ path })
+      body: JSON.stringify({ path, force })
     });
     const body = (await res.json()) as { ok: boolean; project?: ProjectInfo; error?: string };
     if (!res.ok || !body.ok || !body.project) throw new Error(body.error ?? `HTTP ${res.status}`);

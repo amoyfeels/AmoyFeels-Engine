@@ -8,7 +8,6 @@
 
   let games = $state<GameLinkInfo[]>([]);
   let error = $state('');
-  let newPath = $state('');
   let projError = $state('');
   let browseOpen = $state(false);
 
@@ -27,16 +26,6 @@
     api.setActiveProject(path).then(refreshProjects).catch(e => (projError = String(e)));
   }
 
-  function addProject(): void {
-    projError = '';
-    api
-      .addProject(newPath.trim())
-      .then(() => {
-        newPath = '';
-        return refreshProjects();
-      })
-      .catch(e => (projError = String(e)));
-  }
 </script>
 
 <div class="grid">
@@ -54,12 +43,10 @@
       <p class="empty">No projects registered yet.</p>
     {/if}
     <div class="addrow">
-      <input placeholder="/path/to/game folder" bind:value={newPath} />
-      <button class="primary" onclick={addProject}>Add project</button>
-      <button onclick={() => (browseOpen = true)}>Browse…</button>
+      <button class="primary" onclick={() => (browseOpen = true)}>＋ Add project</button>
     </div>
     {#if projError}<p class="err">{projError}</p>{/if}
-    <BrowseModal open={browseOpen} onPick={(p) => { newPath = p; browseOpen = false; }} onClose={() => (browseOpen = false)} />
+    <BrowseModal open={browseOpen} onAdded={() => void refreshProjects().catch(() => {})} onClose={() => (browseOpen = false)} />
   </Card>
 
   <Card title="Detected games" desc="Dev builds announce themselves over GameLink — attach in one click.">

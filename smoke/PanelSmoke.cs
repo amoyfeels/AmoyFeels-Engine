@@ -294,8 +294,8 @@ static void RunChecks()
 
         var badResp = Post("/api/projects", panelToken,
             PathJson(Path.Combine(fixtureRoot, "no-such")), out st);
-        Check(st == 400 && badResp.Contains("not an AmoyFeels project"),
-            "projects: invalid folder rejected 400 (contract error message)");
+        Check(st == 400 && badResp.Contains("no such folder"),
+            "projects: missing folder rejected 400 (contract error message)");
         try { Directory.Delete(fixtureRoot, recursive: true); } catch { }
 
         // ---- 8: world proxy (stub game — shape passthrough, since, auth) ----
@@ -409,6 +409,11 @@ static void RunChecks()
         Check(st == 401, "fs/list: requires Bearer");
         Get("/api/fs/list?path=" + Uri.EscapeDataString(Path.Combine(fsDir, "missing")), panelToken, out st);
         Check(st == 404, "fs/list: missing folder -> 404");
+        var otherDir = Path.Combine(fsDir, "other");
+        Post("/api/projects", panelToken, PathJson(otherDir), out st);
+        Check(st == 400, "projects: non-project folder rejected without force");
+        Post("/api/projects", panelToken, "{\"path\":\"" + otherDir + "\",\"force\":true}", out st);
+        Check(st == 200, "projects: force adds a plain folder root (prompted UX)");
         try { Directory.Delete(fsDir, true); } catch { }
         try { stub.Stop(); stubTask.Wait(1000); } catch { }
     }

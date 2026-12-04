@@ -150,7 +150,7 @@ export interface Api {
   help(): Promise<HelpDoc>;
   projects(): Promise<ProjectsState>;
   /** Register a project folder (it becomes a scan root). Throws the server's error text on failure. */
-  addProject(path: string): Promise<ProjectInfo>;
+  addProject(path: string, force?: boolean): Promise<ProjectInfo>;
   fsList(path: string): Promise<FsListing>;
   /** Switch the active project (persisted server-side). */
   setActiveProject(path: string): Promise<void>;

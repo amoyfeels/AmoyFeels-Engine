@@ -11,7 +11,6 @@
 
   let ready = $state(false);
   let projOpen = $state(false);
-  let newPath = $state('');
   let addError = $state('');
   let browseOpen = $state(false);
   let projEl: HTMLDivElement | undefined = $state();
@@ -24,17 +23,6 @@
   function switchProject(path: string): void {
     addError = '';
     api.setActiveProject(path).then(refreshProjects).catch(e => (addError = String(e)));
-  }
-
-  function addProject(): void {
-    addError = '';
-    api
-      .addProject(newPath.trim())
-      .then(() => {
-        newPath = '';
-        return refreshProjects();
-      })
-      .catch(e => (addError = String(e)));
   }
 
   onMount(() => {
@@ -70,15 +58,13 @@
           {/each}
           {#if ui.projects.length === 0}<p class="dim">No projects yet — add one below.</p>{/if}
           <div class="projadd">
-            <input placeholder="/path/to/game folder" bind:value={newPath} />
-            <button onclick={addProject}>Add</button>
-            <button onclick={() => (browseOpen = true)}>Browse…</button>
+            <button class="primary" onclick={() => (browseOpen = true)}>＋ Add project</button>
           </div>
           {#if addError}<p class="err">{addError}</p>{/if}
         </div>
       {/if}
     </div>
-    <BrowseModal open={browseOpen} onPick={(p) => { newPath = p; browseOpen = false; }} onClose={() => (browseOpen = false)} />
+    <BrowseModal open={browseOpen} onAdded={() => void refreshProjects().catch(() => {})} onClose={() => (browseOpen = false)} />
     <span class="pill">SDK feed: amoyfeels-local ✓</span>
     {#if ready && !ui.simulated && ui.attached}
       <span class="pill live">● Live — {ui.attached.name} :{ui.attached.port}</span>
