@@ -395,6 +395,21 @@ static void RunChecks()
         Post($"/api/world/field?port={stubPort}&token=game-tok&ptoken={panelToken}", null,
             "{\"entity\":1,\"type\":\"Transform\",\"field\":\"rotation\",\"value\":\"45\"}", out st);
         Check(st == 401, "field: ?ptoken= NOT accepted on fetch endpoints (SSE-only asymmetry)");
+        // ---- /api/fs/list (browse mode) ----
+        var fsDir = Path.Combine(Path.GetTempPath(), "amoyfs-" + Guid.NewGuid().ToString("N"));
+        var fsProj = Path.Combine(fsDir, "Game");
+        Directory.CreateDirectory(fsProj);
+        Directory.CreateDirectory(Path.Combine(fsDir, "other"));
+        File.WriteAllText(Path.Combine(fsProj, "Game.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><PackageReference Include=\"AmoyFeels.Core\" Version=\"1.2.0\" /></ItemGroup></Project>");
+        var fsJson = Get("/api/fs/list?path=" + Uri.EscapeDataString(fsDir), panelToken, out st);
+        Check(st == 200 && fsJson.Contains("\"isProject\":true") && fsJson.Contains("\"other\""),
+            "fs/list: lists dirs + AmoyFeels-project detection");
+        Get("/api/fs/list?path=", null, out st);
+        Check(st == 401, "fs/list: requires Bearer");
+        Get("/api/fs/list?path=" + Uri.EscapeDataString(Path.Combine(fsDir, "missing")), panelToken, out st);
+        Check(st == 404, "fs/list: missing folder -> 404");
+        try { Directory.Delete(fsDir, true); } catch { }
         try { stub.Stop(); stubTask.Wait(1000); } catch { }
     }
     finally

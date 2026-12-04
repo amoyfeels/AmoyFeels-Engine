@@ -2,7 +2,7 @@
 // (before the C# server exists, or when no game is attached). The UI must never
 // pass mock data off as real: initApi() flags `simulated` and the shell shows a banner.
 import type {
-  Api, BuildStatus, ConsoleResult, GameLinkInfo, Health, HelpDoc,
+  Api, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
   LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
 } from './types';
 
@@ -376,6 +376,28 @@ export class MockApi implements Api {
 
   async projects(): Promise<ProjectsState> {
     return { projects: [...this.mockProjects], roots: this.mockProjects.map(p => p.path), active: this.mockActive };
+  }
+
+  async fsList(path: string): Promise<FsListing> {
+    const base = '/mock/home/games';
+    const dirs: Record<string, { name: string; isProject: boolean }[]> = {
+      '/mock/home': [{ name: 'games', isProject: false }],
+      [base]: [
+        { name: 'SpaceGame', isProject: true },
+        { name: 'PuzzleGame', isProject: true },
+        { name: 'assets', isProject: false }
+      ],
+      [base + '/SpaceGame']: [{ name: 'Content', isProject: false }],
+      [base + '/PuzzleGame']: []
+    };
+    const key = path === '' ? base : path;
+    if (!dirs[key]) throw new Error('no such folder');
+    return {
+      ok: true,
+      path: key,
+      parent: key === '/mock/home' ? null : key === base ? '/mock/home' : base,
+      entries: (dirs[key] ?? []).map(d => ({ name: d.name, isDir: true, isProject: d.isProject }))
+    };
   }
 
   async addProject(path: string): Promise<ProjectInfo> {

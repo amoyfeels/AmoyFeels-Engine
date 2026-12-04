@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Card from '../ui/Card.svelte';
   import Pill from '../ui/Pill.svelte';
+  import BrowseModal from '../ui/BrowseModal.svelte';
   import { api, ui, refreshProjects } from '../state.svelte';
   import type { GameLinkInfo } from '../api/types';
 
@@ -9,6 +10,7 @@
   let error = $state('');
   let newPath = $state('');
   let projError = $state('');
+  let browseOpen = $state(false);
 
   onMount(() => {
     api.games().then(g => (games = g)).catch(e => (error = String(e)));
@@ -54,8 +56,10 @@
     <div class="addrow">
       <input placeholder="/path/to/game folder" bind:value={newPath} />
       <button class="primary" onclick={addProject}>Add project</button>
+      <button onclick={() => (browseOpen = true)}>Browse…</button>
     </div>
     {#if projError}<p class="err">{projError}</p>{/if}
+    <BrowseModal open={browseOpen} onPick={(p) => { newPath = p; browseOpen = false; }} onClose={() => (browseOpen = false)} />
   </Card>
 
   <Card title="Detected games" desc="Dev builds announce themselves over GameLink — attach in one click.">

@@ -83,6 +83,11 @@ export interface HelpDoc {
   endpoints: HelpEndpoint[];
 }
 
+export interface FsEntry { name: string; isDir: boolean; isProject: boolean; }
+export interface FsListing {
+  ok: boolean; path: string; parent: string | null; entries: FsEntry[]; error?: string;
+}
+
 export interface ProjectInfo {
   name: string;
   path: string;
@@ -146,6 +151,7 @@ export interface Api {
   projects(): Promise<ProjectsState>;
   /** Register a project folder (it becomes a scan root). Throws the server's error text on failure. */
   addProject(path: string): Promise<ProjectInfo>;
+  fsList(path: string): Promise<FsListing>;
   /** Switch the active project (persisted server-side). */
   setActiveProject(path: string): Promise<void>;
 }

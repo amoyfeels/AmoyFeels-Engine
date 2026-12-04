@@ -7,11 +7,13 @@
   import ConsoleScreen from './lib/screens/ConsoleScreen.svelte';
   import BuildShip from './lib/screens/BuildShip.svelte';
   import SettingsDocs from './lib/screens/SettingsDocs.svelte';
+  import BrowseModal from './lib/ui/BrowseModal.svelte';
 
   let ready = $state(false);
   let projOpen = $state(false);
   let newPath = $state('');
   let addError = $state('');
+  let browseOpen = $state(false);
   let projEl: HTMLDivElement | undefined = $state();
 
   const activeName = $derived(
@@ -70,11 +72,13 @@
           <div class="projadd">
             <input placeholder="/path/to/game folder" bind:value={newPath} />
             <button onclick={addProject}>Add</button>
+            <button onclick={() => (browseOpen = true)}>Browse…</button>
           </div>
           {#if addError}<p class="err">{addError}</p>{/if}
         </div>
       {/if}
     </div>
+    <BrowseModal open={browseOpen} onPick={(p) => { newPath = p; browseOpen = false; }} onClose={() => (browseOpen = false)} />
     <span class="pill">SDK feed: amoyfeels-local ✓</span>
     {#if ready && !ui.simulated && ui.attached}
       <span class="pill live">● Live — {ui.attached.name} :{ui.attached.port}</span>

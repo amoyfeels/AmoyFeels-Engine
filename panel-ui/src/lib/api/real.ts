@@ -2,7 +2,7 @@
 // Auth: Authorization: Bearer <panel token> on fetches. EventSource cannot send
 // headers, so SSE endpoints also accept ?ptoken=<panel token> (query form).
 import type {
-  Api, BuildStatus, ConsoleResult, GameLinkInfo, Health, HelpDoc,
+  Api, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
   LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
 } from './types';
 
@@ -132,6 +132,16 @@ export class RealApi implements Api {
     const body = (await res.json()) as { ok: boolean; project?: ProjectInfo; error?: string };
     if (!res.ok || !body.ok || !body.project) throw new Error(body.error ?? `HTTP ${res.status}`);
     return body.project;
+  }
+
+  async fsList(path: string): Promise<FsListing> {
+    // Surfacing the server's own error text, like addProject does.
+    const res = await fetch(`/api/fs/list?path=${encodeURIComponent(path)}`, {
+      headers: { Authorization: `Bearer ${this.panelToken}` }
+    });
+    const body = (await res.json()) as FsListing;
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body;
   }
 
   async setActiveProject(path: string): Promise<void> {

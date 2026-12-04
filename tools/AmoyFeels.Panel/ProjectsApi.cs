@@ -241,6 +241,44 @@ internal static class ProjectsApi
                 return Results.Json(new { ok = false, error = e.Message }, statusCode: 400);
             }
         }));
+
+        app.MapGet("/api/fs/list", (Func<HttpContext, Task<IResult>>)(ctx =>
+        {
+            var path = ctx.Request.Query["path"].ToString();
+            if (path.Length == 0)
+                path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string full;
+            try { full = Path.GetFullPath(path); }
+            catch (Exception)
+            {
+                return Task.FromResult(Results.Json(new { ok = false, error = "bad path" }, statusCode: 400));
+            }
+            if (!Directory.Exists(full))
+                return Task.FromResult(Results.Json(new { ok = false, error = "no such folder" }, statusCode: 404));
+            var entries = new List<object>();
+            try
+            {
+                foreach (var sub in Directory.EnumerateDirectories(full)
+                             .OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase))
+                {
+                    var name = Path.GetFileName(sub);
+                    if (name is "bin" or "obj" or "node_modules" or ".git")
+                        continue;
+                    entries.Add(new { name, isDir = true, isProject = ProjectsStore.IsProjectFolder(sub) });
+                }
+            }
+            catch (Exception e)
+            {
+                return Task.FromResult(Results.Json(new { ok = false, error = e.Message }, statusCode: 403));
+            }
+            return Task.FromResult(Results.Json(new
+            {
+                ok = true,
+                path = full,
+                parent = Directory.GetParent(full)?.FullName,
+                entries
+            }));
+        }));
     }
 
     private static async Task<string?> ReadPath(HttpContext ctx)
