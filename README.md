@@ -63,7 +63,7 @@ coin juice on pickup: screen shake + a particle burst + an OutBack scale-pop.
 One smoke per area under `engine/smoke/` — `dotnet run engine/smoke/CoreEcsSmoke.cs`
 and friends (core/ECS, rendering + materials, input, UI, text/story, physics2D, tilemaps,
 animation, tweening, game feel + transitions, assets, audio + music, packs, save, time,
-crash log, permissions, settings, jobs — plus the legacy 3D triangle smoke).
+crash log, permissions, settings, jobs, pathfinding — plus the legacy 3D triangle smoke).
 Exit 0 = healthy.
 
 ## Packages
@@ -84,6 +84,7 @@ Exit 0 = healthy.
 | `AmoyFeels.Save` | `SaveGame`/`SaveRegistry`/`SaveSlots`: versioned ECS snapshots, CRC + migrations | Ecs (stated exception) |
 | `AmoyFeels.Time` | `GameClock`, `TimeSystem` ("spawn another time"), `FixedStepAccumulator` | — |
 | `AmoyFeels.Jobs` | `JobSystem`/`JobHandle`: schedule, parallel-for, `DependsOn` dependencies | Brutal.Concurrency |
+| `AmoyFeels.Pathfinding` | `NavGrid` + `Pathfinder` (deterministic A*, expansion budget), `PathSmoother` (string-pulled), `Crowd`/`CrowdAgent` (velocity-sampling local avoidance) — zero-alloc `Update` | Tilemaps/Core (stated exceptions) |
 | `AmoyFeels.CrashLog` | `CrashReporter`, `Panic`, breadcrumbs, unclean-shutdown detection | — |
 | `AmoyFeels.Permissions` | OS permission seam: `PermissionService` (Query/Request/OpenSettings), macOS TCC backend | — |
 | `AmoyFeels.Settings` | Tolerant settings store (`settings.ini`, platform config dirs, portable mode) + appliers | — |

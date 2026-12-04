@@ -15,6 +15,7 @@ The public `AmoyFeels.*` packages, generated from their XML doc comments.
 | `AmoyFeels.UI` | Player-facing widgets on the focus-nav core |
 | `AmoyFeels.Time` / `AmoyFeels.Feel` | Clocks, fixed-step; camera follow, shake, parallax, particles, scene transitions |
 | `AmoyFeels.Tilemaps` / `AmoyFeels.Animate` / `AmoyFeels.Tween` | Tile layers + collision; flipbooks; easing/tweens |
+| `AmoyFeels.Pathfinding` | Deterministic A* navgrid paths, string-pulled smoothing, crowd local avoidance |
 | `AmoyFeels.CrashLog` / `AmoyFeels.Permissions` | Crash reports and breadcrumbs; macOS TCC permissions |
 | `AmoyFeels.Settings` / `AmoyFeels.Jobs` | Tolerant settings store + appliers; job system (schedule, parallel-for, dependencies) |
 

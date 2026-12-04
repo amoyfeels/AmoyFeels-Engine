@@ -25,7 +25,8 @@ and `AmoyFeels.Feel` → `AmoyFeels.Render` (camera, shake and particles draw th
 the renderer) and `AmoyFeels.Tween` (transition easing), `AmoyFeels.Settings` →
 `AmoyFeels.Audio` (the `AudioBus` enum in `SettingsAppliers.ApplyAudio`), and
 `AmoyFeels.Jobs` wraps `Ahwoo.Brutal.Concurrency` as its executor (see the wave-bridge
-note below).
+note below), and `AmoyFeels.Pathfinding` → `AmoyFeels.Tilemaps`/`AmoyFeels.Core`
+(navgrids are built from tilemap collision layers; shared math/log types).
 
 ## The frame (DemoGame)
 
@@ -111,6 +112,19 @@ note below).
    row 0 = TOP of the map in the Y-up world, with Tiled CSV import 1-based (CSV cell
    `n` → tile `n−1`; ≤ 0 = empty, so our raw tile 0 must be written as 1 — see
    `AmoyFeels.Tilemaps` XML docs).
+7. **Avoidance systems must size neighbor queries by LOOKAHEAD, not body size.** The
+   first local-avoidance pass never engaged: the neighbor ring was body-sized, so
+   agents only saw each other when it was already too late, and a segment-distance
+   score cannot discriminate at close range (every candidate is equally penalized by
+   the t=0 point → drive-through or deadlock). Fix: ring sized
+   `2·maxR + 2·maxSpeed·horizon`, and candidate scoring on **time-of-closest-approach**
+   with the neighbor's *predicted* intent (its preferred velocity — reciprocal
+   blame). Found and fixed during verification (head-on swap evidence).
+8. **The runfile stale-build trap (recurring — third strike).** `dotnet run
+   engine/smoke/X.cs` can serve a cached build and silently ignore project-source
+   changes (three identical failing runs of changed code). Bust it with the
+   content-bump header edit; when code changes "didn't take", suspect the cache
+   before the code.
 
 ## Verification
 
@@ -127,20 +141,39 @@ note below).
 
 ## Future work (ordered)
 
-1. Windows/Linux verification (+ permission backends) and per-platform packaging /
-   notarization.
-2. Docs site ops: pm2 auto-redeploy webhook for <https://engine.amoyfeels.com>.
-3. Customer template + NuGet pack (package feed and starter project).
-4. Content iteration remainder: asset hot-reload from `AmoyFeels.Packs`.
-5. Music crossfade (loops + fades ship; crossfade is the remainder).
-6. Per-material effect params (per-sprite flash/desaturate ship today).
-7. Wipe-continues polish (v1 reveal mirrors the cover; continuing across is v2).
-8. Pathfinding (on top of `AmoyFeels.Tilemaps`).
-9. Smaller open items: autotiling, data-driven prefabs (binary, no reflection), shared
-   input-edge snapshot (lesson 2), text input field, 9-slice panels, real mic/camera
-   *request* on macOS via objc (query is real today).
+1. Windows/Linux engine-level verification actually running against the CI artifacts
+   (the hardened release matrix + installers ship; macOS arm64 is the proven platform).
+2. Frontend decision pending (user): browser-based control panel + agent HTTP API
+   (project dashboard, live inspector, console remote) vs none.
+3. Games-in-browser (WASM/WebGPU) decision pending — separate, much larger scope than
+   tooling.
+4. Docs site ops: pm2 auto-redeploy webhook for <https://engine.amoyfeels.com>.
+5. Content iteration remainder: asset hot-reload from `AmoyFeels.Packs`.
+6. Music crossfade (loops + fades ship; crossfade is the remainder).
+7. Per-material effect params (per-sprite flash/desaturate ship today).
+8. Wipe-continues polish (v1 reveal mirrors the cover; continuing across is v2).
+9. Pathfinding extensions if ever needed: navmesh / flow fields (A* + local avoidance
+   ship).
+10. Smaller open items: autotiling, data-driven prefabs (binary, no reflection), shared
+    input-edge snapshot (lesson 2), text input field, 9-slice panels, real mic/camera
+    *request* on macOS via objc (query is real today).
 
 ## Milestone records
+
+**Done in milestone 8 (ship kit + pathfinding):** `AmoyFeels.Pathfinding` — `NavGrid`
+(tilemap-backed, radius-eroded, supercover line-of-sight), `Pathfinder` (binary-heap
+A* with strict total order **F asc → lower H → lower cell Y → lower cell X**, fixed
+neighbor order, expansion budget → `BudgetExceeded`, never hangs — the determinism
+contract), `PathSmoother` (string-pull), `Crowd`/`CrowdAgent` ORCA-lite local
+avoidance (17-candidate velocity fan scored by time-of-closest-approach with
+reciprocal intent prediction, spatial-hash neighbors, zero-alloc `Update`) — plus the
+ship kit: hardened release matrix for osx-arm64 / win-x64 / win-arm64 / linux-x64 /
+linux-arm64 (codesign + hardened runtime + notarization flow, `/GUARD:CF`, full
+RELRO; `engine/build/`), platform-native SDK installers (`.pkg` / MSI / `.deb` /
+`.rpm` / tarball) with version-stamped `sdk/<version>/` + shared `feed/` and the
+idempotent `amoyfeels-local` NuGet source (`engine/installer/`), and `INSTALL.md`
+(devs install the SDK; players install nothing). Two lessons recorded (7: avoidance
+lookahead sizing; 8: runfile stale-build trap).
 
 **Done in milestone 7 (user-ordered program — materials/effects → audio → settings →
 transitions → jobs):** `AmoyFeels.Render` materials & effects (blend modes, `Material2D`
