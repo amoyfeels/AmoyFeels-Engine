@@ -19,9 +19,14 @@ first customer contract should target `1.0.0`.
 
 ## What counts as public API
 
-- All `public` types and members of `AmoyFeels.*` packages that carry XML documentation.
+- All `public` types and members that carry XML documentation in these packages:
+  `AmoyFeels.Core`, `AmoyFeels.Ecs`, `AmoyFeels.Render`, `AmoyFeels.Input`,
+  `AmoyFeels.UI`, `AmoyFeels.Text`, `AmoyFeels.Story`, `AmoyFeels.Save`,
+  `AmoyFeels.Time`, `AmoyFeels.CrashLog`, `AmoyFeels.Permissions`,
+  `AmoyFeels.Physics2D`, `AmoyFeels.Audio`, `AmoyFeels.Packs`.
 - Public file formats (save format, asset pack format, bindings file format) —
-  versioned independently; readers accept older versions (see Save/Load roadmap).
+  versioned independently; readers accept older versions (the save format ships with
+  `AmoyFeels.Save` and carries its own version + migration hooks).
 - Explicitly **not** public: `internal` members, `AmoyFeels.DemoGame`, smoke programs,
   anything under `engine/docs/` internals, and the frozen legacy artifacts (see
   [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md)).

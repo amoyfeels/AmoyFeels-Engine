@@ -2,79 +2,139 @@
 
 ## Layers
 
-    AmoyFeels.DemoGame        integration: loop, wiring, glue conversions (the ONLY place packages meet)
-    ┌────────────┬───────────────┬───────────────┐
-    AmoyFeels.Core   AmoyFeels.Render    AmoyFeels.Assets    AmoyFeels.Physics
-    AmoyFeels.Ecs    (Vulkan)        (glTF/images)   (Jolt)
-    └────────────┴───────────────┴───────────────┘
+    AmoyFeels.DemoGame     integration: loop, scenes, menus, glue conversions (the ONLY place packages meet)
+    ┌──────────────┬──────────────┬───────────────┬───────────────┐
+    AmoyFeels.Core   AmoyFeels.Render  AmoyFeels.UI     AmoyFeels.Save
+    AmoyFeels.Ecs    AmoyFeels.Text    AmoyFeels.Input  AmoyFeels.Time
+    AmoyFeels.Story  AmoyFeels.Audio   AmoyFeels.Packs  AmoyFeels.Physics2D
+    AmoyFeels.CrashLog  AmoyFeels.Permissions
+    └──────────────┴──────────────┴───────────────┴───────────────┘
     Ahwoo.Brutal.*  (interop, memory, collections, maths, bindings)
 
-**Hard rule: packages never reference each other** (only `Ahwoo.Brutal.*` NuGets).
-Cross-package shapes are duplicated on purpose (`RawMesh` in Assets vs `Mesh` in Render)
-and converted in `DemoGame`. This keeps every package independently buildable and
-testable, and keeps the seams in one reviewable place.
+**Hard rule: packages do not reference each other** — each references only
+`Ahwoo.Brutal.*` NuGets, and all glue lives in `AmoyFeels.DemoGame`. Cross-package shapes
+are duplicated on purpose (`RawMesh` in Assets vs `Mesh` in Render) and converted in
+DemoGame, so every package builds and tests standalone and the seams stay in one
+reviewable place. **Stated exceptions** (documented in the consuming csproj):
+`AmoyFeels.Save` → `AmoyFeels.Ecs` (it serializes the `World`) and
+`AmoyFeels.UI` → `AmoyFeels.Render`/`AmoyFeels.Text`/`AmoyFeels.Input` (widgets draw
+through the renderer and navigate through the focus graph).
 
 ## The frame (DemoGame)
 
-1. `AppWindow.PollEvents()` — input + close events
-2. Fixed-step physics (1/60 accumulator) → `PhysicsWorld.Step`
-3. Body transforms → ECS `Transform` components (the physics↔ECS sync)
-4. `SystemScheduler.Update` — gameplay systems (e.g. `SpinSystem`)
-5. `Renderer.BeginFrame(view, proj)` → `Draw(mesh, model, color)` per `Renderable`
-   → `EndFrame()`
+1. `InputHub.Poll()` + `ActionMap.Update` — devices → named actions
+2. `TimeSystem.Tick(realDelta)` — master `real` + spawned `gameplay`/`ui` clocks
+   (pause, slow-mo, hit-stop are clock properties)
+3. `FixedStepAccumulator.Advance(gameplay, physics.Step)` — Box2D steps (1/60),
+   scaled/paused by the gameplay clock automatically
+4. Scene update (sandbox: body→sprite sync, coin sensors; VN: `DialogueRunner.Update(dt)`)
+5. `Renderer.BeginFrame` → `Begin2D(camera)` → `DrawSprite(...)` → `End2D()` per scene
+6. UI pass: `UiContext.BeginFrame` (menus/pause) → `EndFrame`, then `Renderer.EndFrame`
 
-## Conventions & decisions (v1)
+## Conventions & decisions
 
 - **Math**: `Brutal.Numerics` at every boundary (`float2/3/4`, `float4x4`, PascalCase
-  fields `X,Y,Z,W`). Quaternion at boundaries = `float4` (x,y,z,w) — decided before
-  `floatQuat` was discovered; changing is a mechanical follow-up.
-- **Row-vector matrix convention** (v·M, as `Brutal.Numerics`); renderer uploads matrices
-  to GLSL as-is (transpose cancels) with a Vulkan clip-space Y-flip baked into projection.
+  fields `X,Y,Z,W`). Quaternions at boundaries = `float4` (x,y,z,w) — decided before
+  `floatQuat` was discovered; changing is a mechanical follow-up. Row-vector matrix
+  convention (v·M). 2D world is **Y-up** (Box2D-friendly); screen pixels are Y-down;
+  the 2D projection maps y=0 (top) → NDC −1 and is guarded by
+  `Renderer.VerifySpriteProjectionOrientation` (see the lesson below).
 - **AOT-safety is a build invariant**: no reflection (no `GetFields`/`Activator`/STJ
   reflection). `Directory.Build.props` sets `IsAotCompatible=true` so analyzers enforce it.
-- **Explicit Vulkan vertex input** (`VkVertexInputBindingDescription` +
-  `VkVertexInputAttributeDescription`, stride 48: pos 0 / normal 12 / color 24 / uv 36) because
-  the upstream reflection helper breaks under trimming — see `upstream/`.
+  Known upstream trap: `Brutal.Vulkan.Abstractions` `VertexInput.GetFieldLayout` breaks
+  under trimming — Vulkan vertex input state is built explicitly
+  (`VkVertexInputBindingDescription` + `VkVertexInputAttributeDescription`) everywhere.
+- **Package boundaries**: math types only `float2/3/4`/`float4x4`/`int2` at package APIs;
+  packages without a stated exception reference only `Ahwoo.Brutal.*`.
 - **ECS**: sparse-set stores keyed by static generic type ids; `Query<T>(Span<Entity>,
-  out int)` is allocation-free and truncates at span length; entity ids are never recycled.
-- **Physics**: one `PhysicsWorld` per process (Jolt type registration is process-global).
-  `BodyHandle → bodyID` map stays internal; `Body` exposes only `Position/Rotation/IsAwake`.
-- **Assets**: glTF scenes are flattened (all triangle primitives, node world transforms
-  applied, concatenated) so `RawMesh` is one buffer set; normals are always populated
-  (area-weighted smooth normals when the source has none).
-- **v1 renderer limits** (accepted per contract): fixed-size window (no swapchain
-  rebuild), one pipeline, one frame in flight, lambert shading, `DebugOverlay` is a
-  compiling no-op stub (real ImGui needs a Vulkan backend — future work).
+  out int)` is allocation-free, truncates at span length (grow-and-retry to collect —
+  no paging yet); entity ids are never recycled.
+- **Physics (2D)**: engine works in PIXELS, Box2D in meters — `PhysicsWorld2D` converts
+  at the boundary (`pixelsPerMeter`, default 32; gravity is the one m/s² exception).
+- **Save format**: `"ASAV"` envelope + CRC-32 over the body; explicit per-type
+  serializers registered in order (registration index = type key — never reorder,
+  remap in a migration); `ISaveMigration` upgrades bodies between versions.
+- **Upstream pins**: exact `#:package Ahwoo.Brutal.X@...` versions copied from the
+  sample headers into csproj `PackageReference`s; `samples/` are the BRUTAL reference
+  implementations (read them, never edit them).
+- **Legacy (frozen, unsupported)**: 3D mesh/lambert path + `Mesh`/`Camera`,
+  `AmoyFeels.Assets` (glTF), `AmoyFeels.Physics` (Jolt), `AmoyFeels.Net`.
+
+## Lessons learned (hard-won — read before changing test/loop/input code)
+
+1. **Budget test waits in SECONDS, never frames.** An occluded window's render loop
+   runs at ~2600 fps (no vsync throttle), so a "600-frame" budget expires in 0.23 s of
+   wall-clock and a perfectly-moving player covers 22 px instead of the expected
+   distance. The selftest's budgets (`BudgetExceeded(seconds)` against
+   `Real.TotalUnscaled`) are time-based for exactly this reason.
+2. **UI input-edge race.** `UiContext` OR-merges *raw* device edges (sampled from
+   `InputHub` directly) while `ActionMap.IsPressed` edges are sampled at
+   `ActionMap.Update` time — input arriving between the two samplings makes the UI
+   cancel edge fire one frame *before* the map edge (seen: Esc closed the pause menu
+   and it instantly reopened). The demo guards with a 3-frame reopen cooldown +
+   `_justOpened`; the proper fix is a shared edge snapshot — tracked as a
+   `UiContext`/`FocusGraph` docs fix.
+3. **macOS TCC bites at request time.** Requesting Microphone/Camera permission
+   *terminates the process* unless `NSMicrophoneUsageDescription`/`NSCameraUsageDescription`
+   are in the app's `Info.plist`, and TCC grants follow the **code signature** (unsigned
+   = ad-hoc identity; moving/replacing the binary can reset grants). See
+   [`docs/customer/PERMISSIONS.md`](docs/customer/PERMISSIONS.md) — this is customer-
+   facing documentation, not an implementation detail.
 
 ## Verification
 
-- Smokes per area (`engine/smoke/`), headless where possible.
-- `dotnet publish -p:PublishAot=true` is the AOT gate (DemoGame is the reference target).
+- Smokes per area (`engine/smoke/`), headless where possible; input/UI/save/time/
+  crashlog/permissions all have headless seams (injected input, fake draw sink, fake
+  permission backend) so the suite runs without a window or devices.
+- `dotnet publish -p:PublishAot=true` is the AOT gate (DemoGame is the reference target,
+  0 trim warnings) and the selftest must pass identically on the native binary.
+- The selftest drives the real pipelines end to end (console commands, injected gamepad
+  input, save/load round-trip + corruption rejection, panic → crash report) and starts
+  with the projection-orientation guard.
 - Run-time proven on macOS arm64 (Apple M5, MoltenVK) — see `engine/README.md` for the
   launcher note.
 
 ## Future work (ordered)
 
-1. Player UI widgets on the FocusGraph nav core (menus, inventory — gamepad-first)
-2. Save/Load: ECS snapshot, versioned slots, corruption-safe (the offline soul)
-3. Tilemap layers + autotiling; flipbook animation; camera follow polish; tweens/shake
-4. Asset hot-reload from `AmoyFeels.Packs`
+1. Tilemap layers + autotiling; flipbook animation; screen shake/tweens/particles
+   (game-feel remainder), y-sorting for top-down.
+2. Asset hot-reload from `AmoyFeels.Packs`; data-driven prefabs (binary, no reflection).
+3. Ship kit remainder: per-platform packaging, settings save, notarization;
+   Windows/Linux permission backends; real mic/camera *request* on macOS via objc
+   (today: query is real, request falls back to opening Settings).
+4. UI polish: shared input-edge snapshot (lesson 2), text input field, 9-slice panels.
 
-Done in milestone 4 (the 2D pivot): style-agnostic sprite renderer (Linear + Nearest
-filtering in one frame, layers, pixel-perfect snapping), `AmoyFeels.Input` (gamepads, action
-maps + rebinding, FocusGraph UI nav), `AmoyFeels.Text` + `AmoyFeels.Story` (FreeType atlas,
-typewriter dialogue), `AmoyFeels.Physics2D` (Box2D: bodies, sensors, raycasts, px→m), and the
-two proof scenes (VN dialogue card + pixel sandbox) with an injected-gamepad selftest.
-Legacy frozen: 3D mesh path, Jolt, glTF, netcode.
+## Milestone records
 
-Done in milestone 3: swapchain resize (poll-based rebuild + OutOfDate retry + minimize skip),
-vsync control (`vsync on|off`; MAILBOX absent on MoltenVK → honest IMMEDIATE fallback),
-textured materials (Texture2D upload + second pipeline, checkerboard ground in DemoGame),
-`AmoyFeels.Packs` (ZLib container with CRC + corruption rejection), `AmoyFeels.Net` (RakNet
-server/client, localhost echo verified).
+**Done in milestone 5 (productisation):** rebrand to AmoyFeels Engine (namespaces
+`AmoyFeels.*`), `AmoyFeels.Save` (versioned slots, CRC, migrations),
+`AmoyFeels.UI` (widget set on the nav core), demo: main menu + pause menu + save/load
+slots + UI-driven VN choices, `AmoyFeels.Time` (GameClock/TimeSystem/
+FixedStepAccumulator — pause, slow-mo `time <scale>`, 0.08 s hit-stop on coin pickup),
+`AmoyFeels.CrashLog` (breadcrumbs, panic reports with catch path, unclean-shutdown
+detection), `AmoyFeels.Permissions` (macOS TCC seam: 8 kinds, real
+Accessibility/Screen/InputMonitoring + objc mic/camera query), customer pack
+(GETTING-STARTED, LICENSING-AND-ATTRIBUTION, SUPPORT-MATRIX, VERSIONING, PERMISSIONS).
 
-Done in milestone 2: real ImGui debug overlay (Vulkan backend via a compatibility
+**Done in milestone 4 (the 2D pivot):** style-agnostic sprite renderer (Linear + Nearest
+filtering in one frame, layers, pixel-perfect snapping), `AmoyFeels.Input` (gamepads,
+action maps + rebinding, FocusGraph UI nav), `AmoyFeels.Text` + `AmoyFeels.Story`
+(FreeType atlas, typewriter dialogue), `AmoyFeels.Physics2D` (Box2D: bodies, sensors,
+raycasts, px→m), and the two proof scenes (VN dialogue card + pixel sandbox) with an
+injected-gamepad selftest. The projection-mirror bug was found visually, fixed, and
+locked behind the orientation guard.
+
+**Done in milestone 3:** swapchain resize (poll-based rebuild + OutOfDate retry +
+minimize skip), vsync control (`vsync on|off`; MAILBOX absent on MoltenVK → honest
+IMMEDIATE fallback), textured materials, `AmoyFeels.Packs` (ZLib container with CRC +
+corruption rejection), `AmoyFeels.Net` (RakNet, localhost echo verified). Three upstream
+BRUTAL reports written (`upstream/`).
+
+**Done in milestone 2:** real ImGui debug overlay (Vulkan backend via a compatibility
 render pass + second dynamic-rendering block), in-game console with `[TerminalAction]`
-commands (spawn/gravity/reset/stats/quit, ` toggles, F1 HUD), `PhysicsWorld.SetGravity`,
-`AmoyFeels.Audio`. Known quirk: `Brutal.ImGui.Abstractions` terminal float parsing is
-culture-sensitive — commands parse numeric tokens with InvariantCulture as a workaround.
+commands, `PhysicsWorld.SetGravity`, `AmoyFeels.Audio`. Known quirk:
+`Brutal.ImGui.Abstractions` terminal float parsing is culture-sensitive — commands parse
+numeric tokens with InvariantCulture as a workaround.
+
+**Done in milestone 1:** Core, Ecs, Render (Vulkan), Assets, Physics (Jolt), DemoGame —
+5 packages, NativeAOT clean.

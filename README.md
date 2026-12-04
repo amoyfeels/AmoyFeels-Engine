@@ -1,9 +1,15 @@
 # AmoyFeels Engine
 
-A small 2D game engine foundation for **offline single-player games**, built on the
-[BRUTAL](../README.md) framework (`Ahwoo.Brutal.*` NuGet packages) — sprites, tilemaps
-and 2D physics, no 3D, no netcode. (Code name: `Anvil`.)
-See `ROADMAP.md` for the decided direction and `ARCHITECTURE.md` for the design.
+A 2D game engine for **offline single-player games**, built for **every 2D art style** —
+visual novels (painted high-resolution art, text-heavy), top-down adventures, pixel art
+(pixel-perfect), platformers and other 2D genres, often mixed in the same game. Built on
+the [BRUTAL](../README.md) framework (`Ahwoo.Brutal.*` NuGet packages). (Code name: `Anvil`.)
+
+See `ROADMAP.md` for the decided direction, `ARCHITECTURE.md` for the design and the
+hard-won engineering lessons, and [`docs/customer/`](docs/customer/) for the
+customer-facing guides (start with
+[GETTING-STARTED](docs/customer/GETTING-STARTED.md), and read
+[LICENSING-AND-ATTRIBUTION](docs/customer/LICENSING-AND-ATTRIBUTION.md) before shipping).
 
 **Design rule: AOT-safe by construction.** No reflection anywhere in engine code, so the
 whole engine ships as native binaries (`dotnet publish -p:PublishAot=true`) — fast startup,
@@ -12,17 +18,36 @@ no JIT, and no decompilable IL (see `upstream/` for why that rule exists).
 ## Quick start
 
 ```sh
-# The full engine demo: boxes falling on a plane (ECS + Jolt + Vulkan + camera)
+# The demo game (starts at the main menu)
 cd engine/src/AmoyFeels.DemoGame
-../../with-vulkan.sh dotnet run          # launcher adds the Vulkan loader path (Apple silicon)
-
-# Headless smokes (CI-friendly, no window)
-dotnet run ../../smoke/CoreEcsSmoke.cs       # ECS world + systems
-dotnet run ../../smoke/AssetsPhysicsSmoke.cs # glTF + texture + Jolt
+../../with-vulkan.sh dotnet run    # launcher adds the Vulkan loader path (Apple silicon)
 ```
 
-Keys 1/2 switch between the 🎭 VN dialogue card and the 🗺️ pixel sandbox. Esc quits the demo. Press ` for the in-game console (spawn, gravity, reset, vsync, stats, quit), F1 toggles the HUD. The window is resizable (swapchain rebuilds live). On Linux/Windows `dotnet run` works without the launcher
-(the launcher only fixes a dyld search-path quirk on macOS Apple silicon — see its header).
+On Linux/Windows `dotnet run` works without the launcher (it only fixes a dyld
+search-path quirk on macOS Apple silicon — see its header).
+
+### Demo controls & features
+
+| Input | Action |
+|---|---|
+| Arrows / d-pad / stick + `A`·`Space`·`Enter`, mouse hover + click | Menu navigation (gamepad-first, `FocusGraph` + `AmoyFeels.UI`) |
+| `1` / `2` (or console `scene vn` / `scene sandbox`) | 🎭 Visual-novel card / 🗺️ pixel sandbox |
+| `Esc` / gamepad `B` | **Pause menu** — Resume, **Save Game**, **Load Game** (3 slots), Quit to Menu, Quit Game |
+| `` ` `` | Developer console |
+| `F1` | Toggle HUD (FPS, clocks, coins) |
+
+Console commands worth trying: `save <slot>` / `load <slot>` (round-trips sandbox state —
+player, coins, score — and story position), `time <scale>` (slow-mo via `AmoyFeels.Time`
+clocks; the HUD shows per-clock scales), `panic <reason>` (writes a crash report via
+`AmoyFeels.CrashLog` and the game *survives* with a banner), `spawn`, `gravity`, `vsync`,
+`stats`, `quit`. The window is resizable (swapchain rebuilds live).
+
+### Headless smokes (CI-friendly)
+
+One smoke per area under `engine/smoke/` — `dotnet run engine/smoke/CoreEcsSmoke.cs`
+and friends (core/ECS, rendering, input, UI, text/story, physics2D, assets, audio,
+packs, save, time, crash log, permissions — plus the legacy 3D triangle smoke).
+Exit 0 = healthy.
 
 ## Packages
 
@@ -30,17 +55,22 @@ Keys 1/2 switch between the 🎭 VN dialogue card and the 🗺️ pixel sandbox.
 |---|---|---|
 | `AmoyFeels.Core` | Game loop, `AppWindow` (GLFW), `InputState`, `TimeInfo`, `Log`, `Transform` | Brutal.Core/Glfw/Logging |
 | `AmoyFeels.Ecs` | `World`, `Entity`, struct components, `ISystem`, `SystemScheduler` (sparse sets, allocation-free queries) | Brutal.Collections |
-| `AmoyFeels.Render` | Vulkan 1.3 renderer: 2D sprite batch (dual filter modes, layers, pixel-perfect), legacy 3D path, resize, vsync, textures, ImGui overlay | Brutal.Vulkan/Vma/ShaderC |
+| `AmoyFeels.Render` | Vulkan 1.3 renderer: 2D sprite batch (dual filter modes, layers, pixel-perfect), resize, vsync, textures, ImGui debug overlay, legacy 3D path | Brutal.Vulkan/Vma/ShaderC |
 | `AmoyFeels.Input` | `InputHub` (gamepads + hotplug), `ActionMap` (rebinding, persisted), `FocusGraph` (UI nav) | Brutal.Glfw |
+| `AmoyFeels.UI` | Player UI widgets (`UiContext`: panel, label, button, slider, list) on the nav core | Render/Text/Input (stated exceptions) |
 | `AmoyFeels.Text` | `FontAtlas` (FreeType bake), `TextLayout` (wrap, quads) | Brutal.FreeType (natives) |
 | `AmoyFeels.Story` | VN dialogue: `DialogueGraph`, `DialogueRunner` (typewriter, choices) | — |
-| `AmoyFeels.Assets` | glTF → `RawMesh`, image → `RawTexture` (legacy — 3D era) | Brutal.Gltf/MeshOptimizer/Stb |
+| `AmoyFeels.Save` | `SaveGame`/`SaveRegistry`/`SaveSlots`: versioned ECS snapshots, CRC + migrations | Ecs (stated exception) |
+| `AmoyFeels.Time` | `GameClock`, `TimeSystem` ("spawn another time"), `FixedStepAccumulator` | — |
+| `AmoyFeels.CrashLog` | `CrashReporter`, `Panic`, breadcrumbs, unclean-shutdown detection | — |
+| `AmoyFeels.Permissions` | OS permission seam: `PermissionService` (Query/Request/OpenSettings), macOS TCC backend | — |
 | `AmoyFeels.Physics2D` | `PhysicsWorld2D`: boxes/circles, sensors, raycasts, px→m conversion | Brutal.Box2D |
-| `AmoyFeels.Physics` | Jolt 3D (legacy — frozen with the 3D era) | Brutal.Jolt |
-| `AmoyFeels.Audio` | `AudioPlayer`: tones, WAV, 3D listener | Brutal.OpenAl |
+| `AmoyFeels.Audio` | `AudioPlayer`: tones, WAV, listener | Brutal.OpenAl |
 | `AmoyFeels.Packs` | `PackWriter`/`PackReader`: ZLib asset container (CRC + name table) | Brutal.ZLib (natives) |
-| `AmoyFeels.Net` | `NetServer`/`NetClient`: reliable messaging, localhost echo-tested | Brutal.RakNet |
-| `AmoyFeels.DemoGame` | The 2D proof scenes: 🎭 VN dialogue card + 🗺️ pixel sandbox (keys 1/2) | — |
+| `AmoyFeels.Assets` | glTF → `RawMesh`, image → `RawTexture` (legacy — 3D era) | Brutal.Gltf/MeshOptimizer/Stb |
+| `AmoyFeels.Physics` | Jolt 3D (legacy — frozen with the 3D era) | Brutal.Jolt |
+| `AmoyFeels.Net` | `NetServer`/`NetClient` (frozen — product is offline-only) | Brutal.RakNet |
+| `AmoyFeels.DemoGame` | The demo game: menu, pause, save/load, 🎭 VN card + 🗺️ pixel sandbox | — |
 
 ## NativeAOT (anti-reverse-engineering)
 
@@ -55,26 +85,33 @@ Known upstream limitations (details and reports in `upstream/`):
    NativeAOT (empty vertex layouts → SIGSEGV in `vkCmdBindPipeline`). `AmoyFeels.Render`
    therefore builds `VkVertexInput*` state explicitly — never call `VertexInput.For<T>()`
    in AOT builds.
+2. **`Brutal.Gltf` uses reflection-based `System.Text.Json`** — samples disable AOT for it
+   (`#:property PublishAot=false`). Keep glTF loading tooling-side or feature-gate it out
+   of AOT builds.
 3. **`Ahwoo.Brutal.ZLib` ships natives only** (no managed compression API) — `AmoyFeels.Packs`
    carries a minimal AOT-safe `LibraryImport("zlib")` layer (compress2/uncompress + managed
    CRC-32) to fill the gap.
 4. **`Ahwoo.Brutal.FreeType` is also natives-only** — `AmoyFeels.Text` carries its own minimal
    AOT-safe `LibraryImport("freetype")` layer (see FreeTypeNative.cs for the struct-alignment
    ABI notes).
-2. **`Brutal.Gltf` uses reflection-based `System.Text.Json`** — samples disable AOT for it
-   (`#:property PublishAot=false`). Keep glTF loading tooling-side or feature-gate it out
-   of AOT builds. Everything else (Stb, MeshOptimizer, Jolt, Vulkan, GLFW) is AOT-clean.
+
+Everything else (Stb, MeshOptimizer, Box2D, Jolt, Vulkan, GLFW, RakNet) is AOT-clean.
 
 ## Shipping a game on this stack
 
 BRUTAL's licence (MIT-based + attribution) applies to your shipped game: credits notice,
-BRUTAL logo before gameplay, ship `NOTICE.txt` (waivers available). See the root
-`LICENSE.txt` / `CONTRIBUTING.md`.
+BRUTAL logo before gameplay, ship `NOTICE.txt` (waivers available). The obligations are
+explained in plain language — with a shipping checklist — in
+[docs/customer/LICENSING-AND-ATTRIBUTION.md](docs/customer/LICENSING-AND-ATTRIBUTION.md).
+On macOS, also read [docs/customer/PERMISSIONS.md](docs/customer/PERMISSIONS.md) before
+you touch microphone/camera/user files.
 
 ## Layout
 
     engine/
-      CONTRACT.md        the interface contract packages were built against
-      src/AmoyFeels.*/       one package per folder (own .csproj, own NuGet pins)
-      smoke/             single-file smoke programs, one per area
-      upstream/          ready-to-file issue reports for BRUTAL
+      README.md ARCHITECTURE.md ROADMAP.md ENGINE_LICENSE.md
+      docs/customer/       customer guides (getting started, licensing, support matrix,
+                           versioning, permissions)
+      src/AmoyFeels.*/     one package per folder (own .csproj, own NuGet pins)
+      smoke/               single-file smoke programs, one per area
+      upstream/            ready-to-file issue reports for BRUTAL

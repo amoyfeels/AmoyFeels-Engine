@@ -13,8 +13,10 @@ native compiled game binaries (fast startup, no decompilable IL — see
 
 **What you get:** window + game loop · ECS · style-agnostic sprite renderer (pixel-perfect
 and hi-res filtering in one frame) · gamepads/keyboard/mouse with rebinding and UI
-navigation · FreeType text · dialogue/typewriter primitives · Box2D physics · audio ·
-asset containers · a developer console and HUD overlay.
+navigation · player UI widgets (buttons, sliders, lists — gamepad-navigable) · FreeType
+text · dialogue/typewriter primitives · Box2D physics · save/load with versioned slots ·
+multi-clock time system (pause, slow-mo, fixed-step physics) · audio · asset containers ·
+crash reporting · OS permission seam · a developer console and HUD overlay.
 
 ## Prerequisites
 
@@ -52,9 +54,11 @@ The fastest orientation is the two built-in demo scenes, which together prove th
 ./with-vulkan.sh dotnet run --project engine/src/AmoyFeels.DemoGame
 ```
 
+- The demo starts at the **main menu** (gamepad/keyboard/mouse navigable)
 - Press `1` for the 🎭 **visual novel card** — hi-res art, typewriter text, gamepad-navigable choices
 - Press `2` for the 🗺️ **pixel sandbox** — pixel-perfect camera, gamepad movement, sensor pickups
-- `` ` `` console · `F1` HUD · `Esc` quit
+- `Esc` / gamepad `B` opens the **pause menu** — Resume, **Save Game**, **Load Game** (3 slots), Quit
+- `` ` `` console (try `save 0`, `load 0`, `time 0.5`, `panic test`) · `F1` HUD
 
 A minimal game skeleton looks like this (illustrative — the demo scenes are the
 complete, working reference):
@@ -85,7 +89,8 @@ while (!window.ShouldClose)
 ## Health checks
 
 Every subsystem ships a small smoke program under `engine/smoke/` (one per area:
-core/ECS, rendering, input, text, physics, assets, audio, packs). They are headless
+core/ECS, rendering, input, UI, text/story, physics, assets, audio, packs, save, time,
+crash log, permissions). They are headless
 where possible and exit 0 on success — run them after any environment change to confirm
 your machine is healthy:
 
@@ -96,6 +101,7 @@ dotnet run engine/smoke/CoreEcsSmoke.cs     # …and the rest of the suite
 ## Next steps
 
 - [LICENSING-AND-ATTRIBUTION.md](LICENSING-AND-ATTRIBUTION.md) — **read this before you ship**
+- [PERMISSIONS.md](PERMISSIONS.md) — macOS TCC: required `Info.plist` keys, signing rules
 - [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md) — what is supported, proven where, known limits
 - [VERSIONING.md](VERSIONING.md) — API stability and the upstream compatibility promise
 - [../ENGINE_LICENSE.md](../ENGINE_LICENSE.md) — terms for the engine itself

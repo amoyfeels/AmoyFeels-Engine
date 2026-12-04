@@ -43,10 +43,13 @@ library path — the engine hides this from your game.
 ## Engine subsystems
 
 Window + game loop · ECS (sparse sets, allocation-free queries) · 2D sprite renderer
-(Vulkan 1.3, batched, resize-safe, vsync control) · text + dialogue/typewriter
-primitives · Box2D 2D physics (boxes/circles, sensors with events, raycasts) · audio
-(tones, WAV, listener) · asset containers (ZLib, CRC-verified) · developer console +
-HUD overlay (ImGui — *tools UI, not player UI*).
+(Vulkan 1.3, batched, resize-safe, vsync control) · player UI widgets (panel, label,
+button, slider, list — gamepad-navigable) · text + dialogue/typewriter primitives ·
+Box2D 2D physics (boxes/circles, sensors with events, raycasts) · save/load (versioned
+slots, CRC-verified, migration hooks) · multi-clock time system (pause, slow-mo,
+fixed-step physics) · audio (tones, WAV, listener) · asset containers (ZLib,
+CRC-verified) · crash reporting (breadcrumbs, panic reports) · OS permission seam ·
+developer console + HUD overlay (ImGui — *tools UI, not player UI*).
 
 ## Offline / anti-reverse-engineering posture
 
@@ -58,22 +61,32 @@ HUD overlay (ImGui — *tools UI, not player UI*).
   verification and a name table — packaging and deterrence for casual extraction
   (not encryption; assume determined attackers can extract client-side data).
 
+## OS permissions
+
+macOS gates microphone/camera/screen/accessibility/input/user-file access behind **TCC**,
+and getting it wrong *terminates the process* (missing `Info.plist` usage keys) or
+silently resets grants (unsigned/moved binaries). `AmoyFeels.Permissions` provides the
+query/request/settings seam across 8 permission kinds; on macOS the microphone/camera
+*request* currently falls back to opening Settings (the query is real). Windows/Linux
+backends are pending. **Read [PERMISSIONS.md](PERMISSIONS.md) before shipping on macOS.**
+
 ## Known limitations (v1)
 
 - **2D physics: no per-body removal** — bodies live until the world is disposed.
 - **One frame in flight**; vsync-off falls back to IMMEDIATE (tearing possible) where
   MAILBOX is unavailable (e.g. MoltenVK), and pairs best with two frames in flight
   (planned).
-- **Player-facing UI widgets are not shipped yet** — menus/inventory are on the
-  roadmap; the ImGui overlay is a *developer* console/HUD.
+- **UI widgets cover the common case** (panel/label/button/slider/list); text input
+  fields and 9-slice panels are still on the roadmap. The ImGui overlay remains a
+  *developer* console/HUD.
 - **Text range**: ASCII 32..126 baked into the atlas (extended Unicode planned).
 - **Texture mip chains** not generated (hi-res art scales without mips).
-- **Save/Load and Player UI** are the current roadmap milestone (see
-  [../ROADMAP.md](../ROADMAP.md)).
+- **Demo-level choices** (not engine limits): the demo keeps 3 save slots and restarts
+  the VN typewriter reveal after a load (story position is saved at node level).
 - Legacy artifacts exist in the tree (3D mesh path, glTF loading, a networking layer)
   from earlier development; they are **frozen, unsupported, and outside the product
   scope**.
 
-See also: [GETTING-STARTED.md](GETTING-STARTED.md) ·
+See also: [GETTING-STARTED.md](GETTING-STARTED.md) · [PERMISSIONS.md](PERMISSIONS.md) ·
 [LICENSING-AND-ATTRIBUTION.md](LICENSING-AND-ATTRIBUTION.md) ·
 [VERSIONING.md](VERSIONING.md)
