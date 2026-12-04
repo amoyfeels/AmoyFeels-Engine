@@ -1,5 +1,5 @@
 // PanelSmoke — headless verification of the AmoyFeels.Panel tool (engine/tools).
-// (content bump: initial GameLink/Panel lane — busts the runfile stale-build cache)
+// (content bump v2: projects registry — busts the runfile stale-build cache)
 //
 // Boots the Panel as a real subprocess (--port/--token/--links-dir seams) and a
 // real in-process LinkServer as its game, then checks the panel contract:
@@ -12,6 +12,9 @@
 //                             auth works while wrong/missing tokens are rejected.
 //   /api/build/signing        booleans only, never values.
 //   auth                      every /api/* without a token → 401.
+//   /api/projects              project registry: add a fixture folder (scan rule),
+//                              list, switch active, persistence re-read from disk,
+//                              invalid folder → 400 "not an AmoyFeels project".
 //
 // Run from the repo root:  dotnet run engine/smoke/PanelSmoke.cs
 
@@ -20,6 +23,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using AmoyFeels.GameLink;
 
@@ -61,7 +65,7 @@ static void RunChecks()
 
     // Boot the panel tool as a subprocess (build happens inside `dotnet run`).
     var psi = new ProcessStartInfo("dotnet",
-        $"run --project engine/tools/AmoyFeels.Panel -- --port {panelPort} --token {panelToken} --links-dir \"{linksDir}\"")
+        $"run --project engine/tools/AmoyFeels.Panel -- --port {panelPort} --token {panelToken} --links-dir \"{linksDir}\" --config \"{Path.Combine(linksDir, "panel.json")}\"")
     {
         UseShellExecute = false,
         RedirectStandardOutput = true,
@@ -82,7 +86,22 @@ static void RunChecks()
         return resp.Content.ReadAsStringAsync().Result;
     }
 
-    // Wait for startup (the first run compiles the tool).
+    string Post(string path, string bearer, string json, out int status)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, baseUri + path)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        if (bearer is not null)
+            req.Headers.Add("Authorization", $"Bearer {bearer}");
+        var resp = http.Send(req);
+        status = (int)resp.StatusCode;
+        return resp.Content.ReadAsStringAsync().Result;
+    }
+
+    // Hand-built JSON: reflection-based JsonSerializer is disabled in runfiles.
+    static string PathJson(string p) =>
+        "{\"path\":\"" + p.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"}";
     var ready = false;
     var until = DateTime.UtcNow.AddSeconds(90);
     while (DateTime.UtcNow < until && !ready)
@@ -219,6 +238,62 @@ static void RunChecks()
         Check(st == 401, "auth: unauthenticated /api/health rejected (401)");
         Get("/api/games", "wrong-token", out st);
         Check(st == 401, "auth: wrong Bearer token rejected (401)");
+
+        // ---- 7: projects registry (add / list / active / persistence / 400) --
+        var fixtureRoot = Path.Combine(Path.GetTempPath(), "panel-proj-" + Guid.NewGuid().ToString("N"));
+        var projDir = Path.Combine(fixtureRoot, "MyGame");
+        Directory.CreateDirectory(projDir);
+        File.WriteAllText(Path.Combine(projDir, "MyGame.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup>" +
+            "<PackageReference Include=\"AmoyFeels.Core\" Version=\"1.2.0\" />" +
+            "</ItemGroup></Project>");
+        var projPath = Path.GetFullPath(projDir);
+
+        var addResp = Post("/api/projects", panelToken, PathJson(projPath), out st);
+        var addOk = false;
+        string? ver = null;
+        using (var doc = JsonDocument.Parse(addResp))
+        {
+            var r = doc.RootElement;
+            addOk = st == 200 && r.GetProperty("ok").GetBoolean();
+            if (r.TryGetProperty("project", out var pr))
+                ver = pr.GetProperty("engineVersion").GetString();
+        }
+        Check(addOk && ver == "1.2.0",
+            "projects: add registers the folder (engineVersion read from PackageReference)");
+
+        var inList = false;
+        var listResp = Get("/api/projects", panelToken, out st);
+        using (var doc = JsonDocument.Parse(listResp))
+            foreach (var p in doc.RootElement.GetProperty("projects").EnumerateArray())
+                if (p.GetProperty("path").GetString() == projPath)
+                    inList = true;
+        Check(st == 200 && inList, "projects: list contains the added project");
+
+        Post("/api/projects/active", panelToken, PathJson(projPath), out st);
+        var activeOk = st == 200;
+        listResp = Get("/api/projects", panelToken, out st);
+        using (var doc = JsonDocument.Parse(listResp))
+            activeOk = activeOk && doc.RootElement.GetProperty("active").GetString() == projPath;
+        Check(activeOk, "projects: switch active project (contract: persisted pointer)");
+
+        // Persistence reload: re-read the config file fresh from disk.
+        var cfgPath = Path.Combine(linksDir, "panel.json");
+        var cfgOk = File.Exists(cfgPath);
+        if (cfgOk)
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(cfgPath));
+            cfgOk = doc.RootElement.GetProperty("active").GetString() == projPath &&
+                    doc.RootElement.GetProperty("roots").EnumerateArray()
+                        .Any(x => x.GetString() == projPath);
+        }
+        Check(cfgOk, "projects: persistence — panel.json re-read from disk holds root + active");
+
+        var badResp = Post("/api/projects", panelToken,
+            PathJson(Path.Combine(fixtureRoot, "no-such")), out st);
+        Check(st == 400 && badResp.Contains("not an AmoyFeels project"),
+            "projects: invalid folder rejected 400 (contract error message)");
+        try { Directory.Delete(fixtureRoot, recursive: true); } catch { }
     }
     finally
     {

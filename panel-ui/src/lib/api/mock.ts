@@ -3,7 +3,7 @@
 // pass mock data off as real: initApi() flags `simulated` and the shell shows a banner.
 import type {
   Api, BuildStatus, ConsoleResult, GameLinkInfo, Health, HelpDoc,
-  LogEntry, SigningStatus, StatsSnapshot, Verb
+  LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb
 } from './types';
 
 const VERBS: Verb[] = [
@@ -35,6 +35,11 @@ function jn(n: number, digits = 1): string {
 export class MockApi implements Api {
   private frame = 1024;
   private seq = 0;
+  private mockProjects: ProjectInfo[] = [
+    { name: 'DemoGame', path: '~/games/DemoGame', engineVersion: 'source', lastOpened: new Date(Date.now() - 3_600_000).toISOString() },
+    { name: 'SpaceGame', path: '~/games/SpaceGame', engineVersion: '1.2.0', lastOpened: null }
+  ];
+  private mockActive: string | null = '~/games/DemoGame';
   private current: StatsSnapshot = {
     fps: 59.8, frameMs: 16.7,
     renderer: { drawCalls: 26, batches: 25, sprites: 50000, textureBinds: 25, vertices: 200000, indices: 300000 },
@@ -153,5 +158,26 @@ export class MockApi implements Api {
         { method: 'GET', path: '/api/help', description: 'this endpoint list' }
       ]
     };
+  }
+
+  async projects(): Promise<ProjectsState> {
+    return { projects: [...this.mockProjects], roots: this.mockProjects.map(p => p.path), active: this.mockActive };
+  }
+
+  async addProject(path: string): Promise<ProjectInfo> {
+    const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+    if (!name || path.trim() === '') throw new Error('not an AmoyFeels project');
+    const existing = this.mockProjects.find(p => p.path === path);
+    if (existing) return existing;
+    const p: ProjectInfo = { name, path, engineVersion: 'mock', lastOpened: null };
+    this.mockProjects.push(p);
+    return p;
+  }
+
+  async setActiveProject(path: string): Promise<void> {
+    if (!this.mockProjects.some(p => p.path === path)) throw new Error('unknown project');
+    this.mockActive = path;
+    const p = this.mockProjects.find(x => x.path === path);
+    if (p) p.lastOpened = new Date().toISOString();
   }
 }

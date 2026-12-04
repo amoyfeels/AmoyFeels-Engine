@@ -4,6 +4,7 @@
 //
 // Usage:  AmoyFeels.Panel [--port 5177] [--token <panel-token>]
 //                         [--links-dir <dir>] [--engine-dir engine]
+//                         [--config <panel.json path>]
 //
 // Auth (localhost only, token printed at startup):
 //   - Every /api/* endpoint requires  Authorization: Bearer <panel-token>.
@@ -27,6 +28,7 @@ var port = 5177;
 string? token = null;
 string? linksDir = null;
 var engineDir = "engine";
+string? configPath = null;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -48,12 +50,18 @@ for (var i = 0; i < args.Length; i++)
             engineDir = args[i + 1];
             i++;
             break;
+        case "--config" when i + 1 < args.Length:
+            configPath = args[i + 1];
+            i++;
+            break;
     }
 }
 
 token ??= Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 linksDir ??= Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".amoyfeels", "gamelinks");
+configPath ??= Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".amoyfeels", "panel.json");
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders(); // quiet tool: our own stdout lines are the interface
@@ -100,6 +108,9 @@ static bool Has(string name) =>
 
 // ---- game discovery / proxy / SSE / build status ----------------------------
 PanelApi.Map(app, () => linksDir!, () => engineDir);
+
+// ---- project registry (scan / add / switch, persisted) ----------------------
+ProjectsApi.Map(app, new ProjectsStore(configPath!));
 
 // ---- static UI bundle -------------------------------------------------------
 var uiDir = PanelInfo.ResolveUiDirectory();
@@ -149,6 +160,9 @@ internal static class PanelInfo
         new { method = "GET", path = "/api/stream/logs?port=&token=&since=", auth = "bearer|?ptoken=", note = "SSE: new log entries" },
         new { method = "GET", path = "/api/build/signing", auth = "bearer", note = "env PRESENCE only (booleans, never values)" },
         new { method = "GET", path = "/api/build/status", auth = "bearer", note = "engine/_publish + engine/_installer listings" },
+        new { method = "GET", path = "/api/projects", auth = "bearer", note = "known projects (scanned from roots) + active" },
+        new { method = "POST", path = "/api/projects", auth = "bearer", note = "body {\"path\":\"/abs/folder\"} — add a project folder (it becomes a root)" },
+        new { method = "POST", path = "/api/projects/active", auth = "bearer", note = "body {\"path\":\"...\"} — switch the active project (persisted)" },
     };
 
     /// <summary>wwwroot next to the exe → ./wwwroot → ./engine/panel-ui/dist.</summary>

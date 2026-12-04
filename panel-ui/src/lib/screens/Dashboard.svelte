@@ -2,23 +2,62 @@
   import { onMount } from 'svelte';
   import Card from '../ui/Card.svelte';
   import Pill from '../ui/Pill.svelte';
-  import { api, ui } from '../state.svelte';
+  import { api, ui, refreshProjects } from '../state.svelte';
   import type { GameLinkInfo } from '../api/types';
 
   let games = $state<GameLinkInfo[]>([]);
   let error = $state('');
+  let newPath = $state('');
+  let projError = $state('');
 
   onMount(() => {
     api.games().then(g => (games = g)).catch(e => (error = String(e)));
+    refreshProjects().catch(e => (projError = String(e)));
   });
 
   function attach(g: GameLinkInfo): void {
     ui.attached = g;
     ui.screen = 'live';
   }
+
+  function switchProject(path: string): void {
+    projError = '';
+    api.setActiveProject(path).then(refreshProjects).catch(e => (projError = String(e)));
+  }
+
+  function addProject(): void {
+    projError = '';
+    api
+      .addProject(newPath.trim())
+      .then(() => {
+        newPath = '';
+        return refreshProjects();
+      })
+      .catch(e => (projError = String(e)));
+  }
 </script>
 
 <div class="grid">
+  <Card title="Projects" desc="Click a project to make it active — persisted across restarts.">
+    {#each ui.projects as p (p.path)}
+      <button class="prow" class:on={p.path === ui.activeProjectPath} onclick={() => switchProject(p.path)}>
+        <div>
+          <b>{p.name}</b> <Pill tone="acc">{p.engineVersion}</Pill>
+          <div class="when">{p.path}{p.lastOpened ? ` · opened ${new Date(p.lastOpened).toLocaleString()}` : ''}</div>
+        </div>
+        {#if p.path === ui.activeProjectPath}<Pill tone="acc">active</Pill>{/if}
+      </button>
+    {/each}
+    {#if ui.projects.length === 0}
+      <p class="empty">No projects registered yet.</p>
+    {/if}
+    <div class="addrow">
+      <input placeholder="/path/to/game folder" bind:value={newPath} />
+      <button class="primary" onclick={addProject}>Add project</button>
+    </div>
+    {#if projError}<p class="err">{projError}</p>{/if}
+  </Card>
+
   <Card title="Detected games" desc="Dev builds announce themselves over GameLink — attach in one click.">
     {#if error}<p class="err">{error}</p>{/if}
     {#if games.length === 0 && !error}
@@ -61,6 +100,22 @@
   .empty, .err { color: var(--dim); font-size: 12px; }
   .err { color: var(--bad); }
   .links { display: flex; flex-direction: column; gap: 6px; }
+  .prow {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+    background: none; border: 1px solid transparent; border-radius: 8px;
+    padding: 8px 10px; color: var(--txt); font-size: 12px; text-align: left; cursor: pointer;
+  }
+  .prow:hover { border-color: var(--line); }
+  .prow.on { border-color: var(--acc); }
+  .addrow { display: flex; gap: 6px; margin-top: 10px; }
+  .addrow input {
+    flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 9px; color: var(--txt); font-size: 12px;
+  }
+  .addrow .primary {
+    background: var(--acc); border: none; border-radius: 8px; padding: 6px 12px;
+    color: var(--bg); font-size: 12px; font-weight: 600; cursor: pointer;
+  }
   a { color: var(--acc2); text-decoration: none; }
   a:hover { text-decoration: underline; }
 </style>

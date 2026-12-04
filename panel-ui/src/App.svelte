@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { initApi, readStoredToken } from './lib/api/index';
-  import { ui, setApi } from './lib/state.svelte';
+  import { ui, setApi, refreshProjects, api } from './lib/state.svelte';
   import Dashboard from './lib/screens/Dashboard.svelte';
   import LiveInspector from './lib/screens/LiveInspector.svelte';
   import ConsoleScreen from './lib/screens/ConsoleScreen.svelte';
@@ -9,6 +9,31 @@
   import SettingsDocs from './lib/screens/SettingsDocs.svelte';
 
   let ready = $state(false);
+  let projOpen = $state(false);
+  let newPath = $state('');
+  let addError = $state('');
+  let projEl: HTMLDivElement | undefined = $state();
+
+  const activeName = $derived(
+    ui.projects.find(p => p.path === ui.activeProjectPath)?.name ??
+    (ui.projects.length > 0 ? 'None' : '—')
+  );
+
+  function switchProject(path: string): void {
+    addError = '';
+    api.setActiveProject(path).then(refreshProjects).catch(e => (addError = String(e)));
+  }
+
+  function addProject(): void {
+    addError = '';
+    api
+      .addProject(newPath.trim())
+      .then(() => {
+        newPath = '';
+        return refreshProjects();
+      })
+      .catch(e => (addError = String(e)));
+  }
 
   onMount(() => {
     ui.panelToken = readStoredToken();
@@ -16,6 +41,7 @@
       setApi(sel.api);
       ui.simulated = sel.simulated;
       ready = true;
+      refreshProjects().catch(() => {});
     });
   });
 
@@ -31,7 +57,24 @@
 <div class="app">
   <header class="topbar">
     <span class="logo">◈ AmoyFeels Panel</span>
-    <span class="pill">Project: DemoGame ▾</span>
+    <div class="projmenu" bind:this={projEl}>
+      <button class="pill projbtn" onclick={() => (projOpen = !projOpen)}>Project: {activeName} ▾</button>
+      {#if projOpen}
+        <div class="projpop">
+          {#each ui.projects as p (p.path)}
+            <button class="projitem" class:on={p.path === ui.activeProjectPath} onclick={() => switchProject(p.path)}>
+              <b>{p.name}</b> <span class="dim">{p.engineVersion}</span>
+            </button>
+          {/each}
+          {#if ui.projects.length === 0}<p class="dim">No projects yet — add one below.</p>{/if}
+          <div class="projadd">
+            <input placeholder="/path/to/game folder" bind:value={newPath} />
+            <button onclick={addProject}>Add</button>
+          </div>
+          {#if addError}<p class="err">{addError}</p>{/if}
+        </div>
+      {/if}
+    </div>
     <span class="pill">SDK feed: amoyfeels-local ✓</span>
     {#if ready && !ui.simulated && ui.attached}
       <span class="pill live">● Live — {ui.attached.name} :{ui.attached.port}</span>
@@ -80,6 +123,32 @@
     background: var(--panel);
   }
   .logo { font-weight: 700; color: var(--acc); }
+  .projmenu { position: relative; }
+  .projbtn { cursor: pointer; }
+  .projpop {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 30;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px; min-width: 280px; display: flex; flex-direction: column; gap: 4px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+  .projitem {
+    display: flex; justify-content: space-between; gap: 10px; width: 100%;
+    background: none; border: 1px solid transparent; border-radius: 8px;
+    padding: 6px 10px; color: var(--txt); font-size: 12px; text-align: left; cursor: pointer;
+  }
+  .projitem:hover { border-color: var(--line); }
+  .projitem.on { border-color: var(--acc); color: var(--acc); }
+  .projadd { display: flex; gap: 6px; margin-top: 6px; }
+  .projadd input {
+    flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 5px 8px; color: var(--txt); font-size: 12px;
+  }
+  .projadd button {
+    background: var(--acc); border: none; border-radius: 8px; padding: 5px 12px;
+    color: var(--bg); font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .dim { color: var(--dim); font-size: 11px; }
+  .err { color: var(--bad, #f87171); font-size: 11px; margin: 2px 4px 0; }
   .pill {
     background: var(--panel2); border: 1px solid var(--line); border-radius: 20px;
     padding: 2px 12px; font-size: 11.5px; color: var(--dim);

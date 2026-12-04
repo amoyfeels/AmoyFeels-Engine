@@ -3,7 +3,7 @@
 // headers, so SSE endpoints also accept ?ptoken=<panel token> (query form).
 import type {
   Api, BuildStatus, ConsoleResult, GameLinkInfo, Health, HelpDoc,
-  LogEntry, SigningStatus, StatsSnapshot, Verb
+  LogEntry, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb
 } from './types';
 
 export class RealApi implements Api {
@@ -77,5 +77,31 @@ export class RealApi implements Api {
 
   help(): Promise<HelpDoc> {
     return this.req<HelpDoc>('/api/help');
+  }
+
+  projects(): Promise<ProjectsState> {
+    return this.req<ProjectsState>('/api/projects');
+  }
+
+  async addProject(path: string): Promise<ProjectInfo> {
+    // Surface the server's own error text (e.g. "not an AmoyFeels project").
+    const res = await fetch('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ path })
+    });
+    const body = (await res.json()) as { ok: boolean; project?: ProjectInfo; error?: string };
+    if (!res.ok || !body.ok || !body.project) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body.project;
+  }
+
+  async setActiveProject(path: string): Promise<void> {
+    const res = await fetch('/api/projects/active', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ path })
+    });
+    const body = (await res.json()) as { ok: boolean; error?: string };
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
   }
 }

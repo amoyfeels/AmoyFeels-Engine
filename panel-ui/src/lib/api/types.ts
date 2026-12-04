@@ -83,6 +83,19 @@ export interface HelpDoc {
   endpoints: HelpEndpoint[];
 }
 
+export interface ProjectInfo {
+  name: string;
+  path: string;
+  engineVersion: string;
+  lastOpened: string | null;
+}
+
+export interface ProjectsState {
+  projects: ProjectInfo[];
+  roots: string[];
+  active: string | null;
+}
+
 /** One interface, two implementations: realApi (HTTP/SSE) and mockApi (simulation). */
 export interface Api {
   health(): Promise<Health>;
@@ -97,4 +110,9 @@ export interface Api {
   buildStatus(): Promise<BuildStatus>;
   signing(): Promise<SigningStatus>;
   help(): Promise<HelpDoc>;
+  projects(): Promise<ProjectsState>;
+  /** Register a project folder (it becomes a scan root). Throws the server's error text on failure. */
+  addProject(path: string): Promise<ProjectInfo>;
+  /** Switch the active project (persisted server-side). */
+  setActiveProject(path: string): Promise<void>;
 }
