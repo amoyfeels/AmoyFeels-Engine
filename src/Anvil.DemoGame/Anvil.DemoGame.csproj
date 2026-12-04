@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Anvil.DemoGame</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Anvil.Core/Anvil.Core.csproj" />
+    <ProjectReference Include="../Anvil.Ecs/Anvil.Ecs.csproj" />
+    <ProjectReference Include="../Anvil.Render/Anvil.Render.csproj" />
+    <ProjectReference Include="../Anvil.Physics/Anvil.Physics.csproj" />
+  </ItemGroup>
+</Project>
