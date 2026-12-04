@@ -19,7 +19,7 @@ dotnet run ../../smoke/CoreEcsSmoke.cs       # ECS world + systems
 dotnet run ../../smoke/AssetsPhysicsSmoke.cs # glTF + texture + Jolt
 ```
 
-Esc quits the demo. Press ` for the in-game console (spawn, gravity, reset, stats, quit), F1 toggles the HUD. On Linux/Windows `dotnet run` works without the launcher
+Esc quits the demo. Press ` for the in-game console (spawn, gravity, reset, vsync, stats, quit), F1 toggles the HUD. The window is resizable (swapchain rebuilds live). On Linux/Windows `dotnet run` works without the launcher
 (the launcher only fixes a dyld search-path quirk on macOS Apple silicon — see its header).
 
 ## Packages
@@ -32,6 +32,8 @@ Esc quits the demo. Press ` for the in-game console (spawn, gravity, reset, stat
 | `Anvil.Assets` | glTF → `RawMesh`, image → `RawTexture` | Brutal.Gltf/MeshOptimizer/Stb |
 | `Anvil.Physics` | `PhysicsWorld`: static/dynamic boxes, step, gravity, body transforms | Brutal.Jolt |
 | `Anvil.Audio` | `AudioPlayer`: tones, WAV, 3D listener | Brutal.OpenAl |
+| `Anvil.Packs` | `PackWriter`/`PackReader`: ZLib asset container (CRC + name table) | Brutal.ZLib (natives) |
+| `Anvil.Net` | `NetServer`/`NetClient`: reliable messaging, localhost echo-tested | Brutal.RakNet |
 | `Anvil.DemoGame` | The integration layer — all of the above wired into a playable loop | — |
 
 ## NativeAOT (anti-reverse-engineering)
@@ -47,6 +49,9 @@ Known upstream limitations (details and reports in `upstream/`):
    NativeAOT (empty vertex layouts → SIGSEGV in `vkCmdBindPipeline`). `Anvil.Render`
    therefore builds `VkVertexInput*` state explicitly — never call `VertexInput.For<T>()`
    in AOT builds.
+3. **`Ahwoo.Brutal.ZLib` ships natives only** (no managed compression API) — `Anvil.Packs`
+   carries a minimal AOT-safe `LibraryImport("zlib")` layer (compress2/uncompress + managed
+   CRC-32) to fill the gap.
 2. **`Brutal.Gltf` uses reflection-based `System.Text.Json`** — samples disable AOT for it
    (`#:property PublishAot=false`). Keep glTF loading tooling-side or feature-gate it out
    of AOT builds. Everything else (Stb, MeshOptimizer, Jolt, Vulkan, GLFW) is AOT-clean.

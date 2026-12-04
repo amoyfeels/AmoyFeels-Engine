@@ -33,7 +33,7 @@ testable, and keeps the seams in one reviewable place.
 - **AOT-safety is a build invariant**: no reflection (no `GetFields`/`Activator`/STJ
   reflection). `Directory.Build.props` sets `IsAotCompatible=true` so analyzers enforce it.
 - **Explicit Vulkan vertex input** (`VkVertexInputBindingDescription` +
-  `VkVertexInputAttributeDescription`, stride 40: pos 0 / normal 12 / color 24) because
+  `VkVertexInputAttributeDescription`, stride 48: pos 0 / normal 12 / color 24 / uv 36) because
   the upstream reflection helper breaks under trimming — see `upstream/`.
 - **ECS**: sparse-set stores keyed by static generic type ids; `Query<T>(Span<Entity>,
   out int)` is allocation-free and truncates at span length; entity ids are never recycled.
@@ -55,10 +55,15 @@ testable, and keeps the seams in one reviewable place.
 
 ## Future work (ordered)
 
-1. Swapchain resize + vsync control
-2. Asset hot-reload and a binary pack format (ZLib-compressed)
-3. `floatQuat` migration; frustum culling; multiple materials/pipelines
-4. Netcode (`Brutal.RakNet`) package
+1. Asset hot-reload (`Anvil.Packs` exists — wire loading + live reload into the game)
+2. `floatQuat` migration; frustum culling; mip chains; two frames in flight (pairs with MAILBOX)
+3. Multiplayer gameplay layer on `Anvil.Net`
+
+Done in milestone 3: swapchain resize (poll-based rebuild + OutOfDate retry + minimize skip),
+vsync control (`vsync on|off`; MAILBOX absent on MoltenVK → honest IMMEDIATE fallback),
+textured materials (Texture2D upload + second pipeline, checkerboard ground in DemoGame),
+`Anvil.Packs` (ZLib container with CRC + corruption rejection), `Anvil.Net` (RakNet
+server/client, localhost echo verified).
 
 Done in milestone 2: real ImGui debug overlay (Vulkan backend via a compatibility
 render pass + second dynamic-rendering block), in-game console with `[TerminalAction]`
