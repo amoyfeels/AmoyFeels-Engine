@@ -7,8 +7,10 @@
 //                           tiled ground, Box2D movement + coin SENSORS (AmoyFeels.Physics2D),
 //                           camera follow, small pixel-font HUD text.
 //
-// Controls: 1/2 switch scenes · ` (backquote) console · F1 HUD · Esc quit.
-// Console: scene <vn|sandbox>, gravity <y>, spawn <n>, stats, vsync <on|off>, quit.
+// Controls: 1/2 switch scenes · Esc pause menu (Resume/Save/Load/Quit) · ` console · F1 HUD.
+// Console: scene <menu|vn|sandbox>, save <slot>, load <slot>, gravity <y>, spawn <n>,
+//          stats, vsync <on|off>, quit.
+// Saves: ./saves/slot-N.asav (AmoyFeels.Save); the self-test wipes the folder when done.
 // Movement (sandbox): WASD/arrows + gamepad left stick/dpad.
 //
 // Apple silicon: run through the Vulkan launcher (GLFW can't dlopen Homebrew's loader):
@@ -23,6 +25,7 @@ using AmoyFeels;
 using AmoyFeels.DemoGame;
 using AmoyFeels.Input;
 using AmoyFeels.Render;
+using AmoyFeels.Save;
 using AmoyFeels.Text;
 using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
@@ -37,7 +40,7 @@ interface IDemoScene
 {
     void Enter();
     void Update(float dt);
-    void Draw(Renderer renderer);
+    void Draw(Renderer renderer, bool acceptInput);
     string Status { get; }
 }
 
@@ -52,8 +55,14 @@ sealed class Game : IDisposable
     AmoyFeels.Audio.AudioPlayer? _audio;
     SceneVn? _vn;
     SceneSandbox? _sandbox;
+    SceneMenu? _menu;
+    PauseMenu? _pause;
     IDemoScene? _scene;
     Selftest? _selftest;
+    SaveRegistry? _registry;
+    SaveSlots? _slots;
+    bool _swallowCancel;
+    int _pauseOpenCooldown;
     bool _hudVisible = true;
     float _smoothedFps = 60f;
 
@@ -87,13 +96,41 @@ sealed class Game : IDisposable
             ?? throw new InvalidOperationException("No system font found for AmoyFeels.Text.");
         _vn = new SceneVn(_renderer, _hub, _map, _audio, fontPath);
         _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, fontPath);
-        _scene = _vn;
+
+        // Save games: ./saves/slot-N.asav. Registry keys are registration ORDER —
+        // see SaveState.cs; register exactly once per process, here at startup.
+        _registry = SaveState.CreateRegistry();
+        _slots = new SaveSlots(Path.Combine(Environment.CurrentDirectory, "saves"));
+
+        // Player menus: the main menu is the first screen; the pause menu overlays scenes.
+        var menuFont = new FontAtlas(fontPath, 20);
+        _menu = new SceneMenu(_renderer, _hub, _map, menuFont,
+            onNewGame: () => SwitchScene("vn"),
+            onSandbox: () => SwitchScene("sandbox"),
+            onContinue: ContinueFromSave,
+            onQuit: () => _window!.Native.ShouldClose = true,
+            canContinue: HasValidSlot);
+        _pause = new PauseMenu(_renderer, _hub, _map, menuFont,
+            probeSlot: slot => _slots!.Get(slot),
+            onResume: () => { _pause!.Close(); _pauseOpenCooldown = 3; },
+            onSaveSlot: SaveToSlot,
+            onLoadSlot: slot => { if (LoadFromSlot(slot)) _pause!.Close(); },
+            onQuitToMenu: () => { _pause!.Close(); SwitchScene("menu"); },
+            onQuitGame: () => _window!.Native.ShouldClose = true);
+
+        // Both scenes build once at startup so their state can be captured even before
+        // the player visits them (saves written from the menu or the VN pause).
+        _vn.Enter();
+        _sandbox.Enter();
+        _scene = _menu;
         _scene.Enter();
 
         // In-game console (Brutal.ImGui.Abstractions): typed [TerminalAction] commands.
         _console = new ConsoleWindow();
         _console.DisableMessageFading();
         _console.Terminal.RegisterCommand(SceneCommand);
+        _console.Terminal.RegisterCommand(SaveCommand);
+        _console.Terminal.RegisterCommand(LoadCommand);
         _console.Terminal.RegisterCommand(GravityCommand);
         _console.Terminal.RegisterCommand(SpawnCommand);
         _console.Terminal.RegisterCommand(StatsCommand);
@@ -115,7 +152,7 @@ sealed class Game : IDisposable
             {
                 Console.WriteLine($"selftest submit: {cmd}");
                 _console.Submit(cmd);
-            }, _hub);
+            }, _hub, SceneName, () => _pause!.IsOpen, slot => _slots!.PathFor(slot));
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
@@ -127,11 +164,14 @@ sealed class Game : IDisposable
             switch (key)
             {
                 case GlfwKey.Escape:
-                    // While typing in the console, Esc closes the console instead of the game.
-                    if (_console is { IsOpen: true } && _overlay?.WantCaptureKeyboard == true)
+                    // Esc closes the console while typing; gameplay Esc opens the pause
+                    // menu via the ui_cancel action edge (gamepad B reaches it too).
+                    if (_console is { IsOpen: true })
+                    {
                         _console.Hide();
-                    else
-                        _window.Native.ShouldClose = true;
+                        _swallowCancel = true; // this press must not also toggle pause
+                    }
+
                     break;
                 case GlfwKey.GraveAccent:
                     if (_console is { } console)
@@ -147,10 +187,12 @@ sealed class Game : IDisposable
                     _hudVisible = !_hudVisible;
                     break;
                 case GlfwKey.Number1:
-                    SwitchScene("vn");
+                    if (!_pause!.IsOpen)
+                        SwitchScene("vn");
                     break;
                 case GlfwKey.Number2:
-                    SwitchScene("sandbox");
+                    if (!_pause!.IsOpen)
+                        SwitchScene("sandbox");
                     break;
             }
         };
@@ -171,11 +213,29 @@ sealed class Game : IDisposable
             if (time.Delta > 0.0001f)
                 _smoothedFps = _smoothedFps * 0.95f + (1f / time.Delta) * 0.05f;
 
-            _scene!.Update(time.Delta);
+            // Pause toggle: ui_cancel (Esc / gamepad B) pauses inside a scene; the
+            // pause menu itself handles the way back out. The main menu stands alone.
+            // A short cooldown after closing stops the cancel edge (whose raw-device and
+            // ActionMap halves can land on neighbouring frames) from re-opening instantly.
+            if (_pauseOpenCooldown > 0)
+                _pauseOpenCooldown--;
+            if (_swallowCancel)
+                _swallowCancel = false;
+            else if (_pauseOpenCooldown == 0 && !_pause!.IsOpen && _scene is not SceneMenu
+                     && _console is not { IsOpen: true } && _map.IsPressed("ui_cancel"))
+            {
+                _pause.Open();
+                Log.Info("paused");
+            }
+
+            if (!_pause.IsOpen)
+                _scene!.Update(time.Delta);
             _selftest?.Update(time.Delta);
 
             _renderer.BeginFrame(float4x4.Identity, float4x4.Identity); // 2D-only frame
-            _scene.Draw(_renderer);
+            _scene.Draw(_renderer, acceptInput: !_pause.IsOpen);
+            if (_pause.IsOpen)
+                _pause.Draw(_renderer); // overlay pass: fixed 1280x720 camera
 
             // Debug UI (inside the ImGui frame that Renderer.BeginFrame opened).
             if (_hudVisible && _overlay is { } overlay)
@@ -186,7 +246,7 @@ sealed class Game : IDisposable
                 if (_sandbox is { } sandbox)
                     overlay.Text($"sandbox: {sandbox.Status}");
                 overlay.Text($"present {_renderer.PresentModeName}   window {_window.Size.X}x{_window.Size.Y}");
-                overlay.Text("1 VN   2 sandbox   F1 HUD   ` console   Esc quit");
+                overlay.Text("1 VN   2 sandbox   F1 HUD   ` console   Esc pause");
                 overlay.End();
             }
 
@@ -208,6 +268,7 @@ sealed class Game : IDisposable
     {
         IDemoScene? next = name.ToLowerInvariant() switch
         {
+            "menu" => _menu,
             "vn" => _vn,
             "sandbox" => _sandbox,
             _ => null,
@@ -218,13 +279,16 @@ sealed class Game : IDisposable
             return;
         }
 
+        _pause?.Close();
         _scene = next;
         _scene.Enter();
         _console?.Print($"scene: {SceneName()}");
         Log.Info($"scene switched: {SceneName()}");
     }
 
-    string SceneName() => ReferenceEquals(_scene, _vn) ? "vn" : "sandbox";
+    string SceneName() => ReferenceEquals(_scene, _menu)
+        ? "menu"
+        : ReferenceEquals(_scene, _vn) ? "vn" : "sandbox";
 
     // ---- Console commands: plain methods with [TerminalAction]; the terminal parses
     // ---- typed arguments (floats arrive as strings: its typed parsing is culture-sensitive).
@@ -283,6 +347,103 @@ sealed class Game : IDisposable
     {
         _console?.Print("quitting");
         _window!.Native.ShouldClose = true;
+    }
+
+    [TerminalAction("save", "Save the game to a slot: save <slot>")]
+    void SaveCommand(int slot = 0) => SaveToSlot(Math.Clamp(slot, 0, SaveState.SlotCount - 1));
+
+    [TerminalAction("load", "Load a save slot: load <slot>")]
+    void LoadCommand(int slot = 0) => LoadFromSlot(Math.Clamp(slot, 0, SaveState.SlotCount - 1));
+
+    // ---- save/load plumbing (AmoyFeels.Save) ----
+
+    void SaveToSlot(int slot)
+    {
+        try
+        {
+            SaveState.Save(_slots!, _registry!, slot, _sandbox!.CaptureState(), CaptureMeta());
+            var info = _slots!.Get(slot);
+            var line = $"saved slot {slot}: {info.Title}";
+            _pause?.SetMessage(line);
+            _console?.Print(line);
+            Log.Info(line);
+        }
+        catch (Exception e)
+        {
+            _pause?.SetMessage($"save failed: {e.Message}");
+            _console?.Print($"save: {e.Message}");
+            Log.Warn($"save to slot {slot} failed: {e.Message}");
+        }
+    }
+
+    /// <summary>Loads a slot and jumps to the saved scene. False when the load is rejected.</summary>
+    bool LoadFromSlot(int slot)
+    {
+        try
+        {
+            var (sandbox, meta) = SaveState.Load(_slots!, _registry!, slot);
+            var scene = meta.ActiveScene is "vn" or "sandbox" ? meta.ActiveScene : "sandbox";
+            SwitchScene(scene);
+            _sandbox!.RestoreState(sandbox);
+            _vn!.RestoreStory(meta.VnNodeId, meta.VnEnding);
+            var line = $"loaded slot {slot} (scene {scene}, score {sandbox.Score})";
+            _pause?.SetMessage(line);
+            _console?.Print(line);
+            Log.Info(line);
+            return true;
+        }
+        catch (Exception e) when (e is SaveCorruptedException or SaveVersionException
+                                       or InvalidDataException or IOException)
+        {
+            var line = $"load slot {slot} failed: {e.Message}";
+            _pause?.SetMessage(line);
+            _console?.Print(line);
+            Log.Warn(line);
+            return false;
+        }
+    }
+
+    MetaState CaptureMeta() => new()
+    {
+        ActiveScene = SceneName(),
+        VnNodeId = _vn!.CurrentNodeId,
+        VnEnding = _vn.Ending,
+    };
+
+    bool HasValidSlot()
+    {
+        for (var i = 0; i < SaveState.SlotCount; i++)
+        {
+            var info = _slots!.Get(i);
+            if (info.Exists && info.Valid)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Menu "Continue": load the newest valid slot (by timestamp).</summary>
+    void ContinueFromSave()
+    {
+        var newest = -1;
+        var newestTs = long.MinValue;
+        for (var i = 0; i < SaveState.SlotCount; i++)
+        {
+            var info = _slots!.Get(i);
+            if (info.Exists && info.Valid && info.TimestampUnix > newestTs)
+            {
+                newestTs = info.TimestampUnix;
+                newest = i;
+            }
+        }
+
+        if (newest < 0)
+        {
+            _console?.Print("continue: no valid save");
+            return;
+        }
+
+        LoadFromSlot(newest);
     }
 
     /// <summary>UI + gameplay bindings: keys, mouse and gamepad all reach the same actions.</summary>

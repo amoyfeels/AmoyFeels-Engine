@@ -120,10 +120,11 @@ sealed class SceneSandbox : IDemoScene
             _physics.Dispose();
         _physics = new PhysicsWorld2D(new float2(0, 0)); // top-down: no gravity
         _sensorsHooked = false;
+        _playerStart = new float2(0, -20);
         BuildWorld();
     }
 
-    void BuildWorld()
+    void BuildWorld(bool defaultCoins = true)
     {
         HookSensors();
 
@@ -147,11 +148,13 @@ sealed class SceneSandbox : IDemoScene
         }
 
         // Player: dynamic circle, velocity-driven (top-down movement).
-        _playerStart = new float2(0, -20);
         _player = _physics.AddDynamicCircle(_playerStart, 7, 1);
 
         // Coins as sensors — one sits exactly 40px straight above the player so the
-        // self-test can drive into it deterministically.
+        // self-test can drive into it deterministically. A restored save replaces these
+        // with its own coin list (positions included, so `spawn` coins survive).
+        if (!defaultCoins)
+            return;
         AddCoin(_playerStart + new float2(0, 40));
         AddCoin(new float2(-90, 70));
         AddCoin(new float2(95, 55));
@@ -214,7 +217,7 @@ sealed class SceneSandbox : IDemoScene
         _camera.Position += (target - _camera.Position) * t;
     }
 
-    public void Draw(Renderer r)
+    public void Draw(Renderer r, bool acceptInput)
     {
         r.Begin2D(_camera);
 
@@ -287,6 +290,53 @@ sealed class SceneSandbox : IDemoScene
         Text(r, "WASD/arrows + gamepad | 1: VN  2: sandbox", new float2(hudLeft, hudTop - 18), 260, new float4(0.92f, 0.92f, 0.86f, 0.95f), 4);
 
         r.End2D();
+    }
+
+    /// <summary>Captures what the player did — the sandbox's save-game component.</summary>
+    public SandboxSaveState CaptureState()
+    {
+        var coins = new float2[_coins.Count];
+        var collected = new bool[_coins.Count];
+        for (var i = 0; i < _coins.Count; i++)
+        {
+            coins[i] = _coins[i].Pos;
+            collected[i] = _coins[i].Collected;
+        }
+
+        return new SandboxSaveState
+        {
+            PlayerPos = BodyPos(_player),
+            PlayerVel = _physics.GetLinearVelocity(_player),
+            CameraPos = _camera.Position,
+            Score = Score,
+            CoinPos = coins,
+            CoinCollected = collected,
+        };
+    }
+
+    /// <summary>Rebuilds the world at the saved state (spawns preserved via coin positions).</summary>
+    public void RestoreState(in SandboxSaveState state)
+    {
+        Score = 0;
+        _coins.Clear();
+        _rocks.Clear();
+        if (_physics is not null)
+            _physics.Dispose();
+        _physics = new PhysicsWorld2D(new float2(0, 0));
+        _sensorsHooked = false;
+        _playerStart = state.PlayerPos;
+        BuildWorld(defaultCoins: false);
+        for (var i = 0; i < state.CoinPos.Length; i++)
+        {
+            AddCoin(state.CoinPos[i]);
+            if (i < state.CoinCollected.Length && state.CoinCollected[i])
+                _coins[^1] = (_coins[^1].Handle, _coins[^1].Pos, true);
+        }
+
+        _physics.SetLinearVelocity(_player, state.PlayerVel);
+        _camera.Position = state.CameraPos;
+        Score = state.Score;
+        Log.Info($"sandbox restored: score {Score}, coins {_coins.Count}, player {state.PlayerPos}");
     }
 
     float2 TileToWorld(int tx, int ty) => new(

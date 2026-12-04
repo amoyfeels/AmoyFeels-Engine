@@ -1,13 +1,10 @@
-// Selftest — the ANVIL_SELFTEST=1 choreography driver.
+// Selftest — ANVIL_SELFTEST=1 choreography. Drives the demo through real console
+// commands and injected input, printing every step to stdout. Exit 0 on success;
+// FAIL paths print "selftest: FAIL — ..." and set ExitCode = 1 (exit-code honesty).
 //
-// Drives the two scenes through REAL input paths (InputHub injection seam + console
-// commands), so automated verification sees the same code a player exercises:
-//   1. switch to the sandbox via the console, steer with an injected GAMEPAD STICK
-//      until a coin sensor fires (score on stdout),
-//   2. switch to the VN, advance the typewriter/branching dialogue with injected
-//      Space/DpadDown/A presses until an ending resolves,
-//   3. print stats and quit — exit 0.
-// Every step prints a "selftest:" line to stdout.
+// Flow: main menu -> (gamepad) New Game -> pause + save slot 0 -> sandbox coin pickup
+// -> save/load round-trip (slot 1) -> corrupt-slot resilience (slot 2) -> VN ending
+// walk -> stats + quit. Wipes ./saves when finished (it created it).
 
 using AmoyFeels.Input;
 using Brutal.GlfwApi;
@@ -21,19 +18,29 @@ sealed class Selftest
     readonly SceneSandbox _sandbox;
     readonly Action<string> _submit;
     readonly InputHub _hub;
+    readonly Func<string> _sceneName;
+    readonly Func<bool> _isPaused;
+    readonly Func<int, string> _slotPath;
 
     int _phase;          // choreography step
     int _frames;         // frames spent in the current phase
     int _wait;           // frames to idle before the next action
+    int _sub;            // sub-step within a phase
     int _storyStep;      // sub-step of the VN walkthrough
-    int _stickFrames;    // how long the gamepad stick has been held
+    int _stickFrames;    // how long an injected stick has been held
+    float2 _expectedPos; // save/load round-trip expectation
+    int _expectedScore;
 
-    public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub)
+    public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub,
+        Func<string> sceneName, Func<bool> isPaused, Func<int, string> slotPath)
     {
         _vn = vn;
         _sandbox = sandbox;
         _submit = submit;
         _hub = hub;
+        _sceneName = sceneName;
+        _isPaused = isPaused;
+        _slotPath = slotPath;
     }
 
     public void Update(float dt)
@@ -47,32 +54,187 @@ sealed class Selftest
 
         switch (_phase)
         {
-            case 0: // sandbox via the console
-                _submit("scene sandbox");
-                Console.WriteLine("selftest: submitted 'scene sandbox'");
-                Go(1);
+            case 0:
+                MenuToVn();
+                break;
+            case 1:
+                PauseSaveResume();
+                break;
+            case 2:
+                SandboxCoin();
+                break;
+            case 3:
+                SaveLoadRoundTrip();
+                break;
+            case 4:
+                CorruptSlot();
+                break;
+            case 5:
+                _submit("scene vn");
+                Console.WriteLine("selftest: submitted 'scene vn'");
+                Go(6);
+                break;
+            case 6:
+                WalkStory();
+                break;
+            case 7:
+                WrapUp();
+                break;
+            default:
+                break; // done: the main loop exits via the quit command
+        }
+    }
+
+    // ---- (a) main menu: gamepad navigation picks "New Game" ----
+
+    void MenuToVn()
+    {
+        switch (_sub)
+        {
+            case 0:
+                if (_sceneName() != "menu")
+                {
+                    Fail($"expected the main menu first, got scene {_sceneName()}");
+                    return;
+                }
+
+                Console.WriteLine("selftest: main menu visible");
+                _sub = 1;
+                _wait = 15;
                 break;
 
-            case 1: // coin pickup via injected gamepad left stick
+            case 1:
+                _hub.InjectGamepad(0, Pad(GamepadButton.DpadDown, true));
+                _sub = 2;
+                _wait = 3;
+                break;
+
+            case 2:
+                _hub.InjectGamepad(0, Pad(GamepadButton.DpadDown, false));
+                _sub = 3;
+                _wait = 10;
+                break;
+
+            case 3:
+                _hub.InjectGamepad(0, Pad(GamepadButton.A, true));
+                _sub = 4;
+                _wait = 3;
+                break;
+
+            case 4:
+                _hub.InjectGamepad(0, Pad(GamepadButton.A, false));
+                _sub = 5;
+                _wait = 30;
+                break;
+
+            default:
+                if (_sceneName() == "vn")
+                {
+                    Console.WriteLine("selftest: menu New Game -> scene vn");
+                    _hub.ClearInjected();
+                    Go(1);
+                }
+                else if (_frames > 300)
+                {
+                    Fail($"menu accept did not reach the VN scene (scene {_sceneName()})");
+                }
+
+                break;
+        }
+    }
+
+    // ---- (b) pause menu: Esc opens it, console saves slot 0, Esc resumes ----
+
+    void PauseSaveResume()
+    {
+        switch (_sub)
+        {
+            case 0:
+                _hub.InjectKey(GlfwKey.Escape, true);
+                _sub = 1;
+                _wait = 2;
+                break;
+
+            case 1:
+                _hub.InjectKey(GlfwKey.Escape, false);
+                _sub = 2;
+                _wait = 12;
+                break;
+
+            case 2:
+                if (!_isPaused())
+                {
+                    if (_frames > 150)
+                        Fail("Esc did not open the pause menu");
+                    return;
+                }
+
+                Console.WriteLine("selftest: pause menu open (Esc / ui_cancel)");
+                _submit("save 0");
+                _sub = 3;
+                _wait = 20;
+                break;
+
+            case 3:
+                _hub.InjectKey(GlfwKey.Escape, true);
+                _sub = 4;
+                _wait = 2;
+                break;
+
+            case 4:
+                _hub.InjectKey(GlfwKey.Escape, false);
+                _sub = 5;
+                _wait = 12;
+                break;
+
+            default:
+                if (!_isPaused())
+                {
+                    Console.WriteLine("selftest: pause resumed");
+                    _hub.ClearInjected();
+                    Go(2);
+                }
+                else if (_frames > 150)
+                {
+                    Fail($"Esc did not resume from the pause menu (paused={_isPaused()}, scene={_sceneName()})");
+                }
+
+                break;
+        }
+    }
+
+    // ---- existing step: coin pickup via the injected gamepad left stick ----
+
+    void SandboxCoin()
+    {
+        switch (_sub)
+        {
+            case 0:
+                _submit("scene sandbox");
+                Console.WriteLine("selftest: submitted 'scene sandbox'");
+                _sub = 1;
+                _wait = 5;
+                break;
+
+            default:
                 if (_sandbox.Score >= 1)
                 {
                     _hub.ClearInjected();
                     Console.WriteLine($"selftest: coin picked up via injected gamepad stick (score {_sandbox.Score}, remaining {_sandbox.CoinsRemaining})");
-                    Go(2);
-                    break;
+                    Go(3);
+                    _wait = 30; // settle: let friction stop the player before saving
+                    return;
                 }
 
                 if (_frames > 600)
                 {
                     _hub.ClearInjected();
-                    Console.WriteLine($"selftest: FAIL — no coin collected within 600 frames (player {_sandbox.PlayerPosition}, vel {_sandbox.PlayerVelocity}, stick {_hub.GetGamepad(0).LeftStick})");
-                    Environment.ExitCode = 1;
-                    Go(4);
-                    break;
+                    Fail($"no coin collected within 600 frames (player {_sandbox.PlayerPosition}, vel {_sandbox.PlayerVelocity}, stick {_hub.GetGamepad(0).LeftStick})");
+                    return;
                 }
 
                 if (_frames % 60 == 0)
-                    Console.WriteLine($"selftest: phase1 pos {_sandbox.PlayerPosition} vel {_sandbox.PlayerVelocity} stick {_hub.GetGamepad(0).LeftStick}");
+                    Console.WriteLine($"selftest: phase coin pos {_sandbox.PlayerPosition} vel {_sandbox.PlayerVelocity} stick {_hub.GetGamepad(0).LeftStick}");
 
                 // Hold stick up (Y-up world) until pickup — released only by the score check
                 // or the frame budget, so slow cold-start frames cannot outrun the coin.
@@ -83,57 +245,135 @@ sealed class Selftest
                 });
                 _stickFrames++;
                 break;
-
-            case 2: // VN via the console
-                _submit("scene vn");
-                Console.WriteLine("selftest: submitted 'scene vn'");
-                Go(3);
-                break;
-
-            case 3: // walk the dialogue: accept, accept, choose, accept, accept → ending
-                if (_vn.IsFinished)
-                {
-                    _hub.ClearInjected();
-                    Console.WriteLine($"selftest: ending reached — '{_vn.Ending}'");
-                    Go(4);
-                    break;
-                }
-
-                if (_frames > 2700)
-                {
-                    _hub.ClearInjected();
-                    Console.WriteLine("selftest: FAIL — no ending reached within 2700 frames");
-                    Environment.ExitCode = 1;
-                    Go(4);
-                    break;
-                }
-
-                WalkStory();
-                break;
-
-            case 4: // wrap up through the console
-                _submit("stats");
-                Console.WriteLine("selftest: submitted 'stats'");
-                Go(5);
-                _wait = 15;
-                break;
-
-            case 5:
-                _submit("quit");
-                Console.WriteLine("selftest: submitted 'quit'");
-                Console.WriteLine("selftest: complete");
-                Go(6);
-                break;
-
-            default:
-                break; // done: the main loop exits via the quit command
         }
     }
 
-    // One input action per few frames: choices need a DpadDown move + A confirm;
-    // plain nodes advance on Space (first press completes the typewriter, second advances).
+    // ---- (c) save/load round-trip: save, move away, load, verify restore ----
+
+    void SaveLoadRoundTrip()
+    {
+        switch (_sub)
+        {
+            case 0:
+                _expectedPos = _sandbox.PlayerPosition;
+                _expectedScore = _sandbox.Score;
+                _submit("save 1");
+                Console.WriteLine($"selftest: saved slot 1 (pos {_expectedPos}, score {_expectedScore})");
+                _sub = 1;
+                _stickFrames = 0;
+                _wait = 10;
+                break;
+
+            case 1: // drive away so the restore has something to undo
+                _hub.InjectGamepad(0, new GamepadState
+                {
+                    Connected = true,
+                    LeftStick = new float2(0, -1),
+                });
+                if (++_stickFrames > 45)
+                {
+                    _hub.ClearInjected();
+                    _sub = 2;
+                    _wait = 10;
+                }
+
+                break;
+
+            case 2:
+                if (Dist(_sandbox.PlayerPosition, _expectedPos) > 12f)
+                {
+                    Console.WriteLine($"selftest: player moved away (pos {_sandbox.PlayerPosition})");
+                    _submit("load 1");
+                    _sub = 3;
+                    _wait = 3;
+                }
+                else if (_frames > 400)
+                {
+                    Fail($"player never moved away from {_expectedPos} (pos {_sandbox.PlayerPosition})");
+                }
+
+                break;
+
+            default:
+                var pos = _sandbox.PlayerPosition;
+                var score = _sandbox.Score;
+                if (Dist(pos, _expectedPos) <= 3f && score == _expectedScore)
+                {
+                    Console.WriteLine($"selftest: save/load round-trip OK (saved pos {_expectedPos} score {_expectedScore} -> loaded pos {pos} score {score})");
+                    Go(4);
+                    _wait = 10;
+                }
+                else if (_frames > 120)
+                {
+                    Fail($"restore mismatch: expected pos {_expectedPos} score {_expectedScore}, got pos {pos} score {score}");
+                }
+
+                break;
+        }
+    }
+
+    // ---- (d) corrupt-slot resilience: damage slot 2, expect a clean rejection ----
+
+    void CorruptSlot()
+    {
+        switch (_sub)
+        {
+            case 0:
+                _submit("save 2");
+                _sub = 1;
+                _wait = 15;
+                break;
+
+            case 1:
+                try
+                {
+                    var path = _slotPath(2);
+                    var bytes = File.ReadAllBytes(path);
+                    bytes[^1] ^= 0xFF; // flip the trailing CRC byte
+                    File.WriteAllBytes(path, bytes);
+                    Console.WriteLine("selftest: slot 2 corrupted (trailing byte flipped)");
+                }
+                catch (Exception e)
+                {
+                    Fail($"could not corrupt slot 2: {e.Message}");
+                    return;
+                }
+
+                _submit("load 2");
+                _sub = 2;
+                _wait = 20;
+                break;
+
+            default:
+                // The game prints "load slot 2 failed: ..." above; surviving intact is the test.
+                if (_sandbox.Score == _expectedScore)
+                    Console.WriteLine("selftest: corrupt slot rejected, game alive (state unchanged)");
+                else
+                    Fail($"corrupt load mutated state: score {_sandbox.Score} != {_expectedScore}");
+                Go(5);
+                break;
+        }
+    }
+
+    // ---- existing step: walk the VN story to an ending ----
+
     void WalkStory()
     {
+        if (_vn.IsFinished)
+        {
+            _hub.ClearInjected();
+            Console.WriteLine($"selftest: ending reached — '{_vn.Ending}'");
+            Go(7);
+            return;
+        }
+
+        if (_frames > 2700)
+        {
+            _hub.ClearInjected();
+            Fail("no ending reached within 2700 frames");
+            return;
+        }
+
         switch (_storyStep)
         {
             case 0:
@@ -178,6 +418,45 @@ sealed class Selftest
         }
     }
 
+    // ---- wrap up: stats, wipe the saves folder the self-test created, quit ----
+
+    void WrapUp()
+    {
+        switch (_sub)
+        {
+            case 0:
+                _submit("stats");
+                Console.WriteLine("selftest: submitted 'stats'");
+                _sub = 1;
+                _wait = 15;
+                break;
+
+            case 1:
+                try
+                {
+                    var dir = Path.GetDirectoryName(_slotPath(0));
+                    if (dir is not null && Directory.Exists(dir))
+                    {
+                        Directory.Delete(dir, true);
+                        Console.WriteLine("selftest: saves folder cleaned up");
+                    }
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine($"selftest: saves cleanup failed ({e.Message}) — delete ./saves by hand");
+                }
+
+                _submit("quit");
+                Console.WriteLine("selftest: submitted 'quit'");
+                Console.WriteLine("selftest: complete");
+                _sub = 2;
+                break;
+
+            default:
+                break;
+        }
+    }
+
     static GamepadState Pad(GamepadButton button, bool down)
     {
         var state = new GamepadState { Connected = true };
@@ -185,10 +464,26 @@ sealed class Selftest
         return state;
     }
 
+    static float Dist(float2 a, float2 b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
+        return MathF.Sqrt(dx * dx + dy * dy);
+    }
+
+    void Fail(string message)
+    {
+        Console.WriteLine($"selftest: FAIL — {message}");
+        Environment.ExitCode = 1;
+        _hub.ClearInjected();
+        Go(7); // walk to the cleanup/quit tail so the process still exits
+    }
+
     void Go(int phase)
     {
         _phase = phase;
         _frames = 0;
         _wait = 0;
+        _sub = 0;
     }
 }

@@ -12,6 +12,7 @@ using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.Story;
 using AmoyFeels.Text;
+using AmoyFeels.UI;
 using Brutal.Numerics;
 
 namespace AmoyFeels.DemoGame;
@@ -26,6 +27,8 @@ sealed class SceneVn : IDemoScene
     readonly InputHub _hub;
     readonly ActionMap _map;
     readonly FocusGraph _focus = new();
+    readonly UiContext _ui;
+    readonly UiList _choiceList;
     readonly AmoyFeels.Audio.AudioPlayer? _audio;
     readonly AmoyFeels.Audio.SoundHandle _blip;
 
@@ -85,6 +88,26 @@ sealed class SceneVn : IDemoScene
             "Mira", nextNodeId: null)); // ending B
 
         _runner = new DialogueRunner(_graph) { CharactersPerSecond = 45f };
+
+        // Player-facing choice UI (AmoyFeels.UI): rows descend from the panel floor.
+        _ui = new UiContext(renderer, _nameFont);
+        _ui.Theme = new UiTheme
+        {
+            PanelColor = new float4(0.11f, 0.13f, 0.22f, 0.88f),
+            PanelBorderColor = new float4(0.92f, 0.70f, 0.42f, 0.95f),
+            TextColor = new float4(0.90f, 0.90f, 0.94f, 1f),
+            FocusColor = new float4(1f, 0.86f, 0.55f, 1f),
+            ButtonColor = new float4(0.16f, 0.18f, 0.28f, 1f),
+            ButtonFocusColor = new float4(0.28f, 0.30f, 0.42f, 1f),
+            Padding = 10f,
+            Spacing = 6f,
+        };
+        _choiceList = new UiList([], new float2(98, 126), new float2(BodyWidth - 40, 36));
+        _choiceList.OnActivated += index =>
+        {
+            SelectChoice(index);
+            _audio?.Play(_blip);
+        };
     }
 
     /// <summary>For the HUD and self-test: true once a branch resolved.</summary>
@@ -123,31 +146,16 @@ sealed class SceneVn : IDemoScene
             return;
         }
 
-        var choices = _runner.CurrentChoices; // empty until fully revealed (runner convention)
-        if (choices.Length > 0)
-        {
-            if (_shownChoiceCount != choices.Length)
-            {
-                _focus.SetItems(choices.Length);
-                _shownChoiceCount = choices.Length;
-            }
-
-            _focus.Update(_hub, _map);
-            if (_focus.Activate())
-            {
-                var picked = Math.Clamp(_focus.FocusedIndex, 0, choices.Length - 1);
-                SelectChoice(picked);
-                _audio?.Play(_blip);
-            }
-
+        // Choices are interactive through AmoyFeels.UI in Draw; while they are up the
+        // story must not advance on accept (the choice list owns that edge).
+        if (_runner.CurrentChoices.Length > 0)
             return;
-        }
 
         if (_map.IsPressed("ui_accept"))
             AdvanceStory();
     }
 
-    public void Draw(Renderer r)
+    public void Draw(Renderer r, bool acceptInput)
     {
         r.Begin2D(_camera);
 
@@ -183,14 +191,7 @@ sealed class SceneVn : IDemoScene
         }
         else if (_runner.CurrentChoices.Length > 0)
         {
-            var choices = _runner.CurrentChoices;
-            for (var i = 0; i < choices.Length; i++)
-            {
-                var focused = i == _focus.FocusedIndex;
-                var color = focused ? new float4(1f, 0.86f, 0.55f, 1) : new float4(0.78f, 0.78f, 0.82f, 0.92f);
-                Text(r, _nameText, _nameFont, focused ? $"> {choices[i].Text}" : $"  {choices[i].Text}",
-                    new float2(PanelLeft + 22, 118 - i * 34), BodyWidth, color, 5);
-            }
+            DrawChoices(acceptInput);
         }
 
         r.End2D();
@@ -198,6 +199,48 @@ sealed class SceneVn : IDemoScene
 
     // ---- Story walk wrappers: DialogueRunner moves itself; these mirror the node id
     // ---- so the speaker name stays in sync (and centralise the blip).
+
+    /// <summary>Draws the choice list through AmoyFeels.UI (gamepad focus + mouse hover).</summary>
+    void DrawChoices(bool acceptInput)
+    {
+        var choices = _runner.CurrentChoices;
+        if (_shownChoiceCount != choices.Length)
+        {
+            var items = new string[choices.Length];
+            for (var i = 0; i < choices.Length; i++)
+                items[i] = choices[i].Text;
+            _choiceList.Items = items;
+            _shownChoiceCount = choices.Length;
+        }
+
+        _focus.SetItems(choices.Length);
+        _ui.ViewportSize = new int2(1280, 720); // design-grid camera (demo limitation noted)
+        _ui.BeginFrame(_camera, _hub, _map, _focus);
+        if (acceptInput)
+            _choiceList.Update(_ui);
+        _choiceList.Draw(_ui);
+        if (acceptInput)
+            _ui.UpdateFocus(_focus);
+        _ui.EndFrame();
+    }
+
+    /// <summary>The mirrored node id (save games capture it; the runner hides ids).</summary>
+    public string CurrentNodeId => _currentNodeId;
+
+    /// <summary>Restores story position from a save (typewriter reveal restarts — v1 limit).</summary>
+    public void RestoreStory(string nodeId, string ending)
+    {
+        if (string.IsNullOrEmpty(nodeId))
+        {
+            Enter();
+            return;
+        }
+
+        _currentNodeId = nodeId;
+        _ending = ending ?? "";
+        _shownChoiceCount = 0;
+        _runner.Start(nodeId);
+    }
 
     void AdvanceStory()
     {

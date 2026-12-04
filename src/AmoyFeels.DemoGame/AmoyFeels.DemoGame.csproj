@@ -11,6 +11,9 @@
     <ProjectReference Include="../AmoyFeels.Story/AmoyFeels.Story.csproj" />
     <ProjectReference Include="../AmoyFeels.Physics2D/AmoyFeels.Physics2D.csproj" />
     <ProjectReference Include="../AmoyFeels.Audio/AmoyFeels.Audio.csproj" />
+    <ProjectReference Include="../AmoyFeels.Ecs/AmoyFeels.Ecs.csproj" />
+    <ProjectReference Include="../AmoyFeels.Save/AmoyFeels.Save.csproj" />
+    <ProjectReference Include="../AmoyFeels.UI/AmoyFeels.UI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Ahwoo.Brutal.ImGui" Version="2026.10.3" />
