@@ -7,9 +7,14 @@ verification is partial, it says so.
 
 | Platform | Status | Notes |
 |---|---|---|
-| **macOS (Apple silicon)** | ✅ Proven | Fully exercised on macOS arm64 (Apple M5): all subsystems, native AOT publish, both demo scenes. On Intel macOS the engine is not verified. |
-| **Windows x64** | 🔶 Supported, verification pending | Upstream BRUTAL natives ship `win-x64` for every library the engine uses; engine-level verification runs are pending. |
-| **Linux x64** | 🔶 Supported, verification pending | Same as Windows; needs a desktop session (X11/Wayland) for windowed games and distro Vulkan packages (e.g. `libvulkan1` + Mesa/NVIDIA drivers). |
+| **macOS (Apple silicon)** | ✅ Proven | Fully exercised on macOS arm64 (Apple M5): all subsystems, native AOT publish, both demo scenes, hardened `.app` bundle (codesign + notarize flow in `engine/build/`). **Intel macOS is not a target.** |
+| **Windows x64** | 🔶 CI-built, verification pending | Upstream BRUTAL natives ship `win-x64` for every library the engine uses; the release workflow builds + publishes hardened (`/GUARD:CF`) artifacts natively. Engine-level verification runs are pending. |
+| **Windows arm64** | 🔶 CI-built, verification pending | Built on the `windows-11-arm` runner (fallback: cross-publish from `win-x64` with the VS arm64 toolset). |
+| **Linux x64** | 🔶 CI-built, verification pending | Needs a desktop session (X11/Wayland) and distro Vulkan packages (e.g. `libvulkan1` + Mesa/NVIDIA drivers). Hardened ELF (full RELRO, stripped) via `engine/build/`. |
+| **Linux arm64** | 🔶 CI-built, verification pending | Built on `ubuntu-24.04-arm`. Same runtime needs as x64. |
+
+All targets ship as **NativeAOT** native binaries (no decompilable IL); see
+[INSTALL.md](INSTALL.md) for the build matrix and the honest hardening table.
 
 ### macOS note (Vulkan loader)
 

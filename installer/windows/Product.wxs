@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AmoyFeels SDK MSI (WiX v4). Per-user by default (no admin needed, installs to
+  %LOCALAPPDATA%\AmoyFeels); run with ALLUSERS=1 for a machine-wide install to
+  %ProgramFiles%\AmoyFeels. Layout (version-stamped, side-by-side):
+    <root>\sdk\<version>\   starter + docs + VERSION
+    <root>\feed\            shared NuGet feed (all versions, merged additively)
+  Feed registration is idempotent (feed-register*.cmd in feed/), user-scope for
+  per-user installs and machine-wide (%ProgramData%\NuGet\Config) for ALLUSERS=1.
+  Uninstall (msiexec /x) removes THIS version's sdk folder; the feed keeps other
+  versions' packages. See docs/customer/INSTALL.md.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="AmoyFeels SDK" Manufacturer="AmoyFeels" Version="$(var.Version)"
+           UpgradeCode="6F1A9C3E-8B2D-4E7A-9C41-2D5F0B7A6E18" Scope="perUserOrMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer AmoyFeels SDK is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- ALLUSERS switch: machine-wide root when ALLUSERS=1. -->
+    <Property Id="ALLUSERS" Secure="yes" />
+    <SetProperty Id="INSTALLFOLDER" Value="[ProgramFiles6432Folder]AmoyFeels"
+                 Before="CostFinalize" Sequence="first" Condition="ALLUSERS=1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="AmoyFeels">
+        <Directory Id="SDKFOLDER" Name="sdk">
+          <Directory Id="SDKVER" Name="$(var.Version)">
+            <Files Include="$(var.PayloadDir)\sdk\**" />
+          </Directory>
+        </Directory>
+        <Directory Id="FEEDFOLDER" Name="feed">
+          <Files Include="$(var.PayloadDir)\feed\**" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <!-- Feed registration: user-scope (runs as the installing user). -->
+    <SetProperty Id="RegisterFeed"
+                 Value="&quot;[FEEDFOLDER]feed-register.cmd&quot;"
+                 Before="RegisterFeed" Sequence="execute" />
+    <CustomAction Id="RegisterFeed" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+
+    <!-- Machine-wide registration for ALLUSERS=1 (writes %ProgramData%\NuGet\Config). -->
+    <SetProperty Id="RegisterFeedMachine"
+                 Value="&quot;[FEEDFOLDER]feed-register-machine.cmd&quot;"
+                 Before="RegisterFeedMachine" Sequence="execute" />
+    <CustomAction Id="RegisterFeedMachine" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="RegisterFeed" After="InstallFiles" Condition="NOT Installed" />
+      <Custom Action="RegisterFeedMachine" After="RegisterFeed"
+              Condition="NOT Installed AND ALLUSERS=1" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

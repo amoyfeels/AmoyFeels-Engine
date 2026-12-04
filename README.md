@@ -10,6 +10,8 @@ hard-won engineering lessons, and [`docs/customer/`](docs/customer/) for the
 customer-facing guides (start with
 [GETTING-STARTED](docs/customer/GETTING-STARTED.md), and read
 [LICENSING-AND-ATTRIBUTION](docs/customer/LICENSING-AND-ATTRIBUTION.md) before shipping).
+**Install & ship** — prereqs, source/NuGet install, and hardened release builds for
+macOS arm64 · Windows x64/arm64 · Linux x64/arm64: [INSTALL](docs/customer/INSTALL.md).
 
 📚 **Documentation site:** <https://engine.amoyfeels.com> — guides and the full API
 reference. **Agents:** every page has a Markdown twin at the same path — append `.md`

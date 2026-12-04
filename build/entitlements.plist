@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!--
+    Minimal hardened-runtime entitlements for a Vulkan/Metal game.
+    A NativeAOT game needs NO JIT entitlement (there is no interpreter).
+    If your game uses the microphone/camera/etc., do NOT add entitlements here —
+    macOS TCC is driven by Info.plist usage keys (see engine/docs/customer/PERMISSIONS.md).
+  -->
+</dict>
+</plist>
