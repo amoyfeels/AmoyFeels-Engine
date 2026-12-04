@@ -126,10 +126,10 @@ public sealed partial class Renderer
         _spriteHalfH = height * 0.5f;
         _spritePixelPerfect = camera.PixelPerfect;
 
-        // Screen px (y-down) → Vulkan clip (y-down): bottom=0, top=H maps 0→-1 … H→+1,
-        // verified against Brutal.Numerics' CreateOrthographicOffCenter row layout. No Y-flip
-        // (unlike the 3D y-up path) because screen pixels already run Vulkan's direction.
-        _spriteProj = float4x4.CreateOrthographicOffCenter(0, width, height, 0, 0, 1);
+        // Screen px (y-down) → Vulkan clip: y=0 (top) must map to NDC −1 (Vulkan's top),
+        // y=H to +1. CreateOrthographicOffCenter(left, right, bottom, top) maps bottom→−1,
+        // top→+1, so bottom=0 and top=height. (Swapped args here once — mirrored the frame.)
+        _spriteProj = float4x4.CreateOrthographicOffCenter(0, width, 0, height, 0, 1);
     }
 
     /// <summary>Uploads RGBA8 pixels and allocates the two 2D descriptor sets for a texture.</summary>
