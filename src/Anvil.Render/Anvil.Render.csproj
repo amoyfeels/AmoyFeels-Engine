@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Anvil.Render</RootNamespace>
+    <AssemblyName>Anvil.Render</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Anvil engine renderer: Vulkan 1.3 on BRUTAL (dynamic rendering, VMA, ShaderC).</Description>
+  </PropertyGroup>
+
+  <!-- Package pins copied verbatim from the BRUTAL sample headers (samples/Demo/DemoVulkan.cs). -->
+  <ItemGroup>
+    <PackageReference Include="Ahwoo.Brutal.Core" Version="2026.10.4" />
+    <PackageReference Include="Ahwoo.Brutal.Memory" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.Strings" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.Glfw" Version="2026.10.5" />
+    <PackageReference Include="Ahwoo.Brutal.Vulkan" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.Vulkan.Abstractions" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.Vulkan.Vma" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.ShaderC" Version="2026.10.3" />
+  </ItemGroup>
+
+</Project>
