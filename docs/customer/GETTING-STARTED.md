@@ -16,7 +16,13 @@ and hi-res filtering in one frame) · gamepads/keyboard/mouse with rebinding and
 navigation · player UI widgets (buttons, sliders, lists — gamepad-navigable) · FreeType
 text · dialogue/typewriter primitives · Box2D physics · save/load with versioned slots ·
 multi-clock time system (pause, slow-mo, fixed-step physics) · audio · asset containers ·
-crash reporting · OS permission seam · a developer console and HUD overlay.
+crash reporting · OS permission seam · tilemaps + flipbook animation · tweening and a
+game-feel toolkit (camera follow, screen shake, parallax, particles) · a developer
+console and HUD overlay.
+
+**Docs site:** guides and the full API reference are published at
+<https://engine.amoyfeels.com> — the API reference is generated from the engine's
+XML comments (build the site locally per `engine/docfx/README.md`).
 
 ## Prerequisites
 
@@ -56,7 +62,7 @@ The fastest orientation is the two built-in demo scenes, which together prove th
 
 - The demo starts at the **main menu** (gamepad/keyboard/mouse navigable)
 - Press `1` for the 🎭 **visual novel card** — hi-res art, typewriter text, gamepad-navigable choices
-- Press `2` for the 🗺️ **pixel sandbox** — pixel-perfect camera, gamepad movement, sensor pickups
+- Press `2` for the 🗺️ **pixel sandbox** — a tilemap world (480 tiles) with pixel-perfect camera, gamepad movement, sensor pickups and coin juice
 - `Esc` / gamepad `B` opens the **pause menu** — Resume, **Save Game**, **Load Game** (3 slots), Quit
 - `` ` `` console (try `save 0`, `load 0`, `time 0.5`, `panic test`) · `F1` HUD
 
@@ -104,4 +110,4 @@ dotnet run engine/smoke/CoreEcsSmoke.cs     # …and the rest of the suite
 - [PERMISSIONS.md](PERMISSIONS.md) — macOS TCC: required `Info.plist` keys, signing rules
 - [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md) — what is supported, proven where, known limits
 - [VERSIONING.md](VERSIONING.md) — API stability and the upstream compatibility promise
-- [../ENGINE_LICENSE.md](../ENGINE_LICENSE.md) — terms for the engine itself
+- `ENGINE_LICENSE.md` (in the engine root of the repository) — terms for the engine itself
