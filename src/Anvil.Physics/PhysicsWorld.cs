@@ -96,6 +96,9 @@ public sealed class PhysicsWorld : IDisposable
     /// <summary>Advances the simulation by <paramref name="dt"/> seconds.</summary>
     public void Step(float dt) => _physicsSystem.Update(dt, 1, _tempAllocator, _jobSystem);
 
+    /// <summary>Sets the world gravity vector, e.g. (0, -9.81, 0) for the Earth default.</summary>
+    public void SetGravity(float3 gravity) => _physicsSystem.SetGravity(gravity);
+
     /// <summary>Reads a body's transform and activity. False if the handle is not from this world.</summary>
     public bool TryGetBody(BodyHandle handle, out Body body)
     {

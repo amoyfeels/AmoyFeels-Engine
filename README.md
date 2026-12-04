@@ -19,7 +19,7 @@ dotnet run ../../smoke/CoreEcsSmoke.cs       # ECS world + systems
 dotnet run ../../smoke/AssetsPhysicsSmoke.cs # glTF + texture + Jolt
 ```
 
-Esc quits the demo. On Linux/Windows `dotnet run` works without the launcher
+Esc quits the demo. Press ` for the in-game console (spawn, gravity, reset, stats, quit), F1 toggles the HUD. On Linux/Windows `dotnet run` works without the launcher
 (the launcher only fixes a dyld search-path quirk on macOS Apple silicon — see its header).
 
 ## Packages
@@ -30,7 +30,8 @@ Esc quits the demo. On Linux/Windows `dotnet run` works without the launcher
 | `Anvil.Ecs` | `World`, `Entity`, struct components, `ISystem`, `SystemScheduler` (sparse sets, allocation-free queries) | Brutal.Collections |
 | `Anvil.Render` | Vulkan 1.3 renderer: dynamic rendering, depth, VMA buffers, runtime GLSL→SPIR-V, `Camera`, `Mesh`, lambert | Brutal.Vulkan/Vma/ShaderC |
 | `Anvil.Assets` | glTF → `RawMesh`, image → `RawTexture` | Brutal.Gltf/MeshOptimizer/Stb |
-| `Anvil.Physics` | `PhysicsWorld`: static/dynamic boxes, step, body transforms | Brutal.Jolt |
+| `Anvil.Physics` | `PhysicsWorld`: static/dynamic boxes, step, gravity, body transforms | Brutal.Jolt |
+| `Anvil.Audio` | `AudioPlayer`: tones, WAV, 3D listener | Brutal.OpenAl |
 | `Anvil.DemoGame` | The integration layer — all of the above wired into a playable loop | — |
 
 ## NativeAOT (anti-reverse-engineering)

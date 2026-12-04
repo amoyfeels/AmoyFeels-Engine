@@ -38,6 +38,8 @@ sealed class Game : IDisposable
     Renderer? _renderer;
     DebugOverlay? _overlay;
     ConsoleWindow? _console;
+    Anvil.Audio.AudioPlayer? _audio;
+    Anvil.Audio.SoundHandle _blip;
     bool _hudVisible = true;
     float _smoothedFps = 60f;
 
@@ -45,6 +47,17 @@ sealed class Game : IDisposable
     {
         _window = new AppWindow("Anvil DemoGame", new int2(1280, 720));
         _renderer = new Renderer(_window.Native);
+
+        // Audio is optional: a machine without an output device still runs the game.
+        try
+        {
+            _audio = new Anvil.Audio.AudioPlayer();
+            _blip = _audio.LoadTone(660, 0.08f, 0.4f);
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"audio disabled: {e.Message}");
+        }
 
         // The overlay owns the ImGui context + Vulkan backend; the console below draws
         // through it. Attach it to the renderer so EndFrame records it in the frame.
@@ -111,6 +124,7 @@ sealed class Game : IDisposable
         BuildScene(InitialBoxCount);
 
         var camera = new Camera { Position = new float3(11, 8, 11), Target = new float3(0, 1.5f, 0) };
+        _audio?.SetListener(camera.Position, camera.Target - camera.Position);
 
         var time = new TimeInfo();
         var accumulator = 0f;
@@ -235,6 +249,7 @@ sealed class Game : IDisposable
     {
         var n = Math.Clamp(count, 1, 200);
         SpawnBoxes(n);
+        _audio?.Play(_blip);
         _console?.Print($"spawned {n} box(es)");
     }
 
@@ -250,18 +265,16 @@ sealed class Game : IDisposable
             return;
         }
 
-        // Honest limitation: Anvil.Physics v1 (PhysicsWorld) exposes no SetGravity — Jolt
-        // runs at its default (0, -9.81, 0). The requested value is echoed and logged; the
-        // wrapper is the right place for a future SetGravity (tracked upstream in the group).
-        _console?.Print($"gravity {gy:F2} requested — PhysicsWorld v1 has no SetGravity (Jolt default -9.81).");
-        _console?.Print("value logged; use 'reset' to re-drop the scene at default gravity.");
-        Log.Warn($"gravity command: unsupported by PhysicsWorld API (requested y={gy:F2})");
+        _physics.SetGravity(new float3(0, gy, 0));
+        _console?.Print($"gravity set to (0, {gy:F2}, 0)");
+        Log.Info($"gravity: y={gy:F2} (note: 'reset' restores the default -9.81)");
     }
 
     [TerminalAction("reset", "Clear and respawn the scene")]
     void ResetCommand()
     {
         ResetScene();
+        _audio?.Play(_blip);
         _console?.Print($"scene reset — {InitialBoxCount} boxes");
     }
 
@@ -285,6 +298,7 @@ sealed class Game : IDisposable
         _console?.Dispose();   // draws through the overlay's context — dispose first
         _renderer?.Dispose();  // owns the overlay (context, backend, render pass)
         _window?.Dispose();
+        _audio?.Dispose();
         _physics.Dispose();
     }
 }

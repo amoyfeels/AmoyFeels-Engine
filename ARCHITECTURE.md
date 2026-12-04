@@ -55,8 +55,13 @@ testable, and keeps the seams in one reviewable place.
 
 ## Future work (ordered)
 
-1. Real ImGui debug overlay (Vulkan backend) + in-game console (`[TerminalAction]`)
-2. Swapchain resize + vsync control
-3. Asset hot-reload and a binary pack format (ZLib-compressed)
-4. `floatQuat` migration; frustum culling; multiple materials/pipelines
-5. Audio (`Brutal.Fmod`/`OpenAl`) and netcode (`Brutal.RakNet`) packages
+1. Swapchain resize + vsync control
+2. Asset hot-reload and a binary pack format (ZLib-compressed)
+3. `floatQuat` migration; frustum culling; multiple materials/pipelines
+4. Netcode (`Brutal.RakNet`) package
+
+Done in milestone 2: real ImGui debug overlay (Vulkan backend via a compatibility
+render pass + second dynamic-rendering block), in-game console with `[TerminalAction]`
+commands (spawn/gravity/reset/stats/quit, ` toggles, F1 HUD), `PhysicsWorld.SetGravity`,
+`Anvil.Audio`. Known quirk: `Brutal.ImGui.Abstractions` terminal float parsing is
+culture-sensitive — commands parse numeric tokens with InvariantCulture as a workaround.
