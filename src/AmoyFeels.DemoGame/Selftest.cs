@@ -28,6 +28,7 @@ sealed class Selftest
     readonly string _crashDir;
     readonly Func<float> _realSeconds;
     readonly Func<int> _menuFocus;
+    readonly Func<AmoyFeels.Render.RendererStats> _stats;
     float _phaseStart;
     float _stickStart;
 
@@ -45,7 +46,7 @@ sealed class Selftest
     public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub,
         Func<string> sceneName, Func<int> menuFocus, Func<bool> isPaused, Func<int, string> slotPath,
         Func<float> gameplayDelta, Func<float> uiDelta, Func<string?> lastCrashReport,
-        Func<float> realSeconds, string crashDir)
+        Func<float> realSeconds, string crashDir, Func<AmoyFeels.Render.RendererStats> stats)
     {
         _vn = vn;
         _sandbox = sandbox;
@@ -60,6 +61,7 @@ sealed class Selftest
         _lastCrashReport = lastCrashReport;
         _realSeconds = realSeconds;
         _crashDir = crashDir;
+        _stats = stats;
     }
 
     public void Update(float dt)
@@ -97,9 +99,14 @@ sealed class Selftest
                 WalkStory();
                 break;
             case 7:
+                StressBenchmark();
+                break;
+
+            case 8:
                 TimeAndPanic();
                 break;
-            case 8:
+
+            case 9:
                 WrapUp();
                 break;
             default:
@@ -559,7 +566,7 @@ sealed class Selftest
                 {
                     Console.WriteLine($"selftest: crash report written: {Path.GetFileName(report)}");
                     Console.WriteLine("selftest: game survived panic (catch path, still running)");
-                    Go(8);
+                    Go(9);
                     _wait = 10;
                 }
                 else if (BudgetExceeded(10f))
@@ -572,6 +579,72 @@ sealed class Selftest
     }
 
     // ---- wrap up: stats, wipe the saves folder the self-test created, quit ----
+
+    // ---- (i) stress benchmark: 2000 sprites through the batcher (draw calls << sprites) ----
+
+    void StressBenchmark()
+    {
+        switch (_sub)
+        {
+            case 0:
+                _submit("scene stress");
+                _submit("stress 2000");
+                _sub = 1;
+                break;
+
+            case 1:
+                // ONE SECOND of real time — frames are not a currency here (the
+                // occluded-window lesson: this loop can run at thousands of fps).
+                if (BudgetExceeded(1f))
+                {
+                    var s = _stats();
+                    Console.WriteLine($"stress: 2000 sprites -> {s.DrawCalls} draw calls, {s.Batches} batches, {s.SpritesDrawn} drawn/{s.SpritesCulled} culled");
+                    if (s.SpritesSubmitted != 2000)
+                    {
+                        Fail($"stress expected 2000 sprites submitted, got {s.SpritesSubmitted}");
+                        return;
+                    }
+
+                    if (s.DrawCalls >= 50)
+                    {
+                        Fail($"batching broken: {s.DrawCalls} draw calls for 2000 sprites (expected < 50)");
+                        return;
+                    }
+
+                    _submit("stress 10000");
+                    _phaseStart = _realSeconds();
+                    _sub = 2;
+                }
+                break;
+
+            case 2:
+                // Informational observation for the lane summary (NOT a second marker):
+                // the same batching proof at 10000 sprites (5 chunks x 2 runs).
+                if (BudgetExceeded(1f))
+                {
+                    var s = _stats();
+                    Console.WriteLine($"stress info: 10000 sprites -> {s.DrawCalls} draw calls, {s.Batches} batches, {s.SpritesDrawn} drawn/{s.SpritesCulled} culled");
+                    _submit("stress auto");
+                    _phaseStart = _realSeconds();
+                    _sub = 3;
+                }
+                break;
+
+            case 3:
+                // Exercise the auto-ramp to its STOP (no assertions here — the scene
+                // prints its own per-step lines and result block above: N + fps + draws,
+                // then max-held/broke-at/peak-memory). The ramp is deterministic: it
+                // either breaks below 15 fps on the way or hits the ~50k ceiling at
+                // ~7.5 s — either way StopAuto fires inside the 9 s budget.
+                if (BudgetExceeded(9f))
+                {
+                    _submit("stress 0");
+                    Console.WriteLine("stress info: auto ramp finished (result block above), field cleared");
+                    Go(8);
+                }
+                break;
+        }
+    }
 
     void WrapUp()
     {
@@ -652,7 +725,7 @@ sealed class Selftest
         Console.WriteLine($"selftest: FAIL — {message}");
         Environment.ExitCode = 1;
         _hub.ClearInjected();
-        Go(8); // walk to the cleanup/quit tail so the process still exits
+        Go(9); // walk to the cleanup/quit tail so the process still exits
     }
 
     void Go(int phase)

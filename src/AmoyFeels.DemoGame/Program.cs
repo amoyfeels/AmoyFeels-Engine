@@ -7,8 +7,8 @@
 //                           tiled ground, Box2D movement + coin SENSORS (AmoyFeels.Physics2D),
 //                           camera follow, small pixel-font HUD text.
 //
-// Controls: 1/2 switch scenes · Esc pause menu (Resume/Save/Load/Quit) · ` console · F1 HUD.
-// Console: scene <menu|vn|sandbox>, save <slot>, load <slot>, gravity <y>, spawn <n>,
+// Controls: 1/2/3 switch scenes · Esc pause menu (Resume/Save/Load/Quit) · ` console · F1 HUD · F2 stats · F3 stress bench.
+// Console: scene <menu|vn|sandbox|stress>, stress <n|auto>, save <slot>, load <slot>, gravity <y>, spawn <n>,
 //          stats, vsync <on|off>, time <scale>, panic <reason>, quit.
 // Saves: ./saves/slot-N.asav (AmoyFeels.Save); the self-test wipes the folder when done.
 // Movement (sandbox): WASD/arrows + gamepad left stick/dpad.
@@ -67,6 +67,11 @@ sealed class Game : IDisposable
     int _pauseOpenCooldown;
     bool _hudVisible = true;
     float _smoothedFps = 60f;
+    SceneStress? _stress;
+    readonly NerdPanel _nerd = new();
+    bool _statsVisible;   // F2: the "stats for nerds" panel
+    float _updateMs;      // Stopwatch split of the last frame (update vs draw)
+    float _drawMs;
 
     // Time (AmoyFeels.Time): one real master + two independent game clocks. "gameplay"
     // is scaled and paused; "ui" is the second time that keeps menus animating while
@@ -145,6 +150,7 @@ sealed class Game : IDisposable
             ?? throw new InvalidOperationException("No system font found for AmoyFeels.Text.");
         _vn = new SceneVn(_renderer, _hub, _map, _audio, fontPath);
         _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, fontPath, _gameplay!, _ui!);
+        _stress = new SceneStress(_renderer, _hub, _map, _time!.Real);
 
         // Save games: ./saves/slot-N.asav. Registry keys are registration ORDER —
         // see SaveState.cs; register exactly once per process, here at startup.
@@ -184,6 +190,7 @@ sealed class Game : IDisposable
         _console.Terminal.RegisterCommand(LoadCommand);
         _console.Terminal.RegisterCommand(GravityCommand);
         _console.Terminal.RegisterCommand(SpawnCommand);
+        _console.Terminal.RegisterCommand(StressCommand);
         _console.Terminal.RegisterCommand(StatsCommand);
         _console.Terminal.RegisterCommand(VsyncCommand);
         _console.Terminal.RegisterCommand(TimeCommand);
@@ -208,7 +215,7 @@ sealed class Game : IDisposable
             }, _hub, SceneName, () => _menu!.FocusedIndex, () => _pause!.IsOpen, slot => _slots!.PathFor(slot),
                 () => _gameplay!.Delta, () => _ui!.Delta, () => _lastCrashReport,
                 () => _time!.Real.TotalUnscaled,
-                Path.Combine(Environment.CurrentDirectory, "crash-reports"));
+                Path.Combine(Environment.CurrentDirectory, "crash-reports"), () => _renderer!.Stats);
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
@@ -242,6 +249,12 @@ sealed class Game : IDisposable
                 case GlfwKey.F1:
                     _hudVisible = !_hudVisible;
                     break;
+                case GlfwKey.F2:
+                    _statsVisible = !_statsVisible;
+                    break;
+                case GlfwKey.F3:
+                    StartStressBenchmark();
+                    break;
                 case GlfwKey.Number1:
                     if (!_pause!.IsOpen)
                         SwitchScene("vn");
@@ -257,6 +270,7 @@ sealed class Game : IDisposable
 
         while (!_window.ShouldClose)
         {
+            var updateStart = Stopwatch.GetTimestamp();
             _window.PollEvents();
             _hub.Poll();
             _map.Update(_hub);
@@ -309,6 +323,7 @@ sealed class Game : IDisposable
                 _scene!.Update(ReferenceEquals(_scene, _menu) ? _ui!.Delta : _gameplay!.Delta);
             _selftest?.Update(_time!.Real.Delta);
 
+            var drawStart = Stopwatch.GetTimestamp();
             _renderer.BeginFrame(float4x4.Identity, float4x4.Identity); // 2D-only frame
             _scene.Draw(_renderer, acceptInput: !_pause.IsOpen);
             if (_pause.IsOpen)
@@ -327,9 +342,17 @@ sealed class Game : IDisposable
                 overlay.Text($"scene {SceneName()}   {_scene.Status}");
                 if (_sandbox is { } sandbox)
                     overlay.Text($"sandbox: {sandbox.Status}");
+                if (_stress is { } stress)
+                    overlay.Text($"stress: {stress.Status}");
                 overlay.Text($"present {_renderer.PresentModeName}   window {_window.Size.X}x{_window.Size.Y}");
-                overlay.Text("1 VN   2 sandbox   F1 HUD   ` console   Esc pause");
+                overlay.Text("1 VN  2 sandbox  3 stress  F1 HUD  F2 stats  F3 bench  ` console  Esc pause");
                 overlay.End();
+            }
+
+            if (_statsVisible && _overlay is { } nerdOverlay)
+            {
+                GetSceneCounts(out var entities, out var bodies, out var particles);
+                _nerd.Draw(nerdOverlay, _renderer.Stats, entities, bodies, particles, _gameplay!.TimeScale, _gameplay.Paused);
             }
 
             if (_console is { IsOpen: true } && _overlay is not null)
@@ -339,6 +362,11 @@ sealed class Game : IDisposable
             }
 
             _renderer.EndFrame();
+
+            var drawEnd = Stopwatch.GetTimestamp();
+            _updateMs = (float)((drawStart - updateStart) * 1000.0 / Stopwatch.Frequency);
+            _drawMs = (float)((drawEnd - drawStart) * 1000.0 / Stopwatch.Frequency);
+            _nerd.PushFrame(_time.Real.Delta * 1000f, _updateMs, _drawMs);
 
             if (_time!.Real.Frame % 300 == 0)
             {
@@ -357,14 +385,17 @@ sealed class Game : IDisposable
             "menu" => _menu,
             "vn" => _vn,
             "sandbox" => _sandbox,
+            "stress" => _stress,
             _ => null,
         };
         if (next is null)
         {
-            _console?.Print($"scene: unknown '{name}' (use vn or sandbox)");
+            _console?.Print($"scene: unknown '{name}' (use menu, vn, sandbox or stress)");
             return;
         }
 
+        if (_scene is SceneStress leaving)
+            leaving.OnLeave();
         _pause?.Close();
         _scene = next;
         _scene.Enter();
@@ -376,7 +407,7 @@ sealed class Game : IDisposable
 
     string SceneName() => ReferenceEquals(_scene, _menu)
         ? "menu"
-        : ReferenceEquals(_scene, _vn) ? "vn" : "sandbox";
+        : ReferenceEquals(_scene, _vn) ? "vn" : ReferenceEquals(_scene, _stress) ? "stress" : "sandbox";
 
     // ---- Console commands: plain methods with [TerminalAction]; the terminal parses
     // ---- typed arguments (floats arrive as strings: its typed parsing is culture-sensitive).
@@ -405,6 +436,59 @@ sealed class Game : IDisposable
         var n = Math.Clamp(count, 1, 200);
         _sandbox!.SpawnCoins(n);
         _console?.Print($"spawned {n} coin(s)");
+    }
+
+    [TerminalAction("stress", "Stress field: stress <n|auto|0> (auto = ramp benchmark, 0 = clear)")]
+    void StressCommand(string arg = "2000")
+    {
+        if (arg.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            StartStressBenchmark();
+            _console?.Print("stress auto: ramping — watch stdout / press F2 for stats");
+            return;
+        }
+
+        if (!int.TryParse(arg, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var n) || n < 0)
+        {
+            _console?.Print($"stress: cannot parse '{arg}' (use stress 2000, stress 0 or stress auto)");
+            return;
+        }
+
+        _stress!.SetCount(n);
+        _console?.Print($"stress: {_stress.Count} sprites");
+        Log.Info($"stress count: {_stress.Count}");
+    }
+
+    /// <summary>F3 / `stress auto`: enter the stress scene and start the auto-ramp benchmark.</summary>
+    void StartStressBenchmark()
+    {
+        if (!ReferenceEquals(_scene, _stress))
+            SwitchScene("stress");
+        _stress!.StartAutoBenchmark();
+    }
+
+    /// <summary>Scene counts for the stats panel (plain ints — no allocation).</summary>
+    void GetSceneCounts(out int entities, out int bodies, out int particles)
+    {
+        if (_scene is SceneStress stress)
+        {
+            entities = stress.Count;
+            bodies = 0;
+            particles = 0;
+        }
+        else if (_scene is SceneSandbox sandbox)
+        {
+            entities = sandbox.Score + sandbox.CoinsRemaining;
+            bodies = sandbox.PhysicsBodyCount;
+            particles = sandbox.AliveParticleCount;
+        }
+        else
+        {
+            entities = 0;
+            bodies = 0;
+            particles = 0;
+        }
     }
 
     [TerminalAction("stats", "Print fps, scene, story/coin state")]

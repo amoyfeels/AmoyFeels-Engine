@@ -1,4 +1,5 @@
 // Render2DSmoke — the style-agnostic 2D sprite path (AmoyFeels.Render) on Vulkan via BRUTAL.
+// (content bump: renderer stats instrumentation — busts the runfile stale-build cache)
 //
 // Run on Apple silicon (GLFW's dlopen can't find Homebrew's libvulkan):
 //   ../../with-vulkan.sh dotnet run Render2DSmoke.cs
