@@ -118,8 +118,30 @@ def copy_md(src: pathlib.Path, dest: pathlib.Path, place: str) -> None:
     dest.write_text(fix_links(src.read_text(), place))
 
 # ------------------------------------------------------------- API pages
+NAV = ("> **AmoyFeels Engine** — a 2D game engine built on the "
+       "[BRUTAL](https://github.com/ahwootech/BRUTAL) framework. "
+       "[API index](index.md) · [entire API in one file](../API.md) · "
+       "[Getting Started](../articles/GETTING-STARTED.md)\n")
+
+NS_SET: set[str] = set()
+
+def real_namespaces() -> set[str]:
+    """Namespace declarations from the source — the ground truth that keeps nested
+    types (Renderer.GpuVertex) from masquerading as namespaces (AmoyFeels.Render.Renderer)."""
+    found: set[str] = set()
+    for cs in (ENGINE / "src").glob("*/**/*.cs"):
+        if "bin" in cs.parts or "obj" in cs.parts:
+            continue
+        for m in re.finditer(r"^namespace\s+([A-Za-z0-9_.]+)", cs.read_text(), re.M):
+            found.add(m.group(1))
+    return found
+
 def ns_of(flat: str) -> str:
-    return flat.rsplit(".", 1)[0] if "." in flat else flat
+    best = ""
+    for n in NS_SET:
+        if (flat == n or flat.startswith(n + ".")) and len(n) > len(best):
+            best = n
+    return best or (flat.rsplit(".", 1)[0] if "." in flat else flat)
 
 def type_pages(types: dict) -> dict[str, str]:
     pages: dict[str, list[str]] = {}
@@ -133,7 +155,9 @@ def type_pages(types: dict) -> dict[str, str]:
             if cand in types:
                 parent = cand
                 break
-        lines = [f"# {flat}", "", summary or "*(no summary)*", ""]
+        lines = [f"# {flat}", "", NAV, "",
+                 f"**Namespace:** [{ns_of(flat)}]({ns_of(flat)}.md)", "",
+                 summary or "*(no summary)*", ""]
         if members:
             lines += ["## Members", ""]
             for sig, s in members:
@@ -162,7 +186,8 @@ def ns_pages(types: dict) -> dict[str, str]:
     pages = {}
     for ns, names in sorted(by_ns.items()):
         top = sorted(n for n in names if n.startswith(ns + ".") and "." not in n[len(ns) + 1:])
-        lines = [f"# Namespace {ns}", "", f"{len(names)} documented types.", ""]
+        lines = [f"# Namespace {ns}", "", NAV, "",
+                 f"{len(names)} documented types in this namespace.", ""]
         for n in sorted(set(top)):
             summary = types[n][0]
             line = f"- [{n}]({n}.md)"
@@ -170,14 +195,20 @@ def ns_pages(types: dict) -> dict[str, str]:
                 line += f" — {summary}"
             lines.append(line)
         lines.append("")
+        lines += ["## Other namespaces", "",
+                  ", ".join(f"[{n}]({n}.md)" for n in sorted(by_ns) if n != ns), ""]
         pages[ns] = "\n".join(lines)
     return pages
 
 def all_in_one(types: dict) -> str:
     out = ["# AmoyFeels Engine — API Reference (Markdown)", "",
-           "> Machine-generated from the assemblies' XML doc comments. Per-type pages live",
-           "> at their HTML twins' paths (`/api/<Type>.md`); this file is everything in one",
-           "> fetch. Regenerate with `engine/docfx/md-mirror.sh`.", ""]
+           "> Machine-generated from the assemblies' XML doc comments. **This file is the",
+           "> entire public API in one fetch** — prefer it to paging. Per-type pages live at",
+           "> their HTML twins' paths (`/api/<Type>.md`) and every URL also serves Markdown",
+           "> to requests with `Accept: text/markdown`. New here? "
+           "[Getting Started](articles/GETTING-STARTED.md) · "
+           "[API index](api/index.md) · [README](README.md).",
+           "> Regenerate with `engine/docfx/md-mirror.sh`.", ""]
     by_ns: dict[str, list[str]] = {}
     for flat in types:
         by_ns.setdefault(ns_of(flat), []).append(flat)
@@ -201,6 +232,8 @@ def all_in_one(types: dict) -> str:
 
 # ------------------------------------------------------------- main
 def main() -> int:
+    global NS_SET
+    NS_SET = real_namespaces()
     types, _ = parse_types()
     if not types:
         print("md-mirror: no XML docs found", file=sys.stderr)
@@ -227,7 +260,12 @@ def main() -> int:
             final[key] = final[key].rstrip() + "\n\n---\n\n" + body
         else:
             final[key] = body
-    index = ["# AmoyFeels Engine — API index", "", "Namespaces:", ""]
+    index = ["# AmoyFeels Engine — API index", "", NAV, "",
+             "All namespaces below. **Agents:** this page and every type page have Markdown",
+             "twins at the same paths — append `.md` or send `Accept: text/markdown`.", "",
+             "New to the engine? [Getting Started](../articles/GETTING-STARTED.md) · "
+             "[README](../README.md) · [entire API in one file](../API.md).", "",
+             "Namespaces:", ""]
     by_ns: dict[str, int] = {}
     for flat in types:
         by_ns[ns_of(flat)] = by_ns.get(ns_of(flat), 0) + 1
