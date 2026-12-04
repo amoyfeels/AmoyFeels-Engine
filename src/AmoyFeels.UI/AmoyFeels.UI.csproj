@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AmoyFeels.UI</RootNamespace>
+    <Description>Player-facing UI toolkit for the AmoyFeels Engine: panels, labels, buttons, sliders, lists with gamepad-first focus navigation. Not the dev-tools overlay.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AmoyFeels.Render/AmoyFeels.Render.csproj" />
+    <ProjectReference Include="../AmoyFeels.Text/AmoyFeels.Text.csproj" />
+    <ProjectReference Include="../AmoyFeels.Input/AmoyFeels.Input.csproj" />
+  </ItemGroup>
+</Project>
