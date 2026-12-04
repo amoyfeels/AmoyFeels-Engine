@@ -11,7 +11,7 @@ Outputs (engine/_site/):
   api/index.md, api/<Namespace>.md, api/<Type>.md   (1:1 with the HTML pages)
   API.md                                            (all-in-one)
 
-Site build order:  dotnet tool run docfx && ./pretty-links.sh && ./md-mirror.sh
+Site build order:  dotnet tool run docfx && ./md-mirror.sh && ./pretty-links.sh
 """
 import pathlib, re, shutil, subprocess, sys
 import xml.etree.ElementTree as ET
@@ -274,6 +274,40 @@ def main() -> int:
     index.append("")
     final["api/index.md"] = "\n".join(index)
     final["API.md"] = all_in_one(types)
+    # agent-discovery files (the "how does an AI know to navigate?" layer)
+    base = "https://engine.amoyfeels.com"
+    llms = [
+        "# AmoyFeels Engine", "",
+        "> Open-source 2D game engine (C# / .NET 10, NativeAOT-safe) built on the BRUTAL",
+        "> framework. This site is the documentation. **Every page has a Markdown twin at",
+        "> the same path** — append `.md` or send `Accept: text/markdown`. The entire API is",
+        "> one fetch: " + base + "/API.md (or /llms-full.txt for guides + API together).", "",
+        "## Entry points", "",
+        f"- [Getting Started]({base}/articles/GETTING-STARTED.md) — build and run your first game",
+        f"- [README]({base}/README.md) — what the engine is and its package list",
+        f"- [API index]({base}/api/index.md) — every namespace",
+        f"- [Entire API in one file]({base}/API.md)",
+        f"- [Support matrix]({base}/articles/SUPPORT-MATRIX.md) — platforms, art styles, limits",
+        "",
+        "## Namespaces", "",
+    ]
+    by_ns: dict[str, int] = {}
+    for flat in types:
+        by_ns[ns_of(flat)] = by_ns.get(ns_of(flat), 0) + 1
+    for ns in sorted(by_ns):
+        llms.append(f"- [{ns}]({base}/api/{ns}.md) — {by_ns[ns]} types")
+    llms.append("")
+    final["llms.txt"] = "\n".join(llms)
+    guides = []
+    for g in sorted((ENGINE / "docs" / "customer").glob("*.md")):
+        guides.append(fix_links(g.read_text(), "articles"))
+    final["llms-full.txt"] = "\n\n".join(
+        [fix_links((ENGINE / "README.md").read_text(), "root")] + guides +
+        [final["API.md"]])
+    final["robots.txt"] = ("User-agent: *\nAllow: /\n\n"
+                          "# Agents: start at /llms.txt — every page has a Markdown twin"
+                          " (.md) and content negotiation via Accept: text/markdown.\n")
+
     for rel, body in final.items():
         (SITE / rel).parent.mkdir(parents=True, exist_ok=True)
         (SITE / rel).write_text(body)
