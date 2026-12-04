@@ -81,8 +81,8 @@ public sealed partial class Renderer : IDisposable
     private readonly VkFormat _colorFormat;
     private readonly VkSurfaceFormatKHR _surfaceFormat;
     private VkExtent2D _extent;
-    private VkImage[] _swapchainImages;
-    private VkImageView[] _swapchainViews;
+    private VkImage[] _swapchainImages = [];
+    private VkImageView[] _swapchainViews = [];
     private VkSwapchainKHR _swapchain;
     private VkImage _depthImage;
     private VmaAllocation _depthAllocation;
@@ -279,6 +279,7 @@ public sealed partial class Renderer : IDisposable
         _pipelineLayout = _device.CreatePipelineLayout([_textureSetLayout], [pushRange], null);
 
         InitTextureSupport();
+        Init2DSupport();
 
         // AOT-SAFE vertex input — explicit binding and attribute descriptions (see class doc).
         // All pipeline state is built per call so both pipelines get their own fresh state.
@@ -763,6 +764,8 @@ public sealed partial class Renderer : IDisposable
         _textureSetLayout.Dispose();
         // vkDestroySampler with VK_NULL_HANDLE is a no-op, so no null check is needed.
         _device.DestroySampler(_textureSampler, null);
+
+        Dispose2DSupport();
 
         _device.DestroyFence(_frameFence, null);
         _device.DestroySemaphore(_imageAvailable, null);

@@ -22,12 +22,17 @@ public sealed class Texture2D
     internal VmaAllocation Allocation = default!;
     internal VkImageView View;
     internal VkDescriptorSet Set;
+    internal VkDescriptorSet Set2DLinear;
+    internal VkDescriptorSet Set2DNearest;
 
     /// <summary>Width in texels.</summary>
     public int Width { get; internal set; }
 
     /// <summary>Height in texels.</summary>
     public int Height { get; internal set; }
+
+    /// <summary>Sampling filter for the 2D sprite path (<see cref="Renderer.SetFilter"/>). Default <see cref="TextureFilter.Linear"/>.</summary>
+    public TextureFilter Filter { get; internal set; } = TextureFilter.Linear;
 
     internal Texture2D(int width, int height)
     {
