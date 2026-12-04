@@ -27,13 +27,13 @@ VERSION="${1:-${VERSION:-0.1.0-local}}"
 OUT="${2:-engine/_nupkgs}"
 mkdir -p "$OUT"
 
-# The public API set — keep in sync with docs/customer/VERSIONING.md (21 packages).
+# The public API set — keep in sync with docs/customer/VERSIONING.md (22 packages).
 PACKAGES=(
   AmoyFeels.Core AmoyFeels.Ecs AmoyFeels.Render AmoyFeels.Input AmoyFeels.UI
   AmoyFeels.Text AmoyFeels.Story AmoyFeels.Save AmoyFeels.Time AmoyFeels.CrashLog
   AmoyFeels.Permissions AmoyFeels.Physics2D AmoyFeels.Audio AmoyFeels.Packs
   AmoyFeels.Tilemaps AmoyFeels.Animate AmoyFeels.Tween AmoyFeels.Feel
-  AmoyFeels.Settings AmoyFeels.Jobs AmoyFeels.Pathfinding
+  AmoyFeels.Settings AmoyFeels.Jobs AmoyFeels.Pathfinding AmoyFeels.GameLink
 )
 
 for p in "${PACKAGES[@]}"; do
