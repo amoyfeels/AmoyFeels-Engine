@@ -1,0 +1,258 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Brutal.Numerics;
+
+namespace Anvil.Text;
+
+/// <summary>One glyph's placement data inside a <see cref="FontAtlas"/> (atlas-space, pixels).</summary>
+internal readonly struct GlyphInfo
+{
+    /// <summary>Horizontal advance in pixels (26.6 fixed converted to float).</summary>
+    public readonly float Advance;
+    public readonly int BitmapLeft;
+    public readonly int BitmapTop;
+    public readonly int Width;
+    public readonly int Height;
+    public readonly float U0;
+    public readonly float V0;
+    public readonly float U1;
+    public readonly float V1;
+    public readonly bool HasImage;
+
+    public GlyphInfo(float advance, int bitmapLeft, int bitmapTop, int width, int height,
+        float u0, float v0, float u1, float v1, bool hasImage)
+    {
+        Advance = advance;
+        BitmapLeft = bitmapLeft;
+        BitmapTop = bitmapTop;
+        Width = width;
+        Height = height;
+        U0 = u0;
+        V0 = v0;
+        U1 = u1;
+        V1 = v1;
+        HasImage = hasImage;
+    }
+}
+
+/// <summary>
+/// A CPU-side font atlas: glyphs rasterised with FreeType into one RGBA texture.
+/// Device-agnostic — it never touches the GPU; the renderer uploads <see cref="Rgba"/>
+/// and draws the quads that <see cref="TextLayout"/> produces.
+///
+/// Coverage: ASCII 32..126 (95 glyphs). Channel layout: RGB is solid white (255) and
+/// the A channel carries glyph coverage (0 = transparent, 255 = solid) — multiply by
+/// a tint color at draw time. Glyphs are shelf-packed with 1 px transparent padding.
+/// Kerning is NOT applied (v1; see TextLayout).
+/// </summary>
+public sealed unsafe class FontAtlas : IDisposable
+{
+    internal const int FirstChar = 32;
+    internal const int LastChar = 126;
+    private const int AtlasWidth = 512;
+    private const int Padding = 1;
+
+    private nint _library;
+    private nint _face;
+    private bool _disposed;
+
+    /// <summary>Atlas width in pixels (512 for v1).</summary>
+    public int Width { get; }
+
+    /// <summary>Atlas height in pixels (power of two).</summary>
+    public int Height { get; }
+
+    /// <summary>Raw atlas pixels, RGBA8, Width*Height*4 bytes.</summary>
+    public byte[] Rgba { get; }
+
+    /// <summary>Baseline-to-baseline distance in pixels (scaled from the font's height field).</summary>
+    public float LineHeight { get; }
+
+    /// <summary>Distance from the top of a line to the baseline, in pixels.</summary>
+    internal float Ascent { get; }
+
+    /// <summary>Per-glyph placement, indexed by character - <see cref="FirstChar"/>.</summary>
+    internal GlyphInfo[] Glyphs { get; }
+
+    /// <summary>The pixel size this atlas was baked at.</summary>
+    public int PixelHeight { get; }
+
+    public FontAtlas(string fontPath, int pixelHeight)
+    {
+        if (string.IsNullOrEmpty(fontPath))
+            throw new ArgumentException("Font path must be non-empty.", nameof(fontPath));
+        if (pixelHeight <= 0)
+            throw new ArgumentOutOfRangeException(nameof(pixelHeight), pixelHeight, "Pixel height must be positive.");
+
+        // The FreeType struct views are transcribed for the LP64 ABI (see FreeTypeNative.cs).
+        if (IntPtr.Size != 8 || OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException(
+                "Anvil.Text's FreeType layer supports the LP64 ABI (macOS/Linux arm64/x64) only. " +
+                "Windows LLP64 offsets are not implemented — see FreeTypeNative.cs.");
+
+        PixelHeight = pixelHeight;
+        nint library = 0;
+        Check(FreeTypeNative.FT_Init_FreeType(&library), "FT_Init_FreeType");
+        _library = library;
+
+        try
+        {
+            nint faceHandle = 0;
+            var pathBytes = Encoding.UTF8.GetBytes(fontPath + "\0");
+            fixed (byte* pathPtr = pathBytes)
+            {
+                Check(FreeTypeNative.FT_New_Face(_library, pathPtr, 0, &faceHandle), $"FT_New_Face('{fontPath}')");
+            }
+
+            _face = faceHandle;
+
+            Check(FreeTypeNative.FT_Set_Pixel_Sizes(_face, 0, (uint)pixelHeight), "FT_Set_Pixel_Sizes");
+
+            var face = (FreeTypeNative.FaceRecView*)_face;
+            Glyphs = new GlyphInfo[LastChar - FirstChar + 1];
+
+            // Pass 1: measure every glyph and shelf-pack its destination rectangle.
+            var penX = Padding;
+            var penY = Padding;
+            var rowHeight = 0;
+            var placements = new (int X, int Y)[Glyphs.Length];
+
+            for (var c = FirstChar; c <= LastChar; c++)
+            {
+                LoadChar(c);
+                var slot = (FreeTypeNative.GlyphSlotView*)face->Glyph;
+                var w = (int)slot->BitmapWidth;
+                var h = (int)slot->BitmapRows;
+
+                if (w + 2 * Padding > AtlasWidth)
+                    throw new NotSupportedException(
+                        $"Glyph '{(char)c}' is {w}px wide at pixel height {pixelHeight}; wider than the {AtlasWidth}px atlas.");
+
+                if (penX + w + Padding > AtlasWidth)
+                {
+                    penX = Padding;
+                    penY += rowHeight + Padding;
+                    rowHeight = 0;
+                }
+
+                placements[c - FirstChar] = (penX, penY);
+                penX += w + Padding;
+                rowHeight = Math.Max(rowHeight, h);
+            }
+
+            var neededHeight = penY + rowHeight + Padding;
+            var height = 64;
+            while (height < neededHeight)
+                height <<= 1;
+
+            Width = AtlasWidth;
+            Height = height;
+            Rgba = new byte[Width * Height * 4];
+
+            // Metrics: scale font-unit values to pixels (fallback for non-scalable faces).
+            var unitsPerEm = face->UnitsPerEm;
+            if (unitsPerEm > 0)
+            {
+                Ascent = face->Ascender * (float)pixelHeight / unitsPerEm;
+                LineHeight = face->Height * (float)pixelHeight / unitsPerEm;
+            }
+            else
+            {
+                Ascent = pixelHeight * 0.8f;
+                LineHeight = pixelHeight * 1.2f;
+            }
+
+            // Pass 2: rasterise again and blit each glyph into its rectangle.
+            for (var c = FirstChar; c <= LastChar; c++)
+            {
+                LoadChar(c);
+                var slot = (FreeTypeNative.GlyphSlotView*)face->Glyph;
+                var w = (int)slot->BitmapWidth;
+                var h = (int)slot->BitmapRows;
+                var (dx, dy) = placements[c - FirstChar];
+
+                Blit(slot, dx, dy, w, h);
+
+                Glyphs[c - FirstChar] = new GlyphInfo(
+                    advance: slot->AdvanceX / 64f,
+                    bitmapLeft: slot->BitmapLeft,
+                    bitmapTop: slot->BitmapTop,
+                    width: w,
+                    height: h,
+                    u0: dx / (float)Width,
+                    v0: dy / (float)Height,
+                    u1: (dx + w) / (float)Width,
+                    v1: (dy + h) / (float)Height,
+                    hasImage: w > 0 && h > 0);
+            }
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private void LoadChar(int c) =>
+        Check(FreeTypeNative.FT_Load_Char(_face, c, FreeTypeNative.LoadRender), $"FT_Load_Char('{(char)c}')");
+
+    private void Blit(FreeTypeNative.GlyphSlotView* slot, int dx, int dy, int w, int h)
+    {
+        if (w == 0 || h == 0)
+            return;
+
+        var mode = slot->BitmapPixelMode;
+        if (mode != FreeTypeNative.PixelModeGray && mode != FreeTypeNative.PixelModeMono)
+            throw new NotSupportedException($"Unsupported FreeType pixel mode {mode}; expected GRAY or MONO.");
+
+        var buffer = slot->BitmapBuffer;
+        var pitch = slot->BitmapPitch; // signed: rows go down via +pitch for either sign
+        var numGrays = slot->BitmapNumGrays;
+
+        for (var y = 0; y < h; y++)
+        {
+            var row = buffer + (nint)y * pitch;
+            for (var x = 0; x < w; x++)
+            {
+                int coverage = mode == FreeTypeNative.PixelModeMono
+                    ? ((row[x >> 3] >> (7 - (x & 7))) & 1) * 255
+                    : row[x];
+
+                // GRAY coverage is 0..num_grays-1 (256 in practice); scale defensively.
+                if (numGrays > 1 && numGrays != 256)
+                    coverage = coverage * 255 / (numGrays - 1);
+
+                var i = ((dy + y) * Width + dx + x) * 4;
+                Rgba[i] = 255;
+                Rgba[i + 1] = 255;
+                Rgba[i + 2] = 255;
+                Rgba[i + 3] = (byte)Math.Clamp(coverage, 0, 255);
+            }
+        }
+    }
+
+    private static void Check(int error, string what)
+    {
+        if (error != 0)
+            throw new InvalidOperationException($"{what} failed with FreeType error {error}.");
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+
+        if (_face != 0)
+        {
+            FreeTypeNative.FT_Done_Face(_face);
+            _face = 0;
+        }
+
+        if (_library != 0)
+        {
+            FreeTypeNative.FT_Done_FreeType(_library);
+            _library = 0;
+        }
+    }
+}
