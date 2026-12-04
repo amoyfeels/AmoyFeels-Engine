@@ -2,6 +2,11 @@
 
 ## Fixed direction (decided)
 
+**Product stack:** customer (game developers) → **AmoyFeels Engine** (our product;
+`Anvil.*` code name today — rename is a find/replace) → BRUTAL framework (upstream
+`Ahwoo.Brutal.*`). The engine is a product with customers, not an internal tool —
+API stability, docs, licensing clarity and support boundaries all follow from that.
+
 - **Offline single-player games only.** No netcode, no multiplayer architecture,
   no server-authoritative thinking. (`Anvil.Net` stays in-tree, frozen.)
 - **2D only. No 3D.** Sprites, tilemaps, 2D physics.
