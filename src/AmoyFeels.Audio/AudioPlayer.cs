@@ -30,12 +30,17 @@ public sealed class AudioPlayer : IDisposable
     readonly List<AlBuffer> _buffers = [];
     readonly AlSource[] _sources = new AlSource[SourcePoolSize];
     int _nextSource;
+    readonly AudioBusses _busses;
+    readonly float[] _sourceBase = new float[SourcePoolSize];
+    readonly AudioBus[] _sourceBus = new AudioBus[SourcePoolSize];
     bool _disposed;
 
     /// <summary>Opens the default output device and makes its context current.</summary>
+    /// <param name="busses">Shared volume table; pass the same instance to <see cref="MusicPlayer"/>.</param>
     /// <exception cref="InvalidOperationException">No audio device is available.</exception>
-    public AudioPlayer()
+    public AudioPlayer(AudioBusses? busses = null)
     {
+        _busses = busses ?? new AudioBusses();
         try
         {
             _device = Alc.OpenDevice();
@@ -130,18 +135,25 @@ public sealed class AudioPlayer : IDisposable
     }
 
     /// <summary>Fire-and-forget playback on the next pooled source (steals the slot if busy).</summary>
-    public void Play(SoundHandle sound, float volume = 1f)
+    /// <param name="sound">The loaded sound.</param>
+    /// <param name="volume">Per-play volume 0..1 (clamped).</param>
+    /// <param name="bus">Mixing bus; effective gain = volume × bus × master.</param>
+    public void Play(SoundHandle sound, float volume = 1f, AudioBus bus = AudioBus.Sfx)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var source = _sources[_nextSource];
+        var slot = _nextSource;
+        var source = _sources[slot];
         _nextSource = (_nextSource + 1) % _sources.Length;
+
+        _sourceBase[slot] = Math.Clamp(volume, 0f, 1f);
+        _sourceBus[slot] = bus;
 
         if (source.State == AlSourceState.Playing)
             source.Stop();
 
         source.Buffer = GetBuffer(sound);
-        source.Gain = Math.Clamp(volume, 0f, 1f);
+        source.Gain = _busses.Effective(_sourceBase[slot], bus);
         source.Play();
     }
 
@@ -170,6 +182,33 @@ public sealed class AudioPlayer : IDisposable
         foreach (var source in _sources)
             if (source.State == AlSourceState.Playing)
                 source.Stop();
+    }
+
+    /// <summary>
+    /// Sets a shared bus volume (clamped 0..1) and re-applies gains to sources that are
+    /// currently playing — a running sound ducks live when a bus turns down.
+    /// </summary>
+    public void SetBusVolume(AudioBus bus, float volume)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _busses.SetVolume(bus, volume);
+        RefreshSourceGains();
+    }
+
+    /// <summary>Gets a bus volume (0..1).</summary>
+    public float GetBusVolume(AudioBus bus) => _busses.GetVolume(bus);
+
+    /// <summary>The exact gain <see cref="Play"/> applies: baseVolume × bus × master (verification seam).</summary>
+    public float EffectiveGain(float baseVolume, AudioBus bus) => _busses.Effective(baseVolume, bus);
+
+    /// <summary>The shared volume table — pass the same instance to <see cref="MusicPlayer"/>.</summary>
+    public AudioBusses Busses => _busses;
+
+    void RefreshSourceGains()
+    {
+        for (var i = 0; i < _sources.Length; i++)
+            if (_sources[i].State == AlSourceState.Playing)
+                _sources[i].Gain = _busses.Effective(_sourceBase[i], _sourceBus[i]);
     }
 
     public void Dispose()

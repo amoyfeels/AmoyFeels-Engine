@@ -43,6 +43,9 @@ sealed class Selftest
     string? _animStart;   // flipbook sample at stick start (animation-advance marker)
     float _shakeStart;     // pickup moment in real seconds (shake-decay marker)
 
+    /// <summary>M7-2: optional audio probe invoked in phase 10 (set by the game; asserts buses + music).</summary>
+    public Action? AudioProbe { get; set; }
+
     public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub,
         Func<string> sceneName, Func<int> menuFocus, Func<bool> isPaused, Func<int, string> slotPath,
         Func<float> gameplayDelta, Func<float> uiDelta, Func<string?> lastCrashReport,
@@ -109,6 +112,13 @@ sealed class Selftest
             case 9:
                 WrapUp();
                 break;
+
+            case 10: // M7-2: audio buses + music probe (injected via AudioProbe), then wrap up
+                Console.WriteLine($"selftest: audio probe phase (delegate set: {AudioProbe is not null})");
+                AudioProbe?.Invoke();
+                Go(9);
+                break;
+
             default:
                 break; // done: the main loop exits via the quit command
         }
@@ -566,7 +576,7 @@ sealed class Selftest
                 {
                     Console.WriteLine($"selftest: crash report written: {Path.GetFileName(report)}");
                     Console.WriteLine("selftest: game survived panic (catch path, still running)");
-                    Go(9);
+                    Go(10); // M7-2: detour through the audio probe (case 10) before WrapUp
                     _wait = 10;
                 }
                 else if (BudgetExceeded(10f))

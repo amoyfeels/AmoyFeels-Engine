@@ -237,4 +237,57 @@ static class Art
     }
 
     static float Lerp(float a, float b, float t) => a + (b - a) * t;
+
+    /// <summary>
+    /// M7-2: a 2-second seamless music loop as WAV bytes (16-bit mono, 44.1 kHz).
+    /// "calm" = soft A-chord (220/264/330 Hz), "upbeat" = brighter chord (440/528/660 Hz)
+    /// with a 4 Hz tremolo. Every component completes whole cycles in the 2 s window
+    /// (2 s × 220 Hz = 440 cycles, 2 s × 4 Hz = 8), so the loop point is click-free by
+    /// construction — the amplitude at sample 0 equals the amplitude at the end.
+    /// </summary>
+    public static byte[] MusicWav(string kind)
+    {
+        var sampleRate = 44100;
+        var count = (int)(sampleRate * 2f);
+        var pcm = new byte[count * 2];
+        var upbeat = kind == "upbeat";
+        ReadOnlySpan<float> freqs = upbeat ? [440f, 528f, 660f] : [220f, 264f, 330f];
+        var amp = upbeat ? 0.12f : 0.14f;
+
+        for (var i = 0; i < count; i++)
+        {
+            var t = i / (float)sampleRate;
+            var s = 0f;
+            foreach (var f in freqs)
+                s += MathF.Sin(2f * MathF.PI * f * t);
+            if (upbeat)
+                s *= 0.6f + 0.4f * MathF.Sin(2f * MathF.PI * 4f * t);
+            var v = (short)(Math.Clamp(s * amp, -1f, 1f) * short.MaxValue);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i * 2, 2), v);
+        }
+
+        return WavWrap(pcm, sampleRate);
+    }
+
+    /// <summary>Wraps raw PCM in a minimal 44-byte RIFF/WAVE header (16-bit mono).</summary>
+    static byte[] WavWrap(byte[] pcm, int sampleRate)
+    {
+        var wav = new byte[44 + pcm.Length];
+        var w = wav.AsSpan();
+        "RIFF"u8.CopyTo(w);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(w[4..], 36 + pcm.Length);
+        "WAVE"u8.CopyTo(w[8..]);
+        "fmt "u8.CopyTo(w[12..]);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(w[16..], 16);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(w[20..], 1); // PCM
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(w[22..], 1); // mono
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(w[24..], sampleRate);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(w[28..], sampleRate * 2);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(w[32..], 2);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(w[34..], 16);
+        "data"u8.CopyTo(w[36..]);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(w[40..], pcm.Length);
+        pcm.CopyTo(wav[44..]);
+        return wav;
+    }
 }

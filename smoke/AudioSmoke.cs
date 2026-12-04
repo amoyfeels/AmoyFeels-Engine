@@ -5,6 +5,7 @@
  * (intended to be audible on the speakers), positions the listener, round-trips a
  * synthesised 16-bit mono PCM WAV through LoadWav, stops everything and disposes.
  * If no audio device exists, prints the message and exits 0 with SKIPPED.
+ * (M7-2: regression target for the bus-system changes in AudioPlayer.)
  */
 #:project ../src/AmoyFeels.Audio/AmoyFeels.Audio.csproj
 
