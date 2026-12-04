@@ -35,6 +35,7 @@
     <span class="pill">SDK feed: amoyfeels-local ✓</span>
     {#if ready && !ui.simulated && ui.attached}
       <span class="pill live">● Live — {ui.attached.name} :{ui.attached.port}</span>
+      <button class="detach" onclick={() => (ui.attached = null)}>Detach</button>
     {:else if ready && ui.simulated}
       <span class="pill sim">● Simulated</span>
     {:else}
@@ -85,6 +86,11 @@
   }
   .pill.live { color: var(--ok); border-color: var(--ok); }
   .pill.sim { color: var(--warn); border-color: var(--warn); }
+  .detach {
+    background: none; border: 1px solid var(--line); border-radius: 20px;
+    padding: 2px 10px; font-size: 11px; color: var(--dim); cursor: pointer;
+  }
+  .detach:hover { color: var(--warn); border-color: var(--warn); }
   .body { display: flex; flex: 1; min-height: 0; }
   .sidebar {
     width: 190px; border-right: 1px solid var(--line);
