@@ -66,7 +66,7 @@ public sealed class AppWindow : IDisposable
     /// </summary>
     public event Action<GlfwKey, int, int, int, int>? OnKey;
 
-    /// <summary>Polls OS events and refreshes <see cref="Input" /> state. Call once per frame.</summary>
+    /// <summary>Polls OS events and refreshes <see cref="InputState" /> state. Call once per frame.</summary>
     public void PollEvents()
     {
         Glfw.PollEvents();

@@ -5,9 +5,11 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Anvil.Core/Anvil.Core.csproj" />
-    <ProjectReference Include="../Anvil.Ecs/Anvil.Ecs.csproj" />
     <ProjectReference Include="../Anvil.Render/Anvil.Render.csproj" />
-    <ProjectReference Include="../Anvil.Physics/Anvil.Physics.csproj" />
+    <ProjectReference Include="../Anvil.Input/Anvil.Input.csproj" />
+    <ProjectReference Include="../Anvil.Text/Anvil.Text.csproj" />
+    <ProjectReference Include="../Anvil.Story/Anvil.Story.csproj" />
+    <ProjectReference Include="../Anvil.Physics2D/Anvil.Physics2D.csproj" />
     <ProjectReference Include="../Anvil.Audio/Anvil.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
