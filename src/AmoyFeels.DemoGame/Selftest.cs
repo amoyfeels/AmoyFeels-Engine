@@ -75,6 +75,13 @@ sealed class Selftest
         _realSeconds = realSeconds;
         _crashDir = crashDir;
         _stats = stats;
+        // Pin the mouse to a widget-free corner for the whole run: UiContext moves
+        // focus on hover, so a real cursor resting over a menu button (Quit, say)
+        // force-pins focus and drowns every injected edge. The injected position
+        // overrides the window's — the suite is deterministic wherever the user's
+        // cursor happens to be. (Live-caught: focus stuck at 3 from frame 1 with the
+        // cursor parked over Quit; a hover sweep restored normal navigation.)
+        _hub.InjectMousePosition(new float2(0, 0));
     }
 
     public void Update(float dt)

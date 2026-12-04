@@ -19,6 +19,8 @@ namespace AmoyFeels.GameLink;
 /// <item><c>GET /logs?since=N</c> → {"entries":[{seq,t,level,msg}]} (ring buffer, monotonic seq)</item>
 /// <item><c>GET /commands</c> → {"verbs":[{name,help,usage}]}</item>
 /// <item><c>POST /console</c> body {"cmd":"music calm"} → {"ok","output"}</item>
+/// <item><c>GET /world?since=N</c> → {"seq","total","entities":[{id,name,parent,components}]} (rows capped at 1024; since == seq → empty list = unchanged)</item>
+/// <item><c>POST /world/field</c> body {"entity","type","field","value"} → {"ok","output"|"error"} (marshalled like /console)</item>
 /// </list>
 ///
 /// Threading contract: handlers and the stats poll run on the link's HTTP thread
@@ -36,10 +38,13 @@ namespace AmoyFeels.GameLink;
 public sealed class LinkServer : IDisposable
 {
     private const int RingCapacity = 512;
+    private const int EntityCap = 1024;
 
     private readonly LinkOptions _options;
     private readonly Func<StatsSnapshot>? _stats;
     private readonly VerbRegistry _verbs;
+    private readonly Func<WorldInfo>? _world;
+    private readonly InspectRegistry? _inspect;
     private readonly object _logGate = new();
     private readonly LogEntry[] _ring = new LogEntry[RingCapacity];
     private long _logSeq;
@@ -50,11 +55,14 @@ public sealed class LinkServer : IDisposable
     private string? _discoveryPath;
     private string _token;
 
-    public LinkServer(LinkOptions options, Func<StatsSnapshot>? statsPoll = null, VerbRegistry? verbs = null)
+    public LinkServer(LinkOptions options, Func<StatsSnapshot>? statsPoll = null, VerbRegistry? verbs = null,
+        Func<WorldInfo>? worldPoll = null, InspectRegistry? inspect = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _stats = statsPoll;
         _verbs = verbs ?? new VerbRegistry();
+        _world = worldPoll;
+        _inspect = inspect;
         _token = options.Token ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     }
 
@@ -283,6 +291,135 @@ public sealed class LinkServer : IDisposable
                 });
                 return;
             }
+            case "/world":
+            {
+                long since = 0;
+                var q = req.QueryString["since"];
+                if (q is not null)
+                    long.TryParse(q, out since);
+                var world = _world?.Invoke() ?? new WorldInfo();
+                var unchanged = since != 0 && since == world.Seq;
+                var rows = world.Entities;
+                WriteJson(ctx, 200, w =>
+                {
+                    w.WriteNumber("seq", world.Seq);
+                    w.WriteNumber("total", rows.Count);
+                    w.WritePropertyName("entities");
+                    w.WriteStartArray();
+                    if (!unchanged)
+                    {
+                        var cap = Math.Min(rows.Count, EntityCap);
+                        for (var i = 0; i < cap; i++)
+                        {
+                            var e = rows[i];
+                            w.WriteStartObject();
+                            w.WriteNumber("id", e.Id);
+                            w.WriteString("name", e.Name);
+                            w.WriteNumber("parent", e.Parent);
+                            w.WritePropertyName("components");
+                            w.WriteStartArray();
+                            if (_inspect is not null)
+                            {
+                                foreach (var c in _inspect.DescribeEntity(e.Id))
+                                {
+                                    w.WriteStartObject();
+                                    w.WriteString("type", c.TypeName);
+                                    w.WritePropertyName("fields");
+                                    w.WriteStartArray();
+                                    foreach (var f in c.Fields)
+                                    {
+                                        w.WriteStartObject();
+                                        w.WriteString("name", f.Name);
+                                        w.WriteString("kind", InspectRegistry.KindName(f.Kind));
+                                        w.WriteString("value", f.Value);
+                                        w.WriteBoolean("writable", f.Writable);
+                                        w.WriteEndObject();
+                                    }
+                                    w.WriteEndArray();
+                                    w.WriteEndObject();
+                                }
+                            }
+                            w.WriteEndArray();
+                            w.WriteEndObject();
+                        }
+                    }
+                    w.WriteEndArray();
+                });
+                return;
+            }
+            case "/world/field":
+            {
+                if (!string.Equals(req.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+                {
+                    WriteJson(ctx, 405, w =>
+                    {
+                        w.WriteBoolean("ok", false);
+                        w.WriteString("error", "POST required");
+                    });
+                    return;
+                }
+                if (_inspect is null)
+                {
+                    WriteJson(ctx, 501, w =>
+                    {
+                        w.WriteBoolean("ok", false);
+                        w.WriteString("error", "inspection not enabled");
+                    });
+                    return;
+                }
+                int entity = 0;
+                string? type = null, field = null, value = null;
+                try
+                {
+                    using var body = JsonDocument.Parse(req.InputStream);
+                    var root = body.RootElement;
+                    if (root.TryGetProperty("entity", out var en))
+                        entity = en.GetInt32();
+                    if (root.TryGetProperty("type", out var t))
+                        type = t.GetString();
+                    if (root.TryGetProperty("field", out var fl))
+                        field = fl.GetString();
+                    if (root.TryGetProperty("value", out var v))
+                        value = v.GetString();
+                }
+                catch (Exception) when (req.InputStream.CanRead)
+                {
+                    // malformed body / wrong token types → the 400 below
+                }
+                if (type is null || field is null || value is null)
+                {
+                    WriteJson(ctx, 400, w =>
+                    {
+                        w.WriteBoolean("ok", false);
+                        w.WriteString("error", "body must be {\"entity\":N,\"type\":\"...\",\"field\":\"...\",\"value\":\"...\"}");
+                    });
+                    return;
+                }
+                var inspect = _inspect;
+                var ok = false;
+                var setErr = "not executed";
+                var ran = RunOnGameThread(
+                    () => { ok = inspect.SetField(entity, type!, field!, value!, out var e); setErr = e; },
+                    out var marshalErr);
+                if (!ran)
+                {
+                    WriteJson(ctx, 200, w =>
+                    {
+                        w.WriteBoolean("ok", false);
+                        w.WriteString("error", marshalErr);
+                    });
+                    return;
+                }
+                WriteJson(ctx, 200, w =>
+                {
+                    w.WriteBoolean("ok", ok);
+                    if (ok)
+                        w.WriteString("output", $"{type}.{field} = {value}");
+                    else
+                        w.WriteString("error", setErr);
+                });
+                return;
+            }
             case "/console":
             {
                 if (!string.Equals(req.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
@@ -355,6 +492,47 @@ public sealed class LinkServer : IDisposable
         return ok;
     }
 
+    /// <summary>Runs an action on the game thread via <see cref="LinkOptions.Marshal"/> (inline when unset).</summary>
+    private bool RunOnGameThread(Action action, out string error)
+    {
+        if (_options.Marshal is null)
+        {
+            try
+            {
+                action();
+                error = string.Empty;
+                return true;
+            }
+            catch (Exception e)
+            {
+                error = e.Message;
+                return false;
+            }
+        }
+
+        var captured = string.Empty;
+        var done = new ManualResetEventSlim(false);
+        _options.Marshal(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                captured = e.Message;
+            }
+            done.Set();
+        });
+        if (!done.Wait(CommandTimeout))
+        {
+            error = "command timed out (game did not pump the link queue)";
+            return false;
+        }
+        error = captured;
+        return true;
+    }
+
     private bool Authorized(HttpListenerRequest req)
     {
         var header = req.Headers["X-GameLink-Token"];
@@ -363,30 +541,47 @@ public sealed class LinkServer : IDisposable
 
     private static void WriteJson(HttpListenerContext ctx, int status, Action<Utf8JsonWriter> write)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(4096);
-        try
+        // Pooled buffer, grown on overflow (a big /world payload must not die on a
+        // non-expandable MemoryStream — caught live, fixed here; see the smoke's
+        // "world: large payload" regression check). The write lambdas are pure
+        // serializers, so a retry is safe.
+        var size = 4096;
+        while (true)
         {
-            using var ms = new MemoryStream(buffer, 0, buffer.Length, writable: true, publiclyVisible: true);
-            using (var w = new Utf8JsonWriter(ms))
+            var buffer = ArrayPool<byte>.Shared.Rent(size);
+            try
             {
-                w.WriteStartObject();
-                write(w);
-                w.WriteEndObject();
+                using var ms = new MemoryStream(buffer, 0, buffer.Length, writable: true, publiclyVisible: true);
+                try
+                {
+                    using (var w = new Utf8JsonWriter(ms))
+                    {
+                        w.WriteStartObject();
+                        write(w);
+                        w.WriteEndObject();
+                    }
+                }
+                catch (NotSupportedException) when (size < 1 << 20)
+                {
+                    size *= 4; // "Memory stream is not expandable" — retry bigger
+                    continue;
+                }
+                ctx.Response.StatusCode = status;
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                ctx.Response.ContentEncoding = Encoding.UTF8;
+                ctx.Response.KeepAlive = true; // loopback probes reuse the connection
+                // Position, not Length: a MemoryStream over a rented segment has
+                // Length == segment size; Position is what the writer actually wrote.
+                var len = (int)ms.Position;
+                ctx.Response.ContentLength64 = len;
+                ctx.Response.OutputStream.Write(buffer, 0, len);
+                ctx.Response.Close();
+                return;
             }
-            ctx.Response.StatusCode = status;
-            ctx.Response.ContentType = "application/json; charset=utf-8";
-            ctx.Response.ContentEncoding = Encoding.UTF8;
-            ctx.Response.KeepAlive = true; // loopback probes reuse the connection
-            // Position, not Length: a MemoryStream over a rented segment has
-            // Length == segment size; Position is what the writer actually wrote.
-            var len = (int)ms.Position;
-            ctx.Response.ContentLength64 = len;
-            ctx.Response.OutputStream.Write(buffer, 0, len);
-            ctx.Response.Close();
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
     }
 

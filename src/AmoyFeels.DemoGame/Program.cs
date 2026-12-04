@@ -104,6 +104,12 @@ sealed class Game : IDisposable
     LinkServer? _link;
     readonly Queue<Action> _linkQueue = new();
 
+    // P1 editor panels: link-driven play/pause + update accounting. `pause`/`resume` set
+    // _linkPaused, which the loop ORs into the gameplay clock's Paused drive (the pause
+    // menu and the panel share the channel); `step` and live updates advance _gameUpdates.
+    bool _linkPaused;
+    long _gameUpdates;
+
     // Scene transitions (AmoyFeels.Feel): cover -> midpoint switch -> reveal, advanced on
     // the ui clock so they finish while gameplay is paused. Kind is set by `transition <kind>`.
     TransitionController? _transition;
@@ -283,7 +289,41 @@ sealed class Game : IDisposable
             var p = SplitArgs(a);
             return StressCore(p.Length > 0 ? p[0] : "2000");
         });
+        linkVerbs.Register("scene", "scene <vn|sandbox|menu|stress>", "Switch scene (same seam as the in-game console)", a =>
+        {
+            var name = a.Length > 0 ? a : "vn";
+            TransitionTo(name);
+            return $"scene: switching to {name}";
+        });
         linkVerbs.Register("quit", "quit", "Close the game", _ => QuitCore());
+
+        // P1 editor panels: time-control verbs over the REAL gameplay clock. pause/resume
+        // drive the same per-frame channel the pause menu does (see _gameplay.Paused in the
+        // loop); timescale feeds _userTimeScale, which the hit-stop logic restores to.
+        TimeVerbs.Register(linkVerbs, new TimeControl
+        {
+            State = () => new TimeState
+            {
+                Paused = _linkPaused || _pause!.IsOpen,
+                Scale = _userTimeScale,
+                Updates = _gameUpdates,
+                Total = _gameplay!.Total,
+                TotalUnscaled = _gameplay!.TotalUnscaled,
+            },
+            SetPaused = v => _linkPaused = v,
+            SetScale = v => _userTimeScale = v,
+            Step = StepGameplay,
+        });
+
+        // P1 editor panels: world introspection — describers over the demo's scene
+        // objects (the demo is ECS-free; ids are the sandbox's stable object indices).
+        var inspect = new InspectRegistry();
+        inspect.Register("Transform", id => ProbeDescribe(id, "Transform"),
+            (id, field, value) => ProbeSet(id, "Transform", field, value));
+        inspect.Register("Sprite2D", id => ProbeDescribe(id, "Sprite2D"),
+            (id, field, value) => ProbeSet(id, "Sprite2D", field, value));
+        inspect.Register("PhysicsBody", id => ProbeDescribe(id, "PhysicsBody"),
+            (id, field, value) => ProbeSet(id, "PhysicsBody", field, value));
 
         _link = new LinkServer(new LinkOptions
         {
@@ -291,7 +331,7 @@ sealed class Game : IDisposable
             Name = "AmoyFeels DemoGame",
             Version = "0.1.0",
             Marshal = a => { lock (_linkQueue) _linkQueue.Enqueue(a); },
-        }, PollLinkStats, linkVerbs);
+        }, PollLinkStats, linkVerbs, PollWorldInfo, inspect);
         _link.Start();
         if (_link.Running)
             Console.WriteLine($"gamelink: http://127.0.0.1:{_link.Port}/ (token {_link.Token})");
@@ -401,7 +441,7 @@ sealed class Game : IDisposable
                 _gameplay!.TimeScale = _userTimeScale;
             }
 
-            _gameplay.Paused = _pause!.IsOpen;
+            _gameplay.Paused = _pause!.IsOpen || _linkPaused;
             if (_sandbox is { } sand && sand.Score > _lastScore)
             {
                 _lastScore = sand.Score;
@@ -429,7 +469,12 @@ sealed class Game : IDisposable
             if (_pause.IsOpen)
                 _pause.Update(_ui!.Delta); // menus animate on the ui clock while gameplay is frozen
             else
-                _scene!.Update(ReferenceEquals(_scene, _menu) ? _ui!.Delta : _gameplay!.Delta);
+            {
+                var sceneDt = ReferenceEquals(_scene, _menu) ? _ui!.Delta : _gameplay!.Delta;
+                if (!ReferenceEquals(_scene, _menu) && sceneDt > 0f)
+                    _gameUpdates++; // `time`/step accounting: updates that advanced game time
+                _scene!.Update(sceneDt);
+            }
             _selftest?.Update(_time!.Real.Delta);
 
             var drawStart = Stopwatch.GetTimestamp();
@@ -670,6 +715,38 @@ sealed class Game : IDisposable
         s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>GameLink /stats poll: renderer + scene counters + GC, filled explicitly (no reflection).</summary>
+    // ---- world introspection (P1 editor panels) ---------------------------------
+
+    IEnumerable<FieldDesc> ProbeDescribe(int id, string typeName) =>
+        _scene is IWorldProbe probe ? probe.Describe(id, typeName) : Array.Empty<FieldDesc>();
+
+    void ProbeSet(int id, string typeName, string field, string value)
+    {
+        if (_scene is IWorldProbe probe)
+            probe.SetField(id, typeName, field, value); // throws ArgumentException to reject
+    }
+
+    WorldInfo PollWorldInfo()
+    {
+        var info = new WorldInfo { Seq = (int)_gameUpdates };
+        if (_scene is IWorldProbe probe)
+            probe.ListEntities(info.Entities);
+        return info;
+    }
+
+    // Frame-advance for the panel's step control: n fixed 1/60 updates of the scene,
+    // counted like live updates. Runs inside the link pump (main thread, pre-draw), so
+    // the next frame already shows the stepped result.
+    void StepGameplay(int n)
+    {
+        const float FixedStep = 1f / 60f;
+        for (var i = 0; i < n; i++)
+        {
+            _scene!.Update(FixedStep);
+            _gameUpdates++;
+        }
+    }
+
     StatsSnapshot PollLinkStats()
     {
         GetSceneCounts(out var entities, out var bodies, out var particles);
