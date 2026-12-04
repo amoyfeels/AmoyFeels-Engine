@@ -39,7 +39,21 @@ public static class Log
         LogSystem.Initialize(builder =>
         {
             builder.SetMinimumLevel(LogLevel.Trace);
+            // Third-party TRACE/DEBUG spam (GLFW window events, SDL/SDL_mixer ticks) floods logs —
+            // ~140k lines per run drown the engine's own messages. Raise just those noisy upstream
+            // categories to Warning; engine categories keep full Trace visibility. Engine-side
+            // filter (no upstream patch). The console prints them as "Glfw"/"SdlMixer" but the
+            // underlying categories are the Brutal.* namespaces, so match on the fragment to be
+            // robust to the exact bridge name. Tune here if a quieted category needs traces back.
+            builder.AddFilter((category, level) =>
+                level >= LogLevel.Warning || !IsNoisyThirdParty(category));
             builder.AddConsole();
         });
     }
+
+    /// <summary>True for the chatty third-party categories we quiet to Warning.</summary>
+    private static bool IsNoisyThirdParty(string? category) =>
+        category is not null &&
+        (category.Contains("Glfw", StringComparison.OrdinalIgnoreCase) ||
+         category.Contains("Sdl", StringComparison.OrdinalIgnoreCase));
 }

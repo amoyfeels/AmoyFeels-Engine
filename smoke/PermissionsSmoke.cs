@@ -84,6 +84,15 @@ foreach (var kind in allKinds)
         $"unsupported.Request({kind}) == Unavailable, no prompt, no link");
 }
 
+// ---- 4. Ship honesty invariant: a backend never claims a grant it did not verify ----
+// Windows/Linux ship with UnsupportedPermissionBackend; a false "granted" would silently
+// hide a real permission problem from players, so it must never return Granted for any kind.
+foreach (var kind in allKinds)
+{
+    Check(unsupported.Query(kind) != PermissionStatus.Granted, $"ship honesty: Query({kind}) never claims Granted");
+    Check(unsupported.Request(kind).Status != PermissionStatus.Granted, $"ship honesty: Request({kind}) never claims Granted");
+}
+
 if (failures == 0)
 {
     Console.WriteLine("PermissionsSmoke OK");

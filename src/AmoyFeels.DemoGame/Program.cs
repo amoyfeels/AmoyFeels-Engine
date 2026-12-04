@@ -21,6 +21,7 @@
 //   ANVIL_SELFTEST=1 ./with-vulkan.sh dotnet run --project engine/src/AmoyFeels.DemoGame
 
 using System.Diagnostics;
+using System.Globalization;
 using AmoyFeels;
 using AmoyFeels.CrashLog;
 using AmoyFeels.DemoGame;
@@ -490,7 +491,7 @@ sealed class Game : IDisposable
             if (_hudVisible && _overlay is { } overlay)
             {
                 overlay.Begin("AmoyFeels — HUD");
-                overlay.Text($"FPS {_smoothedFps:F0}   frame {_time!.Real.Delta * 1000f:F2} ms");
+                overlay.Text(string.Create(CultureInfo.InvariantCulture, $"FPS {_smoothedFps:F0}   frame {_time!.Real.Delta * 1000f:F2} ms"));
                 overlay.Text($"time gameplay x{_gameplay!.TimeScale:F2}{(_gameplay.Paused ? " PAUSED" : "")}   ui x1");
                 if (_panicMessage is { } panicLine)
                     overlay.Text($"PANICKED: {panicLine} — see crash-reports");
@@ -639,8 +640,8 @@ sealed class Game : IDisposable
         }
 
         _sandbox!.SetGravity(gy);
-        _console?.Print($"sandbox gravity set to (0, {gy:F2}, 0)");
-        Log.Info($"gravity: y={gy:F2}");
+        _console?.Print(string.Create(CultureInfo.InvariantCulture, $"sandbox gravity set to (0, {gy:F2}, 0)"));
+        Log.Info(string.Create(CultureInfo.InvariantCulture, $"gravity: y={gy:F2}"));
     }
 
     [TerminalAction("spawn", "Drop n coins near the sandbox player: spawn <count>")]
@@ -798,9 +799,9 @@ sealed class Game : IDisposable
         }
 
         _userTimeScale = s;
-        _console?.Print($"gameplay time scale x{s:F2}");
-        Log.Info($"time scale: {s:F2}");
-        Trace($"time scale: {s:F2}");
+        _console?.Print(string.Create(CultureInfo.InvariantCulture, $"gameplay time scale x{s:F2}"));
+        Log.Info(string.Create(CultureInfo.InvariantCulture, $"time scale: {s:F2}"));
+        Trace(string.Create(CultureInfo.InvariantCulture, $"time scale: {s:F2}"));
     }
 
     [TerminalAction("panic", "Deliberate panic to prove crash reporting: panic <reason>")]
@@ -905,7 +906,7 @@ sealed class Game : IDisposable
         v = Math.Clamp(v, 0f, 1f);
         _audio?.SetBusVolume(b, v);
         _music?.SetBusVolume(b, v);
-        return $"volume: {bus.ToLowerInvariant()} = {v:F1}";
+        return string.Create(CultureInfo.InvariantCulture, $"volume: {bus.ToLowerInvariant()} = {v:F1}");
     }
 
     [TerminalAction("music", "Play music: music <off|calm|upbeat>")]

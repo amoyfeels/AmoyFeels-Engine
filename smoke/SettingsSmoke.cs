@@ -133,6 +133,16 @@ try
     Check(fixedUp.TextSpeed == 40f && fixedUp.WindowWidth == 1280 && fixedUp.Language == "en" && fixedUp.MasterVolume == 1f,
         "stability: invalid values saved as defaults, volume clamped");
 
+    // ---- cross-platform config-dir contract (ship: paths must be OS-agnostic) ----
+    // Locks that SettingsStore picks the OS-appropriate config root via SpecialFolder, not a
+    // hardcoded path, so Windows/Linux ship builds write settings where the platform expects.
+    var cfg = SettingsStore.DefaultConfigDirectory("SmokeApp");
+    var expectedRoot = (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+    Check(cfg == Path.Combine(expectedRoot, "SmokeApp"),
+        $"config dir is the OS-appropriate root (got {cfg})");
+
     Console.WriteLine($"SettingsSmoke OK ({checks} checks)");
 }
 finally
