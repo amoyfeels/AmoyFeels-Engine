@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmoyFeelsStarter</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Versions substituted at SDK-build time (the installer builder replaces __VERSION__). -->
+    <PackageReference Include="AmoyFeels.Core" Version="__VERSION__" />
+    <PackageReference Include="AmoyFeels.Render" Version="__VERSION__" />
+    <PackageReference Include="AmoyFeels.Input" Version="__VERSION__" />
+  </ItemGroup>
+</Project>

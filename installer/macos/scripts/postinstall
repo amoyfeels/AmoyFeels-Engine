@@ -1,0 +1,25 @@
+#!/bin/sh
+# AmoyFeels SDK postinstall (macOS .pkg) — registers the shared NuGet feed once.
+# The feed folder is shared by ALL installed SDK versions; registration is
+# idempotent (never re-adds or clobbers). User-scope is best-effort, never fatal.
+PREFIX=/usr/local/amoyfeels
+SOURCE_NAME=amoyfeels-local
+
+if ! command -v dotnet >/dev/null 2>&1; then
+  echo "AmoyFeels SDK files installed under $PREFIX"
+  echo "  NOTE: the .NET 10 SDK was NOT found — install it from https://dotnet.microsoft.com/download"
+  echo "  then register the feed:  dotnet nuget add source $PREFIX/feed --name $SOURCE_NAME"
+  exit 0
+fi
+
+CONSOLE_USER="$(stat -f%Su /dev/console 2>/dev/null || echo root)"
+if su "$CONSOLE_USER" -c "dotnet nuget list source" 2>/dev/null | grep -q "$SOURCE_NAME"; then
+  echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' already registered — left as is"
+elif su "$CONSOLE_USER" -c "dotnet nuget add source '$PREFIX/feed' --name $SOURCE_NAME" >/dev/null 2>&1; then
+  echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' registered for $CONSOLE_USER"
+else
+  echo "AmoyFeels SDK: could not register the NuGet source automatically — run:"
+  echo "  dotnet nuget add source $PREFIX/feed --name $SOURCE_NAME"
+fi
+echo "AmoyFeels SDK installed under $PREFIX (sdk/<version>/ + shared feed/)"
+exit 0

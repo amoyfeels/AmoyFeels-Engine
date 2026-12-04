@@ -14,6 +14,10 @@ Target matrix (what we build and verify):
 Intel macOS is **not** a target. Every build is **NativeAOT** — the base
 anti-reverse-engineering layer (see [the posture section](#anti-reverse-engineering-posture)).
 
+**Audience split:** *developers* install the SDK (this document). *Players* install
+**nothing** — they just run your game's hardened binary (a `.app`, an `.exe` or an
+ELF you ship).
+
 ---
 
 ## 1. Prerequisites
@@ -56,6 +60,75 @@ dotnet add package AmoyFeels.Core --version 0.1.0
 > private feed vs. licensed download) is not decided yet. Until then the local-feed
 > flow above is the supported consumption path. Package versions follow
 > [VERSIONING.md](VERSIONING.md).
+
+### Option C — platform-native SDK installer (recommended)
+
+Build the installers from `engine/installer/` (or take the CI-built artifacts):
+
+| Platform | Artifact | Command |
+|---|---|---|
+| macOS | `AmoyFeelsSDK-<version>.pkg` | `sudo installer -pkg AmoyFeelsSDK-<version>.pkg -target /` |
+| Windows | `AmoyFeelsSDK-<version>.msi` | double-click (per-user, no admin) · machine-wide: `msiexec /i AmoyFeelsSDK-<version>.msi ALLUSERS=1` |
+| Debian/Ubuntu | `amoyfeels-sdk-<version>.deb` | `sudo dpkg -i amoyfeels-sdk-<version>.deb` |
+| Fedora/RHEL | `amoyfeels-sdk-<version>.rpm` | `sudo rpm -i amoyfeels-sdk-<version>.rpm` |
+| any Linux | `AmoyFeelsSDK-<version>.tar.gz` | `tar -xzf … && sudo ./install.sh` |
+
+Each installer puts in place (and does **nothing else** — no .NET bundling, no
+PATH mutation, no telemetry):
+
+- **`<prefix>/sdk/<version>/`** — the starter project (`starter/`, ready to
+  `dotnet run`), offline docs (`docs/`, includes `llms.txt`), `VERSION`.
+- **`<prefix>/feed/`** — the shared NuGet feed: this version's 20 `AmoyFeels.*`
+  `.nupkg` files, **merged alongside other installed versions** (additive — a new
+  installer version never removes old packages).
+- **One-time, idempotent feed registration** as NuGet source **`amoyfeels-local`**
+  (checked before adding, never clobbers): user-scope by default; machine-level
+  (`%ProgramData%\NuGet\Config`) on Windows with `ALLUSERS=1`. NuGet has no
+  machine-wide config on macOS/Linux, so there registration is per-user and the
+  installers print the exact command for additional users.
+
+| Platform | Install prefix |
+|---|---|
+| macOS | `/usr/local/amoyfeels` |
+| Windows | `%LOCALAPPDATA%\AmoyFeels` (per-user default) or `%ProgramFiles%\AmoyFeels` (`ALLUSERS=1`) |
+| Linux | `/opt/amoyfeels` |
+
+**Prerequisite (checked, not bundled):** the .NET 10 SDK. Installers detect it and
+print a clear instruction if it is missing (files still land; the feed registration
+is retried when you run it yourself).
+
+### Uninstall (per-version, complete)
+
+Uninstalling removes **that version only**; other versions and their packages stay:
+
+| Platform | Remove one version | Then (when the last version is gone) |
+|---|---|---|
+| macOS | `sudo rm -rf /usr/local/amoyfeels/sdk/<version>` · `sudo pkgutil --forget com.amoyfeels.sdk.<version>` | `dotnet nuget remove source amoyfeels-local` · `sudo rm -rf /usr/local/amoyfeels` |
+| Windows | `msiexec /x AmoyFeelsSDK-<version>.msi` | `dotnet nuget remove source amoyfeels-local` (machine installs: delete `%ProgramData%\NuGet\Config\amoyfeels-local.config`) · delete `%LOCALAPPDATA%\AmoyFeels` |
+| Linux (deb) | `sudo dpkg -r amoyfeels-sdk-<version>` | `dotnet nuget remove source amoyfeels-local` · `sudo rm -rf /opt/amoyfeels` |
+| Linux (rpm) | `sudo rpm -e amoyfeels-sdk-<version>` | same |
+| tarball | `sudo ./uninstall.sh <version>` | same |
+
+The **feed keeps older versions' packages** until those versions are uninstalled
+too; the NuGet source is shared, so clean it up only when you remove the SDK for
+good.
+
+## 2b. Multiple projects / engine versions
+
+Every project **pins its engine version** in its own `.csproj`
+(`<PackageReference Include="AmoyFeels.Core" Version="0.2.0" />`). Consequences,
+by design:
+
+- **Multiple projects on different engine versions run side by side** — NuGet's
+  global package cache isolates them completely.
+- **Upgrading a project = an explicit version bump** in its csproj. There are
+  **no surprise upgrades, ever** — installing a new SDK version changes nothing
+  for existing projects.
+- **Upgrading the SDK installer is additive**: new `sdk/<version>/` + new packages
+  merged into `feed/`; old ones stay until their installers are uninstalled.
+- Teams can centralize pins with
+  [`Directory.Packages.props`](https://learn.microsoft.com/nuget/consume-packages/central-package-management)
+  (central package management) if one repo should own the engine version.
 
 ## 3. Build your game
 
