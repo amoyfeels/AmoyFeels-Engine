@@ -294,6 +294,30 @@ export class MockApi implements Api {
     ]
   };
 
+  async setField(_port: number, _token: string, entity: number, type: string, field: string, value: string): Promise<void> {
+    const e = this.mockWorld.entities.find(x => x.id === entity);
+    const comp = e?.components.find(c => c.typeName === type);
+    const f = comp?.fields.find(x => x.name === field);
+    if (!e || !comp || !f) throw new Error(`unknown field ${type}.${field}`);
+    if (!f.writable) throw new Error(`${type}.${field} is not writable`);
+    if (f.kind === 'float' || f.kind === 'int') {
+      const n = Number(value);
+      if (!Number.isFinite(n)) throw new Error(`invalid ${f.kind}: ${value}`);
+      f.value = String(n);
+    } else if (f.kind === 'bool') {
+      if (value !== 'true' && value !== 'false') throw new Error('invalid bool: use true|false');
+      f.value = value;
+    } else if (f.kind === 'vec2') {
+      const parts = value.split(',');
+      if (parts.length !== 2 || parts.some(p => !Number.isFinite(Number(p.trim()))))
+        throw new Error('invalid vec2: use "x,y"');
+      f.value = `${Number(parts[0]!.trim()).toFixed(2)}, ${Number(parts[1]!.trim()).toFixed(2)}`;
+    } else {
+      f.value = value;
+    }
+    this.mockWorld.seq = ++this.worldSeq; // streams see the change
+  }
+
   async world(_port: number, _token: string, _since?: number): Promise<WorldData> {
     // The mock world "lives": the player drifts while the clock runs (paused = frozen).
     const player = this.mockWorld.entities.find(e => e.name === 'Player');
@@ -340,6 +364,7 @@ export class MockApi implements Api {
         { method: 'GET', path: '/api/stats?port=&token=', description: 'one stats snapshot from a game' },
         { method: 'GET', path: '/api/commands?port=&token=', description: 'console verb registry (help text included)' },
         { method: 'POST', path: '/api/console', description: 'run a console verb: {"cmd":"music calm"}' },
+        { method: 'POST', path: '/api/world/field', description: 'write one inspector field: {"entity":1,"type":"Transform","field":"rotation","value":"45"}' },
         { method: 'SSE', path: '/api/stream/stats?port=&token=', description: 'stats every 250ms' },
         { method: 'SSE', path: '/api/stream/logs?port=&token=&since=', description: 'log tail' },
         { method: 'GET', path: '/api/build/status', description: 'built artifacts on disk' },

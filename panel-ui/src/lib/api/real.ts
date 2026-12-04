@@ -72,6 +72,17 @@ export class RealApi implements Api {
     return this.req<WorldData>(`/api/world?port=${port}&token=${encodeURIComponent(token)}${s}`);
   }
 
+  async setField(port: number, token: string, entity: number, type: string, field: string, value: string): Promise<void> {
+    // Surface the game's own error text (e.g. "field is not writable").
+    const res = await fetch(`/api/world/field?port=${port}&token=${encodeURIComponent(token)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ entity, type, field, value })
+    });
+    const body = (await res.json()) as { ok: boolean; output?: string; error?: string };
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  }
+
   streamWorld(port: number, token: string, onData: (w: WorldData) => void): () => void {
     // P1: polling every 500ms — the world changes far slower than stats.
     let last = -1;

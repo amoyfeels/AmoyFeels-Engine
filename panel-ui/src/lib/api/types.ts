@@ -136,6 +136,8 @@ export interface Api {
   streamLogs(port: number, token: string, since: number, onData: (entries: LogEntry[]) => void): () => void;
   /** World introspection snapshot: entity tree + inspectable components. */
   world(port: number, token: string, since?: number): Promise<WorldData>;
+  /** Write one inspector field (P2 write-back). Throws the server's error text on failure. */
+  setField(port: number, token: string, entity: number, type: string, field: string, value: string): Promise<void>;
   /** Poll-based world stream (~500ms; /api/world has no SSE — polling is enough). Returns an unsubscribe fn. */
   streamWorld(port: number, token: string, onData: (w: WorldData) => void): () => void;
   buildStatus(): Promise<BuildStatus>;

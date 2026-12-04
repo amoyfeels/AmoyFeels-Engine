@@ -1,5 +1,5 @@
 // PanelSmoke — headless verification of the AmoyFeels.Panel tool (engine/tools).
-// (content bump v3: world proxy — busts the runfile stale-build cache)
+// (content bump v4: world/field write-back proxy — busts the runfile stale-build cache)
 //
 // Boots the Panel as a real subprocess (--port/--token/--links-dir seams) and a
 // real in-process LinkServer as its game, then checks the panel contract:
@@ -316,14 +316,30 @@ static void RunChecks()
                     var rctx = stub.GetContext();
                     var tokenOk = rctx.Request.Headers["X-GameLink-Token"] == "game-tok";
                     var sinceQ = rctx.Request.QueryString["since"];
+                    var isField = rctx.Request.HttpMethod == "POST"
+                        && rctx.Request.Url!.AbsolutePath.EndsWith("/world/field");
+                    var fieldBody = string.Empty;
+                    if (isField)
+                    {
+                        using var br = new StreamReader(rctx.Request.InputStream);
+                        fieldBody = br.ReadToEnd();
+                    }
                     // Hand-built JSON: JsonSerializer is disabled in runfiles.
                     var payload = !tokenOk
                         ? "{\"ok\":false,\"error\":\"unauthorized\"}"
-                        : sinceQ == "7"
-                            ? "{\"seq\":4,\"entities\":[{\"id\":1,\"name\":\"StubSince\",\"parent\":0,\"components\":[]}]}"
-                            : "{\"seq\":3,\"entities\":[{\"id\":1,\"name\":\"Stub\",\"parent\":0,\"components\":[]},{\"id\":2,\"name\":\"Child\",\"parent\":1,\"components\":[]}]}";
+                        : isField
+                            ? (!fieldBody.Contains("\"entity\"")
+                                ? "{\"ok\":false,\"error\":\"body must be {entity,type,field,value}\"}"
+                                : fieldBody.Contains("\"deny\"")
+                                    ? "{\"ok\":false,\"error\":\"field is not writable\"}"
+                                    : "{\"ok\":true,\"output\":\"Transform.rotation = 45\"}")
+                            : sinceQ == "7"
+                                ? "{\"seq\":4,\"entities\":[{\"id\":1,\"name\":\"StubSince\",\"parent\":0,\"components\":[]}]}"
+                                : "{\"seq\":3,\"entities\":[{\"id\":1,\"name\":\"Stub\",\"parent\":0,\"components\":[]},{\"id\":2,\"name\":\"Child\",\"parent\":1,\"components\":[]}]}";
                     var buf = Encoding.UTF8.GetBytes(payload);
-                    rctx.Response.StatusCode = tokenOk ? 200 : 401;
+                    rctx.Response.StatusCode = tokenOk
+                        ? (isField && !fieldBody.Contains("\"entity\"") ? 400 : 200)
+                        : 401;
                     rctx.Response.OutputStream.Write(buf, 0, buf.Length);
                     rctx.Response.Close();
                 }
@@ -355,6 +371,30 @@ static void RunChecks()
         Check(st == 401, "world: ?ptoken= NOT accepted on fetch endpoints (SSE-only asymmetry)");
         var wrongGame = Get($"/api/world?port={stubPort}&token=WRONG", panelToken, out st);
         Check(st == 401 && wrongGame.Contains("unauthorized"), "world: game-side 401 passes through with status");
+
+        // ---- 9: world/field write-back proxy (P2 inspector edits) -------------
+        var okField = Post($"/api/world/field?port={stubPort}&token=game-tok", panelToken,
+            "{\"entity\":1,\"type\":\"Transform\",\"field\":\"rotation\",\"value\":\"45\"}", out st);
+        Check(st == 200 && okField.Contains("\"ok\":true") && okField.Contains("rotation"),
+            "field: /api/world/field ok passthrough ({ok,output} shape)");
+
+        var denyField = Post($"/api/world/field?port={stubPort}&token=game-tok", panelToken,
+            "{\"entity\":1,\"type\":\"PhysicsBody\",\"field\":\"velocity\",\"value\":\"deny\"}", out st);
+        Check(st == 200 && denyField.Contains("\"ok\":false") && denyField.Contains("not writable"),
+            "field: game-side rejection passes through ({ok:false,error} shape)");
+
+        var badField = Post($"/api/world/field?port={stubPort}&token=game-tok", panelToken,
+            "{\"value\":\"45\"}", out st);
+        Check(st == 400 && badField.Contains("\"ok\":false"),
+            "field: malformed body rejected 400 (contract shape)");
+
+        Post($"/api/world/field?port={stubPort}&token=game-tok", null,
+            "{\"entity\":1,\"type\":\"Transform\",\"field\":\"rotation\",\"value\":\"45\"}", out st);
+        Check(st == 401, "field: missing Bearer rejected (401)");
+
+        Post($"/api/world/field?port={stubPort}&token=game-tok&ptoken={panelToken}", null,
+            "{\"entity\":1,\"type\":\"Transform\",\"field\":\"rotation\",\"value\":\"45\"}", out st);
+        Check(st == 401, "field: ?ptoken= NOT accepted on fetch endpoints (SSE-only asymmetry)");
         try { stub.Stop(); stubTask.Wait(1000); } catch { }
     }
     finally

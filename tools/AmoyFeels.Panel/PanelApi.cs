@@ -65,6 +65,10 @@ internal static class PanelApi
         }));
         app.MapPost("/api/console", (Func<HttpContext, Task<IResult>>)(ctx =>
             Proxy(ctx, HttpMethod.Post, "/console")));
+        // Inspector write-back (P2) — body {"entity","type","field","value"},
+        // applied on the game's main thread via its marshal pump.
+        app.MapPost("/api/world/field", (Func<HttpContext, Task<IResult>>)(ctx =>
+            Proxy(ctx, HttpMethod.Post, "/world/field")));
 
         // ---- SSE streams (Bearer OR ?ptoken= — see the auth filter) --------
         app.MapGet("/api/stream/stats", async (HttpContext ctx) =>
