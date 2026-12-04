@@ -291,3 +291,6 @@ static void RunChecks()
 
     Console.WriteLine(failed == 0 ? "FeelSmoke OK" : $"FeelSmoke FAILED ({failed} checks)");
 }
+
+
+// runfile cache bump: AmoyFeels.Feel gained TransitionController in M7-4 (regression re-run against the new build).

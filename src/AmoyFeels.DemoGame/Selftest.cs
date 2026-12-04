@@ -4,7 +4,8 @@
 //
 // Flow: main menu -> (gamepad) New Game -> pause + save slot 0 -> sandbox coin pickup
 // -> save/load round-trip (slot 1) -> corrupt-slot resilience (slot 2) -> VN ending
-// walk -> multi-clock slow-mo + deliberate panic (crash report) -> stats + quit.
+// walk -> multi-clock slow-mo + deliberate panic (crash report) -> audio probe
+// -> wipeleft scene transition (midpoint switch) -> stats + quit.
 // Wipes ./saves and ./crash-reports when finished (it created them).
 
 using AmoyFeels.Input;
@@ -45,6 +46,15 @@ sealed class Selftest
 
     /// <summary>M7-2: optional audio probe invoked in phase 10 (set by the game; asserts buses + music).</summary>
     public Action? AudioProbe { get; set; }
+
+    /// <summary>M7-4: transition state seams (set by the game; polled by phase 11).</summary>
+    public Func<bool>? TransitionIsRunning { get; set; }
+
+    /// <summary>Midpoints fired by the CURRENT transition (reset per Start; phase 11 asserts exactly one).</summary>
+    public Func<int>? TransitionMidpoints { get; set; }
+
+    /// <summary>Configured cover+reveal seconds of the controller (printed in the phase 11 marker).</summary>
+    public Func<float>? TransitionTotalSeconds { get; set; }
 
     public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub,
         Func<string> sceneName, Func<int> menuFocus, Func<bool> isPaused, Func<int, string> slotPath,
@@ -113,10 +123,14 @@ sealed class Selftest
                 WrapUp();
                 break;
 
-            case 10: // M7-2: audio buses + music probe (injected via AudioProbe), then wrap up
+            case 10: // M7-2: audio buses + music probe (injected via AudioProbe), then transitions
                 Console.WriteLine($"selftest: audio probe phase (delegate set: {AudioProbe is not null})");
                 AudioProbe?.Invoke();
-                Go(9);
+                Go(11);
+                break;
+
+            case 11: // M7-4: scene transitions (wipeleft cover/reveal + midpoint scene switch)
+                TransitionWipe();
                 break;
 
             default:
@@ -582,6 +596,44 @@ sealed class Selftest
                 else if (BudgetExceeded(10f))
                 {
                     Fail("panic produced no crash report (or the game died)");
+                }
+
+                break;
+        }
+    }
+
+    // ---- (j) scene transitions: wipeleft cover/reveal around a midpoint scene switch ----
+
+    void TransitionWipe()
+    {
+        switch (_sub)
+        {
+            case 0:
+                // `transition wipeleft` sets the kind and starts a preview; the scene switch
+                // below RESTARTS the transition the same frame (Start replaces), so exactly one
+                // transition runs to completion and its midpoint performs the switch.
+                _submit("transition wipeleft");
+                _submit("scene menu");
+                Console.WriteLine("selftest: submitted 'transition wipeleft' + 'scene menu'");
+                _sub = 1;
+                break;
+
+            default:
+                var running = TransitionIsRunning?.Invoke() ?? true;
+                var midpoints = TransitionMidpoints?.Invoke() ?? -1;
+                if (!running && midpoints == 1 && _sceneName() == "menu")
+                {
+                    var total = TransitionTotalSeconds?.Invoke() ?? 0.7f;
+                    Console.WriteLine($"transition: wipeleft completed (midpoint fired, {total.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}s total)");
+                    Go(9);
+                }
+                else if (midpoints > 1)
+                {
+                    Fail($"transition midpoint fired {midpoints} times (expected exactly once)");
+                }
+                else if (BudgetExceeded(5f))
+                {
+                    Fail($"transition did not complete (running={running}, midpoints={midpoints}, scene {_sceneName()})");
                 }
 
                 break;

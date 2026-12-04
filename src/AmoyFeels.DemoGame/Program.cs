@@ -24,6 +24,7 @@ using System.Diagnostics;
 using AmoyFeels;
 using AmoyFeels.CrashLog;
 using AmoyFeels.DemoGame;
+using AmoyFeels.Feel;
 using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.Save;
@@ -94,6 +95,12 @@ sealed class Game : IDisposable
     readonly Queue<string> _logTail = new();
     string? _panicMessage;
     string? _lastCrashReport;
+
+    // Scene transitions (AmoyFeels.Feel): cover -> midpoint switch -> reveal, advanced on
+    // the ui clock so they finish while gameplay is paused. Kind is set by `transition <kind>`.
+    TransitionController? _transition;
+    TransitionKind _transitionKind = TransitionKind.Fade;
+    int _transitionMidpoints; // midpoints fired by the CURRENT transition (selftest asserts)
 
     // Panic banner assets (drawn in its own 2D pass on a fixed 1280x720 camera).
     FontAtlas? _menuFont;
@@ -182,9 +189,10 @@ sealed class Game : IDisposable
         _menuFont = new FontAtlas(fontPath, 20);
         _menuText = _renderer.CreateTexture2D(_menuFont.Width, _menuFont.Height, _menuFont.Rgba);
         _white = _renderer.CreateTexture2D(4, 4, Art.White());
+        _transition = new TransitionController { OverlayTexture = _white };
         _menu = new SceneMenu(_renderer, _hub, _map, _menuFont,
-            onNewGame: () => SwitchScene("vn"),
-            onSandbox: () => SwitchScene("sandbox"),
+            onNewGame: () => TransitionTo("vn"),
+            onSandbox: () => TransitionTo("sandbox"),
             onContinue: ContinueFromSave,
             onQuit: () => _window!.Native.ShouldClose = true,
             canContinue: HasValidSlot);
@@ -193,7 +201,7 @@ sealed class Game : IDisposable
             onResume: () => { _pause!.Close(); _pauseOpenCooldown = 3; },
             onSaveSlot: SaveToSlot,
             onLoadSlot: slot => { if (LoadFromSlot(slot)) _pause!.Close(); },
-            onQuitToMenu: () => { _pause!.Close(); SwitchScene("menu"); },
+            onQuitToMenu: () => { _pause!.Close(); TransitionTo("menu"); },
             onQuitGame: () => _window!.Native.ShouldClose = true);
 
         // Both scenes build once at startup so their state can be captured even before
@@ -209,6 +217,7 @@ sealed class Game : IDisposable
         _console.Terminal.RegisterCommand(VolumeCommand);
         _console.Terminal.RegisterCommand(MusicCommand);
         _console.Terminal.RegisterCommand(SceneCommand);
+        _console.Terminal.RegisterCommand(TransitionCommand);
         _console.Terminal.RegisterCommand(SaveCommand);
         _console.Terminal.RegisterCommand(LoadCommand);
         _console.Terminal.RegisterCommand(GravityCommand);
@@ -241,6 +250,9 @@ sealed class Game : IDisposable
                 () => _time!.Real.TotalUnscaled,
                 Path.Combine(Environment.CurrentDirectory, "crash-reports"), () => _renderer!.Stats);
             _selftest.AudioProbe = AudioSelftestProbe;
+            _selftest.TransitionIsRunning = () => _transition!.IsRunning;
+            _selftest.TransitionMidpoints = () => _transitionMidpoints;
+            _selftest.TransitionTotalSeconds = () => _transition!.TotalSeconds;
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
@@ -282,11 +294,11 @@ sealed class Game : IDisposable
                     break;
                 case GlfwKey.Number1:
                     if (!_pause!.IsOpen)
-                        SwitchScene("vn");
+                        TransitionTo("vn");
                     break;
                 case GlfwKey.Number2:
                     if (!_pause!.IsOpen)
-                        SwitchScene("sandbox");
+                        TransitionTo("sandbox");
                     break;
             }
         };
@@ -304,6 +316,7 @@ sealed class Game : IDisposable
             clock.Restart();
             _time!.Tick(realDelta);
             _music?.Update(_ui!.Delta); // M7-2: music fades advance on the ui clock
+            _transition?.Update(_ui!.Delta); // M7-4: transitions too (they finish while paused)
 
             // The gameplay clock carries the user scale plus a coin hit-stop; the ui clock
             // is the second time that keeps menus alive while gameplay is frozen.
@@ -356,6 +369,7 @@ sealed class Game : IDisposable
                 _pause.Draw(_renderer); // overlay pass: fixed 1280x720 camera
             if (_panicMessage is not null)
                 DrawPanicBanner(_renderer);
+            _transition?.Draw(_renderer, _bannerCamera); // M7-4: overlay above all game art
 
             // Debug UI (inside the ImGui frame that Renderer.BeginFrame opened).
             if (_hudVisible && _overlay is { } overlay)
@@ -406,14 +420,7 @@ sealed class Game : IDisposable
     /// <summary>Switches the active scene ("vn" or "sandbox") and re-enters it.</summary>
     void SwitchScene(string name)
     {
-        IDemoScene? next = name.ToLowerInvariant() switch
-        {
-            "menu" => _menu,
-            "vn" => _vn,
-            "sandbox" => _sandbox,
-            "stress" => _stress,
-            _ => null,
-        };
+        IDemoScene? next = ResolveScene(name);
         if (next is null)
         {
             _console?.Print($"scene: unknown '{name}' (use menu, vn, sandbox or stress)");
@@ -429,7 +436,49 @@ sealed class Game : IDisposable
         Log.Info($"scene switched: {SceneName()}");
         _crash?.Breadcrumb($"scene:{SceneName()}");
         Trace($"scene: {SceneName()}");
-        SetSceneMusic(); // M7-2: tracks follow the scene, fade between
+        SetSceneMusic(); // M7-2: tracks follow the scene, fade between (rides the midpoint now)
+    }
+
+    IDemoScene? ResolveScene(string name) => name.ToLowerInvariant() switch
+    {
+        "menu" => _menu,
+        "vn" => _vn,
+        "sandbox" => _sandbox,
+        "stress" => _stress,
+        _ => null,
+    };
+
+    /// <summary>
+    /// M7-4: transition-wrapped scene switch — the cover hides the cut; the switch and any
+    /// <paramref name="onMidpointExtra"/> work (e.g. a save restore) run at full cover; the
+    /// reveal shows the new scene. Uses the kind last set by the `transition` command.
+    /// </summary>
+    void TransitionTo(string name, Action? onMidpointExtra = null)
+    {
+        if (ResolveScene(name) is null)
+        {
+            SwitchScene(name); // unknown name: let SwitchScene print the error, nothing animates
+            return;
+        }
+
+        StartTransition(() =>
+        {
+            SwitchScene(name);
+            onMidpointExtra?.Invoke();
+        });
+    }
+
+    /// <summary>Starts the current transition kind; the midpoint counter tracks THIS run (selftest).</summary>
+    void StartTransition(Action? midpoint)
+    {
+        _transitionMidpoints = 0;
+        _transition!.Start(_transitionKind, midpoint is null
+            ? null
+            : () =>
+            {
+                _transitionMidpoints++;
+                midpoint();
+            });
     }
 
     string SceneName() => ReferenceEquals(_scene, _menu)
@@ -440,7 +489,29 @@ sealed class Game : IDisposable
     // ---- typed arguments (floats arrive as strings: its typed parsing is culture-sensitive).
 
     [TerminalAction("scene", "Switch scene: scene <vn|sandbox>")]
-    void SceneCommand(string name = "vn") => SwitchScene(name);
+    void SceneCommand(string name = "vn") => TransitionTo(name);
+
+    [TerminalAction("transition", "Preview a scene-transition kind used by scene switches: transition <fade|wipeleft|wiperight|slideup>")]
+    void TransitionCommand(string kind = "fade")
+    {
+        var parsed = kind.ToLowerInvariant() switch
+        {
+            "fade" => (TransitionKind?)TransitionKind.Fade,
+            "wipeleft" => TransitionKind.WipeLeft,
+            "wiperight" => TransitionKind.WipeRight,
+            "slideup" => TransitionKind.SlideUp,
+            _ => null,
+        };
+        if (parsed is null)
+        {
+            _console?.Print($"transition: unknown '{kind}' (use fade, wipeleft, wiperight or slideup)");
+            return;
+        }
+
+        _transitionKind = parsed.Value;
+        StartTransition(null); // live preview with no scene switch; scene switches now use this kind
+        _console?.Print($"transition: preview {kind.ToLowerInvariant()} (scene switches now use it)");
+    }
 
     [TerminalAction("gravity", "Set sandbox gravity Y in m/s^2: gravity <y>")]
     void GravityCommand(string y = "-9.81")
@@ -491,7 +562,7 @@ sealed class Game : IDisposable
     void StartStressBenchmark()
     {
         if (!ReferenceEquals(_scene, _stress))
-            SwitchScene("stress");
+            TransitionTo("stress");
         _stress!.StartAutoBenchmark();
     }
 
@@ -755,9 +826,13 @@ sealed class Game : IDisposable
         {
             var (sandbox, meta) = SaveState.Load(_slots!, _registry!, slot);
             var scene = meta.ActiveScene is "vn" or "sandbox" ? meta.ActiveScene : "sandbox";
-            SwitchScene(scene);
-            _sandbox!.RestoreState(sandbox);
-            _vn!.RestoreStory(meta.VnNodeId, meta.VnEnding);
+            // M7-4: the switch AND the restore ride the transition midpoint together, so the
+            // player never sees pre-restore state (SnapCovered is for flows that cannot wait).
+            TransitionTo(scene, () =>
+            {
+                _sandbox!.RestoreState(sandbox);
+                _vn!.RestoreStory(meta.VnNodeId, meta.VnEnding);
+            });
             var line = $"loaded slot {slot} (scene {scene}, score {sandbox.Score})";
             _pause?.SetMessage(line);
             _console?.Print(line);

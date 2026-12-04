@@ -3,11 +3,13 @@
     <RootNamespace>AmoyFeels.Feel</RootNamespace>
   </PropertyGroup>
 
-  <!-- Stated reference exception (see ARCHITECTURE.md "hard rule"): this package
-       references AmoyFeels.Render for OrthoCamera2D / Sprite2D / Texture2D / Renderer.
+  <!-- Stated reference exceptions (see ARCHITECTURE.md "hard rule"): this package
+       references AmoyFeels.Render for OrthoCamera2D / Sprite2D / Texture2D / Renderer,
+       and AmoyFeels.Tween for EaseKind / Ease.Evaluate (scene-transition easing — M7-4).
        No other engine packages. Everything here is clock-agnostic: Update methods take
        plain deltas supplied by the caller (e.g. AmoyFeels.Time clocks). -->
   <ItemGroup>
     <ProjectReference Include="../AmoyFeels.Render/AmoyFeels.Render.csproj" />
+    <ProjectReference Include="../AmoyFeels.Tween/AmoyFeels.Tween.csproj" />
   </ItemGroup>
 </Project>
