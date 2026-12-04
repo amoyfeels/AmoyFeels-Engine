@@ -52,6 +52,7 @@ sealed class PauseMenu
     Mode _mode = Mode.Main;
     bool _justOpened;
     string _message = "";
+    float _uiTime; // animated on the ui clock: the menu lives while gameplay is frozen
 
     public PauseMenu(Renderer renderer, InputHub hub, ActionMap map, FontAtlas font,
         Func<int, SaveSlotInfo> probeSlot,
@@ -111,6 +112,9 @@ sealed class PauseMenu
         _mode = Mode.Main;
     }
 
+    /// <summary>Advances menu-local animation on the UI clock (call every frame while open).</summary>
+    public void Update(float dt) => _uiTime += dt;
+
     /// <summary>Draws the overlay in its own 2D pass. Call only while <see cref="IsOpen"/>.</summary>
     public void Draw(Renderer renderer)
     {
@@ -124,7 +128,7 @@ sealed class PauseMenu
         _ui.ViewportSize = new int2(1280, 720);
         _ui.BeginFrame(_camera, _hub, _map, _focus);
 
-        _ui.DrawText("Paused", new float2(PanelX, PanelTop - 52), new float4(0.98f, 0.93f, 0.80f, 1f), 500);
+        _ui.DrawText($"Paused{new string('.', (int)(_uiTime * 2f) % 4)}", new float2(PanelX, PanelTop - 52), new float4(0.98f, 0.93f, 0.80f, 1f), 500);
         if (_message.Length > 0)
             _ui.DrawText(_message, new float2(PanelX, PanelTop - 88), new float4(0.72f, 0.74f, 0.80f, 1f), 500);
 

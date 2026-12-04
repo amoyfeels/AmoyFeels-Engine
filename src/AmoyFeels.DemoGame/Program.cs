@@ -9,7 +9,7 @@
 //
 // Controls: 1/2 switch scenes · Esc pause menu (Resume/Save/Load/Quit) · ` console · F1 HUD.
 // Console: scene <menu|vn|sandbox>, save <slot>, load <slot>, gravity <y>, spawn <n>,
-//          stats, vsync <on|off>, quit.
+//          stats, vsync <on|off>, time <scale>, panic <reason>, quit.
 // Saves: ./saves/slot-N.asav (AmoyFeels.Save); the self-test wipes the folder when done.
 // Movement (sandbox): WASD/arrows + gamepad left stick/dpad.
 //
@@ -22,11 +22,13 @@
 
 using System.Diagnostics;
 using AmoyFeels;
+using AmoyFeels.CrashLog;
 using AmoyFeels.DemoGame;
 using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.Save;
 using AmoyFeels.Text;
+using AmoyFeels.Time;
 using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
 using Brutal.ImGuiApi.Abstractions;
@@ -66,8 +68,49 @@ sealed class Game : IDisposable
     bool _hudVisible = true;
     float _smoothedFps = 60f;
 
+    // Time (AmoyFeels.Time): one real master + two independent game clocks. "gameplay"
+    // is scaled and paused; "ui" is the second time that keeps menus animating while
+    // gameplay freezes. Scenes consume the clocks' deltas directly (no TimeInfo bridge:
+    // the scene API takes plain dt, so the struct is gone from the loop entirely).
+    TimeSystem? _time;
+    GameClock? _gameplay;
+    GameClock? _ui;
+    float _userTimeScale = 1f;
+    float _hitStopUntil;
+    int _lastScore;
+
+    // Crash reporting (AmoyFeels.CrashLog): breadcrumbs + log tail land in plain-text
+    // reports under ./crash-reports; the panic path is caught and banners, not fatal.
+    CrashReporter? _crash;
+    readonly Queue<string> _logTail = new();
+    string? _panicMessage;
+    string? _lastCrashReport;
+
+    // Panic banner assets (drawn in its own 2D pass on a fixed 1280x720 camera).
+    FontAtlas? _menuFont;
+    Texture2D? _menuText;
+    Texture2D? _white;
+    readonly OrthoCamera2D _bannerCamera = new()
+    {
+        Position = new float2(640, 360),
+        Zoom = 1,
+        PixelPerfect = false,
+        ViewSize = new float2(1280, 720),
+    };
+
     public void Run()
     {
+        // Crash reporting first: Install() hooks process-wide faults; Startup() detects an
+        // unclean shutdown of the previous run (leftover heartbeat marker).
+        _crash = new CrashReporter("AmoyFeels DemoGame", Path.Combine(Environment.CurrentDirectory, "crash-reports"))
+        {
+            Version = "0.1.0",
+        };
+        _crash.Install();
+        _crash.Startup();
+        _crash.SetLogTail(() => string.Join('\n', _logTail));
+        Trace("startup");
+
         _window = new AppWindow("AmoyFeels DemoGame — 2D", new int2(1280, 720), resizable: true);
         _renderer = new Renderer(_window.Native);
 
@@ -91,11 +134,17 @@ sealed class Game : IDisposable
         _map = new ActionMap();
         BindUiDefaults(_map);
 
+        // Time (AmoyFeels.Time): real is the master clock; gameplay carries scale/pause/
+        // hit-stop; ui keeps ticking so the pause menu animates while the world is frozen.
+        _time = new TimeSystem();
+        _gameplay = _time.Create("gameplay");
+        _ui = _time.Create("ui");
+
         // Scenes share hub/map/audio. Both prove opposite ends of the style spectrum.
         var fontPath = SystemFont.FindSystemFont()
             ?? throw new InvalidOperationException("No system font found for AmoyFeels.Text.");
         _vn = new SceneVn(_renderer, _hub, _map, _audio, fontPath);
-        _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, fontPath);
+        _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, fontPath, _gameplay!);
 
         // Save games: ./saves/slot-N.asav. Registry keys are registration ORDER —
         // see SaveState.cs; register exactly once per process, here at startup.
@@ -103,14 +152,16 @@ sealed class Game : IDisposable
         _slots = new SaveSlots(Path.Combine(Environment.CurrentDirectory, "saves"));
 
         // Player menus: the main menu is the first screen; the pause menu overlays scenes.
-        var menuFont = new FontAtlas(fontPath, 20);
-        _menu = new SceneMenu(_renderer, _hub, _map, menuFont,
+        _menuFont = new FontAtlas(fontPath, 20);
+        _menuText = _renderer.CreateTexture2D(_menuFont.Width, _menuFont.Height, _menuFont.Rgba);
+        _white = _renderer.CreateTexture2D(4, 4, Art.White());
+        _menu = new SceneMenu(_renderer, _hub, _map, _menuFont,
             onNewGame: () => SwitchScene("vn"),
             onSandbox: () => SwitchScene("sandbox"),
             onContinue: ContinueFromSave,
             onQuit: () => _window!.Native.ShouldClose = true,
             canContinue: HasValidSlot);
-        _pause = new PauseMenu(_renderer, _hub, _map, menuFont,
+        _pause = new PauseMenu(_renderer, _hub, _map, _menuFont,
             probeSlot: slot => _slots!.Get(slot),
             onResume: () => { _pause!.Close(); _pauseOpenCooldown = 3; },
             onSaveSlot: SaveToSlot,
@@ -135,6 +186,8 @@ sealed class Game : IDisposable
         _console.Terminal.RegisterCommand(SpawnCommand);
         _console.Terminal.RegisterCommand(StatsCommand);
         _console.Terminal.RegisterCommand(VsyncCommand);
+        _console.Terminal.RegisterCommand(TimeCommand);
+        _console.Terminal.RegisterCommand(PanicCommand);
         _console.Terminal.RegisterCommand(QuitCommand);
         _console.Terminal.OnOutput += (message, _) =>
         {
@@ -152,7 +205,10 @@ sealed class Game : IDisposable
             {
                 Console.WriteLine($"selftest submit: {cmd}");
                 _console.Submit(cmd);
-            }, _hub, SceneName, () => _pause!.IsOpen, slot => _slots!.PathFor(slot));
+            }, _hub, SceneName, () => _pause!.IsOpen, slot => _slots!.PathFor(slot),
+                () => _gameplay!.Delta, () => _ui!.Delta, () => _lastCrashReport,
+                () => _time!.Real.TotalUnscaled,
+                Path.Combine(Environment.CurrentDirectory, "crash-reports"));
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
@@ -197,7 +253,6 @@ sealed class Game : IDisposable
             }
         };
 
-        var time = new TimeInfo();
         var clock = Stopwatch.StartNew();
 
         while (!_window.ShouldClose)
@@ -206,12 +261,32 @@ sealed class Game : IDisposable
             _hub.Poll();
             _map.Update(_hub);
 
-            time.Delta = MathF.Min((float)clock.Elapsed.TotalSeconds, 0.05f);
+            var realDelta = (float)clock.Elapsed.TotalSeconds;
             clock.Restart();
-            time.Total += time.Delta;
-            time.Frame++;
-            if (time.Delta > 0.0001f)
-                _smoothedFps = _smoothedFps * 0.95f + (1f / time.Delta) * 0.05f;
+            _time!.Tick(realDelta);
+
+            // The gameplay clock carries the user scale plus a coin hit-stop; the ui clock
+            // is the second time that keeps menus alive while gameplay is frozen.
+            if (_hitStopUntil > 0f)
+            {
+                if (_ui!.TotalUnscaled >= _hitStopUntil)
+                    _hitStopUntil = 0f;
+                _gameplay!.TimeScale = 0f;
+            }
+            else
+            {
+                _gameplay!.TimeScale = _userTimeScale;
+            }
+
+            _gameplay.Paused = _pause!.IsOpen;
+            if (_sandbox is { } sand && sand.Score > _lastScore)
+            {
+                _lastScore = sand.Score;
+                _hitStopUntil = _ui!.TotalUnscaled + 0.08f; // coin pickup: brief freeze-frame
+            }
+
+            if (_time.Real.Delta > 0.0001f)
+                _smoothedFps = _smoothedFps * 0.95f + (1f / _time.Real.Delta) * 0.05f;
 
             // Pause toggle: ui_cancel (Esc / gamepad B) pauses inside a scene; the
             // pause menu itself handles the way back out. The main menu stands alone.
@@ -228,20 +303,27 @@ sealed class Game : IDisposable
                 Log.Info("paused");
             }
 
-            if (!_pause.IsOpen)
-                _scene!.Update(time.Delta);
-            _selftest?.Update(time.Delta);
+            if (_pause.IsOpen)
+                _pause.Update(_ui!.Delta); // menus animate on the ui clock while gameplay is frozen
+            else
+                _scene!.Update(ReferenceEquals(_scene, _menu) ? _ui!.Delta : _gameplay!.Delta);
+            _selftest?.Update(_time!.Real.Delta);
 
             _renderer.BeginFrame(float4x4.Identity, float4x4.Identity); // 2D-only frame
             _scene.Draw(_renderer, acceptInput: !_pause.IsOpen);
             if (_pause.IsOpen)
                 _pause.Draw(_renderer); // overlay pass: fixed 1280x720 camera
+            if (_panicMessage is not null)
+                DrawPanicBanner(_renderer);
 
             // Debug UI (inside the ImGui frame that Renderer.BeginFrame opened).
             if (_hudVisible && _overlay is { } overlay)
             {
                 overlay.Begin("AmoyFeels — HUD");
-                overlay.Text($"FPS {_smoothedFps:F0}   frame {time.Delta * 1000f:F2} ms");
+                overlay.Text($"FPS {_smoothedFps:F0}   frame {_time!.Real.Delta * 1000f:F2} ms");
+                overlay.Text($"time gameplay x{_gameplay!.TimeScale:F2}{(_gameplay.Paused ? " PAUSED" : "")}   ui x1");
+                if (_panicMessage is { } panicLine)
+                    overlay.Text($"PANICKED: {panicLine} — see crash-reports");
                 overlay.Text($"scene {SceneName()}   {_scene.Status}");
                 if (_sandbox is { } sandbox)
                     overlay.Text($"sandbox: {sandbox.Status}");
@@ -253,13 +335,17 @@ sealed class Game : IDisposable
             if (_console is { IsOpen: true } && _overlay is not null)
             {
                 var viewport = ImGui.GetMainViewport();
-                _console.Draw(viewport.Pos, viewport.Size, time.Delta);
+                _console.Draw(viewport.Pos, viewport.Size, _ui!.Delta);
             }
 
             _renderer.EndFrame();
 
-            if (time.Frame % 300 == 0)
-                Log.Info($"frame {time.Frame}, dt {time.Delta * 1000f:F1} ms, scene {SceneName()} ({_scene.Status})");
+            if (_time!.Real.Frame % 300 == 0)
+            {
+                var frameLine = $"frame {_time.Real.Frame}, dt {_time.Real.Delta * 1000f:F1} ms, scene {SceneName()} ({_scene.Status})";
+                Log.Info(frameLine);
+                Trace(frameLine);
+            }
         }
     }
 
@@ -284,6 +370,8 @@ sealed class Game : IDisposable
         _scene.Enter();
         _console?.Print($"scene: {SceneName()}");
         Log.Info($"scene switched: {SceneName()}");
+        _crash?.Breadcrumb($"scene:{SceneName()}");
+        Trace($"scene: {SceneName()}");
     }
 
     string SceneName() => ReferenceEquals(_scene, _menu)
@@ -342,6 +430,42 @@ sealed class Game : IDisposable
         Log.Info($"vsync: present mode {_renderer.PresentModeName}");
     }
 
+    [TerminalAction("time", "Set the gameplay time scale: time <scale> (0.5 = slow-mo, 1 = normal)")]
+    void TimeCommand(string scale = "1")
+    {
+        if (!float.TryParse(scale, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var s) || s < 0f)
+        {
+            _console?.Print($"time: cannot parse '{scale}' (use e.g. time 0.5)");
+            return;
+        }
+
+        _userTimeScale = s;
+        _console?.Print($"gameplay time scale x{s:F2}");
+        Log.Info($"time scale: {s:F2}");
+        Trace($"time scale: {s:F2}");
+    }
+
+    [TerminalAction("panic", "Deliberate panic to prove crash reporting: panic <reason>")]
+    void PanicCommand(string reason = "manual")
+    {
+        try
+        {
+            CrashReporter.Panic(reason);
+        }
+        catch (PanicException e)
+        {
+            // CATCH PATH (documented choice): the report is written, the red banner goes
+            // up, and the game keeps running — a safer demo than dying on purpose.
+            _panicMessage = e.Message;
+            _lastCrashReport = NewestCrashReport();
+            var name = _lastCrashReport is null ? "(report not found)" : Path.GetFileName(_lastCrashReport);
+            _console?.Print($"panicked: {e.Message} — report crash-reports/{name} (game kept running)");
+            Log.Warn($"panic caught: {e.Message}; report {name}");
+            Trace($"panic: {e.Message} -> {name}");
+        }
+    }
+
     [TerminalAction("quit", "Close the game")]
     void QuitCommand()
     {
@@ -367,9 +491,12 @@ sealed class Game : IDisposable
             _pause?.SetMessage(line);
             _console?.Print(line);
             Log.Info(line);
+            _crash?.Breadcrumb($"save:slot{slot}");
+            Trace(line);
         }
         catch (Exception e)
         {
+            _crash?.Breadcrumb($"save-fail:slot{slot}");
             _pause?.SetMessage($"save failed: {e.Message}");
             _console?.Print($"save: {e.Message}");
             Log.Warn($"save to slot {slot} failed: {e.Message}");
@@ -390,11 +517,14 @@ sealed class Game : IDisposable
             _pause?.SetMessage(line);
             _console?.Print(line);
             Log.Info(line);
+            _crash?.Breadcrumb($"load:slot{slot}");
+            Trace(line);
             return true;
         }
         catch (Exception e) when (e is SaveCorruptedException or SaveVersionException
                                        or InvalidDataException or IOException)
         {
+            _crash?.Breadcrumb($"load-fail:slot{slot}");
             var line = $"load slot {slot} failed: {e.Message}";
             _pause?.SetMessage(line);
             _console?.Print(line);
@@ -446,6 +576,65 @@ sealed class Game : IDisposable
         LoadFromSlot(newest);
     }
 
+    /// <summary>Keeps the last ~20 log lines for the crash report's log-tail section.</summary>
+    void Trace(string line)
+    {
+        _logTail.Enqueue(line);
+        while (_logTail.Count > 20)
+            _logTail.Dequeue();
+    }
+
+    /// <summary>Newest crash-*.txt in ./crash-reports (for printing the panic report name).</summary>
+    string? NewestCrashReport()
+    {
+        var dir = Path.Combine(Environment.CurrentDirectory, "crash-reports");
+        string? best = null;
+        var bestTime = DateTime.MinValue;
+        foreach (var file in Directory.EnumerateFiles(dir, "crash-*.txt"))
+        {
+            var written = File.GetLastWriteTimeUtc(file);
+            if (best is null || written > bestTime)
+            {
+                best = file;
+                bestTime = written;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>The panic banner: red band + message, drawn in its own 2D pass.</summary>
+    void DrawPanicBanner(Renderer r)
+    {
+        r.Begin2D(_bannerCamera);
+        r.DrawSprite(_white!, new Sprite2D
+        {
+            Position = new float2(0, 660),
+            Size = new float2(1280, 60),
+            Color = new float4(0.72f, 0.08f, 0.10f, 0.92f),
+            Layer = 100,
+        });
+
+        // TextLayout is +Y-down; the world is Y-up, so rows are flipped at draw (the same
+        // pattern the scenes use).
+        var layout = TextLayout.Layout(_menuFont!, $"PANICKED ({_panicMessage}) — see crash-reports",
+            new float2(0, 0), 1200, new float4(1f, 1f, 1f, 1f));
+        foreach (var q in layout.Quads)
+        {
+            r.DrawSprite(_menuText!, new Sprite2D
+            {
+                Position = new float2(24 + q.Position.X, 706 - q.Position.Y),
+                Size = q.Size,
+                Color = q.Color,
+                UvMin = q.UvMin,
+                UvMax = q.UvMax,
+                Layer = 101,
+            });
+        }
+
+        r.End2D();
+    }
+
     /// <summary>UI + gameplay bindings: keys, mouse and gamepad all reach the same actions.</summary>
     static void BindUiDefaults(ActionMap map)
     {
@@ -486,5 +675,7 @@ sealed class Game : IDisposable
         _window?.Dispose();
         _hub?.Dispose();
         _audio?.Dispose();
+        _crash?.Shutdown(); // removes the heartbeat marker: this run exits cleanly
+        _crash?.Dispose();
     }
 }

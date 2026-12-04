@@ -8,6 +8,7 @@ using AmoyFeels.Input;
 using AmoyFeels.Physics2D;
 using AmoyFeels.Render;
 using AmoyFeels.Text;
+using AmoyFeels.Time;
 using Brutal.Numerics;
 
 namespace AmoyFeels.DemoGame;
@@ -24,6 +25,8 @@ sealed class SceneSandbox : IDemoScene
     readonly ActionMap _map;
     readonly AmoyFeels.Audio.AudioPlayer? _audio;
     readonly AmoyFeels.Audio.SoundHandle _blip;
+    readonly GameClock _gameplay;
+    readonly FixedStepAccumulator _fixed = new(1f / 60f, 8);
 
     readonly OrthoCamera2D _camera = new()
     {
@@ -47,12 +50,13 @@ sealed class SceneSandbox : IDemoScene
     float2 _playerStart;
     bool _sensorsHooked;
 
-    public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.Audio.AudioPlayer? audio, string fontPath)
+    public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.Audio.AudioPlayer? audio, string fontPath, GameClock gameplay)
     {
         _renderer = renderer;
         _hub = hub;
         _map = map;
         _audio = audio;
+        _gameplay = gameplay;
         _blip = audio is null ? default : audio.LoadTone(1320, 0.07f, 0.35f);
 
         // Small pixel text: Nearest filtering keeps the glyphs crunchy at 2x zoom.
@@ -209,7 +213,9 @@ sealed class SceneSandbox : IDemoScene
             move /= len;
 
         _physics.SetLinearVelocity(_player, move * MoveSpeed);
-        _physics.Step(dt);
+        // Fixed-rate physics on the gameplay clock: TimeScale (slow-mo/hit-stop) and the
+        // pause freeze reach the simulation automatically (AmoyFeels.Time).
+        _fixed.Advance(_gameplay, _physics.Step);
 
         // Camera follow (smooth lerp; the PixelPerfect camera snaps rendering to whole px).
         var target = BodyPos(_player);
