@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AmoyFeels.Pathfinding</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Stated reference exception (see ARCHITECTURE.md): Pathfinding reads navgrids
+         from Tilemaps' walkable layers (its upstream) and takes Brutal math via Core. -->
+    <ProjectReference Include="../AmoyFeels.Tilemaps/AmoyFeels.Tilemaps.csproj" />
+    <ProjectReference Include="../AmoyFeels.Core/AmoyFeels.Core.csproj" />
+  </ItemGroup>
+
+</Project>
