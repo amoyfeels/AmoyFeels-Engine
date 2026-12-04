@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AmoyFeels.Feel</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Stated reference exception (see ARCHITECTURE.md "hard rule"): this package
+       references AmoyFeels.Render for OrthoCamera2D / Sprite2D / Texture2D / Renderer.
+       No other engine packages. Everything here is clock-agnostic: Update methods take
+       plain deltas supplied by the caller (e.g. AmoyFeels.Time clocks). -->
+  <ItemGroup>
+    <ProjectReference Include="../AmoyFeels.Render/AmoyFeels.Render.csproj" />
+  </ItemGroup>
+</Project>
