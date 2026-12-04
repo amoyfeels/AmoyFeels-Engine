@@ -1,0 +1,10 @@
+- name: Getting Started
+  href: ../../docs/customer/GETTING-STARTED.md
+- name: Licensing and Attribution
+  href: ../../docs/customer/LICENSING-AND-ATTRIBUTION.md
+- name: Support Matrix
+  href: ../../docs/customer/SUPPORT-MATRIX.md
+- name: Versioning
+  href: ../../docs/customer/VERSIONING.md
+- name: Permissions
+  href: ../../docs/customer/PERMISSIONS.md
