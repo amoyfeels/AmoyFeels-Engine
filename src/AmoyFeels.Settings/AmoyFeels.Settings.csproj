@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>AmoyFeels.Settings</RootNamespace>
+    <!-- AOT-safe by design (no reflection); the analyzers enforce it on this code. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- STATED REFERENCE EXCEPTION (engine/ARCHITECTURE.md): Settings -> Audio ONLY,
+         for the AudioBus enum + AudioBusses table so SettingsAppliers.ApplyAudio can
+         wire the four volume settings in one line. No other engine package is
+         referenced — vsync/camera-shake/text-speed application stays caller-side. -->
+    <ProjectReference Include="../AmoyFeels.Audio/AmoyFeels.Audio.csproj" />
+  </ItemGroup>
+
+</Project>
