@@ -165,6 +165,18 @@ internal static class PanelInfo
             if (Directory.Exists(c) && File.Exists(Path.Combine(c, "index.html")))
                 return Path.GetFullPath(c);
         }
+        // Dev fallback: climb parents for engine/panel-ui/dist — robust against the
+        // launch CWD (dotnet run uses the PROJECT dir, not the shell's).
+        foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+        {
+            var dir = new DirectoryInfo(start);
+            for (var i = 0; dir is not null && i < 8; i++, dir = dir.Parent)
+            {
+                var probe = Path.Combine(dir.FullName, "engine", "panel-ui", "dist");
+                if (Directory.Exists(probe) && File.Exists(Path.Combine(probe, "index.html")))
+                    return Path.GetFullPath(probe);
+            }
+        }
         return null;
     }
 
