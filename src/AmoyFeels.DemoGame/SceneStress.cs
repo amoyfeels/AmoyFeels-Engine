@@ -34,6 +34,12 @@ namespace AmoyFeels.DemoGame;
 
 sealed class SceneStress : IDemoScene
 {
+    /// <summary>
+    /// Decorative sprites drawn outside the N-sprite field (the additive glow band).
+    /// The stress selftest's submission count is field + this — assert the invariant,
+    /// not a magic number.
+    /// </summary>
+    public const int GlowBandSprites = 7;
     public const int DefaultCount = 2000;
     const int MinCount = 100;
     const int MaxCount = 50_000;
@@ -286,6 +292,26 @@ sealed class SceneStress : IDemoScene
                     : new float4(tint * 0.35f, tint * 0.72f, tint, 1f),
                 Rotation = wobble,
                 Layer = secondary ? 1 : 0,
+            });
+        }
+
+        // ---- M7 blend modes: an additive "fire glow" band along the bottom of the view.
+        //      Additive over the field proves the per-blend pipeline split under load.
+        var extentX = _camera.ViewSize.X / _camera.Zoom;
+        var extentY = _camera.ViewSize.Y / _camera.Zoom;
+        var bandLeft = _camera.Position.X - extentX * 0.5f;
+        var bandY = _camera.Position.Y - extentY * 0.5f + 26f;
+        for (var i = 0; i < GlowBandSprites; i++)
+        {
+            var pulse = 0.72f + 0.28f * MathF.Sin(t * 2.3f + i * 0.9f);
+            renderer.DrawSprite(_texB, new Sprite2D
+            {
+                Position = new float2(bandLeft + (i + 0.5f) * extentX / GlowBandSprites, bandY),
+                Size = new float2(96f * pulse, 56f * pulse),
+                Color = new float4(1f, 0.55f * pulse, 0.18f * pulse, 0.85f),
+                Origin = new float2(0.5f, 0.5f),
+                Blend = BlendMode.Additive,
+                Layer = 2,
             });
         }
 

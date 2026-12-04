@@ -599,7 +599,9 @@ sealed class Selftest
                 {
                     var s = _stats();
                     Console.WriteLine($"stress: 2000 sprites -> {s.DrawCalls} draw calls, {s.Batches} batches, {s.SpritesDrawn} drawn/{s.SpritesCulled} culled");
-                    if (s.SpritesSubmitted != 2000)
+                    // Invariant, not a magic number: the N-sprite field + the decorative
+                    // additive glow band (M7) — see SceneStress.GlowBandSprites.
+                    if (s.SpritesSubmitted != 2000 + SceneStress.GlowBandSprites)
                     {
                         Fail($"stress expected 2000 sprites submitted, got {s.SpritesSubmitted}");
                         return;
@@ -610,6 +612,11 @@ sealed class Selftest
                         Fail($"batching broken: {s.DrawCalls} draw calls for 2000 sprites (expected < 50)");
                         return;
                     }
+
+                    // fx (materials & effects): drive the sandbox's material + effect state
+                    // through the console pipeline; observed and asserted in case 2.
+                    _submit("fx palette 2");
+                    _submit("fx flash");
 
                     _submit("stress 10000");
                     _phaseStart = _realSeconds();
@@ -624,6 +631,25 @@ sealed class Selftest
                 {
                     var s = _stats();
                     Console.WriteLine($"stress info: 10000 sprites -> {s.DrawCalls} draw calls, {s.Batches} batches, {s.SpritesDrawn} drawn/{s.SpritesCulled} culled");
+
+                    // fx marker (asserted): palette swap + flash reached the sandbox via
+                    // the console pipeline (submitted in case 1, >= 1 s ago — palette state
+                    // persists; the flash is counted because the flash itself fades).
+                    if (_sandbox.PaletteIndex != 2)
+                    {
+                        Fail($"fx: palette not applied (PaletteIndex {_sandbox.PaletteIndex}, expected 2)");
+                        return;
+                    }
+
+                    Console.WriteLine($"fx: palette swap active (palette {_sandbox.PaletteIndex}, two-texture material draw)");
+                    if (_sandbox.FlashCount < 1)
+                    {
+                        Fail($"fx: flash never fired (count {_sandbox.FlashCount})");
+                        return;
+                    }
+
+                    Console.WriteLine($"fx: flash applied (count {_sandbox.FlashCount} > 0)");
+                    _submit("fx palette 0");
                     _submit("stress auto");
                     _phaseStart = _realSeconds();
                     _sub = 3;

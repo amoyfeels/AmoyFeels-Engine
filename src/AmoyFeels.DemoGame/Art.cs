@@ -7,6 +7,33 @@ namespace AmoyFeels.DemoGame;
 
 static class Art
 {
+    /// <summary>
+    /// Palette strip for the palette-swap material (BuiltInMaterials.PaletteSwap): an N×1
+    /// row of colours indexed by the source sprite's luminance bands. Variant 0 is the
+    /// warm-gold default; 1..3 are recolors (crimson, emerald, violet).
+    /// </summary>
+    public static byte[] PaletteStrip(int variant, int swatches = 8)
+    {
+        var pixels = new byte[swatches * 4];
+        for (var i = 0; i < swatches; i++)
+        {
+            var t = i / (float)(swatches - 1);
+            float3 c = variant switch
+            {
+                1 => new float3(0.88f - 0.36f * t, 0.16f + 0.14f * t, 0.20f + 0.12f * t), // crimson
+                2 => new float3(0.14f + 0.12f * t, 0.80f - 0.30f * t, 0.30f + 0.20f * t), // emerald
+                3 => new float3(0.55f - 0.22f * t, 0.20f + 0.12f * t, 0.88f - 0.28f * t), // violet
+                _ => new float3(0.95f - 0.28f * t, 0.78f - 0.34f * t, 0.30f + 0.12f * t), // warm gold
+            };
+            pixels[i * 4] = (byte)(Math.Clamp(c.X, 0, 1) * 255);
+            pixels[i * 4 + 1] = (byte)(Math.Clamp(c.Y, 0, 1) * 255);
+            pixels[i * 4 + 2] = (byte)(Math.Clamp(c.Z, 0, 1) * 255);
+            pixels[i * 4 + 3] = 255;
+        }
+
+        return pixels;
+    }
+
     /// <summary>Small solid-white texture — tinted via Sprite2D.Color to get flat quads.</summary>
     public static byte[] White(int size = 4)
     {

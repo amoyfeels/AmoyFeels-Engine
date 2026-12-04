@@ -196,6 +196,7 @@ sealed class Game : IDisposable
         _console.Terminal.RegisterCommand(TimeCommand);
         _console.Terminal.RegisterCommand(PanicCommand);
         _console.Terminal.RegisterCommand(QuitCommand);
+        _console.Terminal.RegisterCommand(FxCommand);
         _console.Terminal.OnOutput += (message, _) =>
         {
             _console.Print($"terminal: {message}");
@@ -562,6 +563,32 @@ sealed class Game : IDisposable
 
     [TerminalAction("load", "Load a save slot: load <slot>")]
     void LoadCommand(int slot = 0) => LoadFromSlot(Math.Clamp(slot, 0, SaveState.SlotCount - 1));
+
+    [TerminalAction("fx", "Effects: fx palette <0-3> | fx flash")]
+    void FxCommand(string what = "", string arg = "")
+    {
+        switch (what)
+        {
+            case "palette":
+                if (!int.TryParse(arg, System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out var idx) || idx is < 0 or > 3)
+                {
+                    _console?.Print("fx: usage: fx palette <0-3>");
+                    return;
+                }
+
+                _sandbox?.SetPalette(idx);
+                _console?.Print(idx == 0 ? "fx: palette off" : $"fx: palette {idx}");
+                break;
+            case "flash":
+                _sandbox?.FlashPlayer();
+                _console?.Print("fx: flash");
+                break;
+            default:
+                _console?.Print("fx: usage: fx palette <0-3> | fx flash");
+                break;
+        }
+    }
 
     // ---- save/load plumbing (AmoyFeels.Save) ----
 

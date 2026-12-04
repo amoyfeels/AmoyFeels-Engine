@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Brutal;
+using Brutal.Memory;
 using Brutal.Numerics;
 using Brutal.ShaderCApi;
 using Brutal.VulkanApi;
@@ -27,23 +28,26 @@ namespace AmoyFeels.Render;
 /// built from the window size (Vulkan clip is y-down, which the screen-pixel mapping matches
 /// directly). Rotation is clockwise on screen around <see cref="Sprite2D.Origin"/>.
 ///
-/// AOT NOTE: the sprite vertex input is built explicitly (stride 32: pos/uv/color) — the
+/// AOT NOTE: the sprite vertex input is built explicitly (stride 40: pos/uv/color/effects) — the
 /// reflection-free rule, see <see cref="Renderer"/>'s class doc.
 /// </summary>
 public sealed partial class Renderer
 {
-    /// <summary>vec2 position (screen px) + vec2 uv + vec4 color.</summary>
+    /// <summary>vec2 position (screen px) + vec2 uv + vec4 color + vec2 effects (flash, desaturate).</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct SpriteVertex
     {
         public float2 Position;
         public float2 Uv;
         public float4 Color;
+        public float2 Effects;
     }
 
     private struct SpriteQueued
     {
         public Texture2D Texture;
+        public Texture2D? Texture2;
+        public Material2D? Material;
         public Sprite2D Sprite;
         public int Sequence;
     }
@@ -53,13 +57,13 @@ public sealed partial class Renderer
         public float4x4 Proj;
     }
 
-    private const int SpriteVertexStride = 32;
+    private const int SpriteVertexStride = 40;
     private const int MaxSpritesPerFlush = 2048;
 
     private bool _sprite2DReady;
     private VkSampler _texture2DLinearSampler;
     private VkSampler _texture2DNearestSampler;
-    private VkPipeline _spritePipeline;
+    private readonly VkPipeline[] _spritePipelines = new VkPipeline[3];
     private VkBuffer _spriteVertexBuffer;
     private VmaAllocation _spriteVertexAllocation;
     private VkBuffer _spriteIndexBuffer;
@@ -247,37 +251,60 @@ public sealed partial class Renderer
             if (Unsafe.SizeOf<SpritePush>() > MaxPushConstantBytes)
                 throw new InvalidOperationException("SpritePush exceeds the push constant range.");
 
-            // Own ShaderC pass (the ctor's local compiler is gone by now) — same pattern.
-            using var compiler = ShaderC.CreateCompiler();
-            using var options = ShaderC.CreateCompilerOptions();
-
-            VkShaderModule Compile(ReadOnlySpan<byte> glsl, ShaderKind kind)
-            {
-                using var spirv = compiler.Compile(glsl, kind, "shader"u8, "main"u8, options);
-                return ShaderModuleExtensions.FromSpirv(
-                    _device,
-                    new ReadOnlySpan<byte>(spirv.GetBytes(), (int)spirv.GetLength()),
-                    null
-                );
-            }
-
             using var stages = new ShaderStages(
                 _device,
                 [
-                    Presets.ShaderStage.Vertex(Compile(Shaders2D.SpriteVertexGlsl, ShaderKind.VertexShader)),
-                    Presets.ShaderStage.Fragment(Compile(Shaders2D.SpriteFragmentGlsl, ShaderKind.FragmentShader)),
+                    Presets.ShaderStage.Vertex(CompileGlsl(Shaders2D.SpriteVertexGlsl, ShaderKind.VertexShader)),
+                    Presets.ShaderStage.Fragment(CompileGlsl(Shaders2D.SpriteFragmentGlsl, ShaderKind.FragmentShader)),
                 ],
                 null
             );
 
-            // AOT-SAFE explicit vertex input (stride 32): pos@0 (rg32f), uv@8 (rg32f), color@16 (rgba32f).
+            // Blend state is PIPELINE state in Vulkan: one pipeline per mode, all sharing
+            // the shaders and the explicit vertex input. Draw runs split on mode.
+            _spritePipelines[(int)BlendMode.Alpha] = CreateSpritePipeline(stages, BlendMode.Alpha, _pipelineLayout);
+            _spritePipelines[(int)BlendMode.Additive] = CreateSpritePipeline(stages, BlendMode.Additive, _pipelineLayout);
+            _spritePipelines[(int)BlendMode.Multiply] = CreateSpritePipeline(stages, BlendMode.Multiply, _pipelineLayout);
+
+            InitMaterialSupport();
+            _sprite2DReady = true;
+        }
+    }
+
+    /// <summary>
+    /// Compiles GLSL to a shader module with a fresh ShaderC pass. Throws the
+    /// ShaderException family (message = the compiler's own error text) on bad GLSL.
+    /// </summary>
+    private unsafe VkShaderModule CompileGlsl(ReadOnlySpan<byte> glsl, ShaderKind kind)
+    {
+        using var compiler = ShaderC.CreateCompiler();
+        using var options = ShaderC.CreateCompilerOptions();
+        using var spirv = compiler.Compile(glsl, kind, "shader"u8, "main"u8, options);
+        return ShaderModuleExtensions.FromSpirv(
+            _device,
+            new ReadOnlySpan<byte>(spirv.GetBytes(), (int)spirv.GetLength()),
+            null
+        );
+    }
+
+    /// <summary>
+    /// Builds one 2D sprite pipeline: AOT-safe explicit vertex input (stride 40: pos@0
+    /// rg32f, uv@8 rg32f, color@16 rgba32f, effects@32 rg32f), no depth, dynamic
+    /// viewport/scissor, and the blend state for <paramref name="blend"/>. All state is
+    /// built per call so every pipeline owns fresh state (same pattern as the 3D path).
+    /// Shared by the built-in blend pipelines and <see cref="Material2D"/> pipelines.
+    /// </summary>
+    private VkPipeline CreateSpritePipeline(ShaderStages stages, BlendMode blend, VkPipelineLayout layout)
+    {
+        unsafe
+        {
             var vertexBinding = new VkVertexInputBindingDescription
             {
                 Binding = 0,
                 Stride = new ByteSize32(SpriteVertexStride),
                 InputRate = VkVertexInputRate.Vertex,
             };
-            var vertexAttributes = stackalloc VkVertexInputAttributeDescription[3];
+            var vertexAttributes = stackalloc VkVertexInputAttributeDescription[4];
             vertexAttributes[0] = new VkVertexInputAttributeDescription
             {
                 Location = 0,
@@ -299,11 +326,18 @@ public sealed partial class Renderer
                 Format = VkFormat.R32G32B32A32SFloat,
                 Offset = new ByteSize32(16),
             };
+            vertexAttributes[3] = new VkVertexInputAttributeDescription
+            {
+                Location = 3,
+                Binding = 0,
+                Format = VkFormat.R32G32SFloat,
+                Offset = new ByteSize32(32),
+            };
             var vertexInputState = new VkPipelineVertexInputStateCreateInfo
             {
                 VertexBindingDescriptionCount = 1,
                 VertexBindingDescriptions = &vertexBinding,
-                VertexAttributeDescriptionCount = 3,
+                VertexAttributeDescriptionCount = 4,
                 VertexAttributeDescriptions = vertexAttributes,
             };
 
@@ -342,7 +376,16 @@ public sealed partial class Renderer
                 DepthAttachmentFormat = VkFormat.D32SFloat,
             };
 
-            _spritePipeline = _device.CreateGraphicsPipeline(
+            // Blend state is pipeline state: straight alpha / additive / multiplicative.
+            var blendState = blend switch
+            {
+                BlendMode.Alpha => Presets.BlendState.BlendColorAlpha,
+                BlendMode.Additive => Presets.BlendState.BlendAdditive,
+                BlendMode.Multiply => Presets.BlendState.BlendMultiplicative,
+                _ => throw new ArgumentOutOfRangeException(nameof(blend), blend, "Unknown blend mode."),
+            };
+
+            return _device.CreateGraphicsPipeline(
                 VkPipelineCache.NullHandle,
                 new VkGraphicsPipelineCreateInfo
                 {
@@ -354,15 +397,13 @@ public sealed partial class Renderer
                     ViewportState = &viewportState,
                     RasterizationState = Presets.Rasterization.Fill.CullNone,
                     MultisampleState = Presets.Multisample.None,
-                    ColorBlendState = Presets.BlendState.BlendColorAlpha,
+                    ColorBlendState = blendState,
                     DepthStencilState = &depthState,
                     DynamicState = &dynamicState,
-                    Layout = _pipelineLayout,
+                    Layout = layout,
                 },
                 null
             );
-
-            _sprite2DReady = true;
         }
     }
 }

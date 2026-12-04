@@ -13,6 +13,23 @@ public enum TextureFilter
 }
 
 /// <summary>
+/// How a sprite's colours combine with what is already on screen. Each mode is its own
+/// Vulkan pipeline state — runs of sprites batch only within one mode (see the batcher docs).
+/// <see cref="Alpha"/> is the default and the historical behaviour.
+/// </summary>
+public enum BlendMode
+{
+    /// <summary>Straight alpha: src·α + dst·(1−α). The default.</summary>
+    Alpha,
+
+    /// <summary>Additive glow: src + dst. Fire, light, sparkles over dark backgrounds.</summary>
+    Additive,
+
+    /// <summary>Multiply: src · dst. Shadows, tinting, darkening what is below.</summary>
+    Multiply,
+}
+
+/// <summary>
 /// One 2D sprite, drawn through <see cref="Renderer.DrawSprite"/> between
 /// <see cref="Renderer.Begin2D"/> and <see cref="Renderer.End2D"/>.
 ///
@@ -56,4 +73,13 @@ public struct Sprite2D
 
     /// <summary>Mirrors the sprite vertically (swaps the V range).</summary>
     public bool FlipY;
+
+    /// <summary>Blend mode for this sprite (default <see cref="BlendMode.Alpha"/>). Ignored when a <see cref="Material2D"/> is bound — the material carries its own blend mode.</summary>
+    public BlendMode Blend;
+
+    /// <summary>White-out effect amount, 0 (off, default) to 1 (fully white). Applied after tinting.</summary>
+    public float Flash;
+
+    /// <summary>Greyscale amount, 0 (off, default) to 1 (fully desaturated). Applied before <see cref="Flash"/>.</summary>
+    public float Desaturate;
 }

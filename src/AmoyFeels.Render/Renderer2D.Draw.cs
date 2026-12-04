@@ -15,7 +15,8 @@ public sealed partial class Renderer
     /// <summary>
     /// Queues one sprite into the current 2D batch (between <see cref="Begin2D"/> and
     /// <see cref="End2D"/>). Draw order: ascending <see cref="Sprite2D.Layer"/>, then call
-    /// order within a layer. Same texture + filter runs batch into one draw call.
+    /// order within a layer. Sprites sharing texture + filter + material + blend batch
+    /// into one draw call.
     /// </summary>
     public void DrawSprite(Texture2D texture, in Sprite2D sprite)
     {
@@ -25,7 +26,49 @@ public sealed partial class Renderer
         if (_spriteSkip)
             return;
 
-        _sprites.Add(new SpriteQueued { Texture = texture, Sprite = sprite, Sequence = _spriteSequence++ });
+        _sprites.Add(new SpriteQueued { Texture = texture, Texture2 = null, Material = null, Sprite = sprite, Sequence = _spriteSequence++ });
+        _stats.SpritesSubmitted++;
+    }
+
+    /// <summary>
+    /// Queues one sprite drawn through a custom <see cref="Material2D"/> (single texture).
+    /// The material's blend mode wins over <see cref="Sprite2D.Blend"/>. Throws when the
+    /// material samples a second texture — use the two-texture overload.
+    /// </summary>
+    public void DrawSprite(Material2D material, Texture2D texture, in Sprite2D sprite)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        if (material.UsesSecondTexture)
+            throw new ArgumentException("This material samples a second texture — use the two-texture DrawSprite overload.", nameof(material));
+        QueueSprite(material, texture, null, in sprite);
+    }
+
+    /// <summary>
+    /// Queues one sprite drawn through a custom <see cref="Material2D"/> with a SECOND
+    /// texture at set 1 (e.g. a palette strip sampled by the palette-swap material). The
+    /// second texture's own <see cref="TextureFilter"/> picks its sampler. Throws when the
+    /// material was not created with <c>usesSecondTexture</c>.
+    /// </summary>
+    public void DrawSprite(Material2D material, Texture2D texture, Texture2D secondTexture, in Sprite2D sprite)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(secondTexture);
+        if (!material.UsesSecondTexture)
+            throw new ArgumentException("This material samples one texture only — use the single-texture DrawSprite overload.", nameof(material));
+        QueueSprite(material, texture, secondTexture, in sprite);
+    }
+
+    private void QueueSprite(Material2D? material, Texture2D texture, Texture2D? secondTexture, in Sprite2D sprite)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        if (!_spriteActive) throw new InvalidOperationException("DrawSprite must be called between Begin2D and End2D.");
+        ArgumentNullException.ThrowIfNull(texture);
+        if (material is { IsDisposed: true })
+            throw new ObjectDisposedException(nameof(Material2D));
+        if (_spriteSkip)
+            return;
+
+        _sprites.Add(new SpriteQueued { Texture = texture, Texture2 = secondTexture, Material = material, Sprite = sprite, Sequence = _spriteSequence++ });
         _stats.SpritesSubmitted++;
     }
 
@@ -55,16 +98,6 @@ public sealed partial class Renderer
 
         unsafe
         {
-            _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, _spritePipeline);
-
-            var push = new SpritePush { Proj = _spriteProj };
-            _commandBuffer.PushConstants(
-                _pipelineLayout,
-                VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,
-                0,
-                MemoryMarshal.AsBytes(new ReadOnlySpan<SpritePush>(ref push))
-            );
-
             var count = _sprites.Count;
             var index = 0;
             while (index < count)
@@ -93,10 +126,11 @@ public sealed partial class Renderer
             BuildCorners(in q, out var tl, out var tr, out var bl, out var br, out var uv0, out var uv1);
 
             var vi = i * 4;
-            _spriteVertexPtr[vi + 0] = new SpriteVertex { Position = tl, Uv = uv0, Color = q.Sprite.Color };
-            _spriteVertexPtr[vi + 1] = new SpriteVertex { Position = tr, Uv = new float2(uv1.X, uv0.Y), Color = q.Sprite.Color };
-            _spriteVertexPtr[vi + 2] = new SpriteVertex { Position = bl, Uv = new float2(uv0.X, uv1.Y), Color = q.Sprite.Color };
-            _spriteVertexPtr[vi + 3] = new SpriteVertex { Position = br, Uv = uv1, Color = q.Sprite.Color };
+            var effects = new float2(q.Sprite.Flash, q.Sprite.Desaturate);
+            _spriteVertexPtr[vi + 0] = new SpriteVertex { Position = tl, Uv = uv0, Color = q.Sprite.Color, Effects = effects };
+            _spriteVertexPtr[vi + 1] = new SpriteVertex { Position = tr, Uv = new float2(uv1.X, uv0.Y), Color = q.Sprite.Color, Effects = effects };
+            _spriteVertexPtr[vi + 2] = new SpriteVertex { Position = bl, Uv = new float2(uv0.X, uv1.Y), Color = q.Sprite.Color, Effects = effects };
+            _spriteVertexPtr[vi + 3] = new SpriteVertex { Position = br, Uv = uv1, Color = q.Sprite.Color, Effects = effects };
 
             var ii = i * 6;
             var b = (uint)vi;
@@ -123,7 +157,9 @@ public sealed partial class Renderer
         _commandBuffer.BindVertexBuffers(0, [_spriteVertexBuffer], [new ByteSize64(0)]);
         _commandBuffer.BindIndexBuffer(_spriteIndexBuffer, new ByteSize64(0), VkIndexType.UInt32);
 
-        // Draw runs: consecutive sprites sharing texture + filter bind once and draw once.
+        // Draw runs: consecutive sprites sharing texture + filter + material + blend bind
+        // once and draw once. Pipeline + push constants are per run (blend mode and
+        // material are pipeline state; material params ride the push block).
         var runStart = 0;
         for (var i = 1; i <= chunk; i++)
         {
@@ -131,8 +167,43 @@ public sealed partial class Renderer
                 continue;
 
             var run = span[start + runStart];
-            var set = run.Texture.Filter == TextureFilter.Nearest ? run.Texture.Set2DNearest : run.Texture.Set2DLinear;
-            _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _pipelineLayout, 0, [set], []);
+            if (run.Material is { } material)
+            {
+                _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, material.Pipeline);
+                var materialPush = new MaterialPush { Proj = _spriteProj, Params = material.Params };
+                _commandBuffer.PushConstants(
+                    _materialPipelineLayout,
+                    VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,
+                    0,
+                    MemoryMarshal.AsBytes(new ReadOnlySpan<MaterialPush>(ref materialPush))
+                );
+            }
+            else
+            {
+                _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, _spritePipelines[(int)run.Sprite.Blend]);
+                var push = new SpritePush { Proj = _spriteProj };
+                _commandBuffer.PushConstants(
+                    _pipelineLayout,
+                    VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,
+                    0,
+                    MemoryMarshal.AsBytes(new ReadOnlySpan<SpritePush>(ref push))
+                );
+            }
+
+            var set0 = run.Texture.Filter == TextureFilter.Nearest ? run.Texture.Set2DNearest : run.Texture.Set2DLinear;
+            if (run.Material is not null && run.Texture2 is { } second)
+            {
+                var set1 = second.Filter == TextureFilter.Nearest ? second.Set2DNearest : second.Set2DLinear;
+                _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _materialPipelineLayout, 0, [set0, set1], []);
+            }
+            else if (run.Material is not null)
+            {
+                _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _materialPipelineLayout, 0, [set0], []);
+            }
+            else
+            {
+                _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _pipelineLayout, 0, [set0], []);
+            }
             _stats.TextureBinds++;
             _commandBuffer.DrawIndexed((i - runStart) * 6, 1, runStart * 6, 0, 0);
             _stats.DrawCalls++;
@@ -141,7 +212,9 @@ public sealed partial class Renderer
     }
 
     private static bool SameRun(in SpriteQueued a, in SpriteQueued b) =>
-        ReferenceEquals(a.Texture, b.Texture) && a.Texture.Filter == b.Texture.Filter;
+        ReferenceEquals(a.Texture, b.Texture) && a.Texture.Filter == b.Texture.Filter
+        && ReferenceEquals(a.Material, b.Material) && ReferenceEquals(a.Texture2, b.Texture2)
+        && a.Sprite.Blend == b.Sprite.Blend;
 
     /// <summary>
     /// Builds the four screen-pixel corners and UV pair for one sprite: world (Y-up) →
@@ -231,9 +304,11 @@ public sealed partial class Renderer
         _spriteActive = false;
         _sprites.Clear();
 
+        DisposeMaterialSupport();
         _allocator.DestroyBuffer(_spriteVertexBuffer, _spriteVertexAllocation);
         _allocator.DestroyBuffer(_spriteIndexBuffer, _spriteIndexAllocation);
-        _device.DestroyPipeline(_spritePipeline, null);
+        foreach (var pipeline in _spritePipelines)
+            _device.DestroyPipeline(pipeline, null);
         _device.DestroySampler(_texture2DLinearSampler, null);
         _device.DestroySampler(_texture2DNearestSampler, null);
     }

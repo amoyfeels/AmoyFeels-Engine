@@ -98,6 +98,7 @@ sealed class SceneSandbox : IDemoScene
     {
         public float2 Pos;
         public float Scale = 1f;
+        public float Flash;
     }
 
     readonly List<Pop> _pops = [];
@@ -109,6 +110,13 @@ sealed class SceneSandbox : IDemoScene
     float2 _playerStart;
     bool _sensorsHooked;
     int _paintedTiles;
+
+    // Materials & effects (M7): player palette swap + white-flash channel.
+    Material2D? _paletteMaterial;
+    Texture2D[] _palettes = [];
+    int _paletteIndex;
+    float _playerFlash;
+    int _flashCount;
 
     public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.Audio.AudioPlayer? audio,
         string fontPath, GameClock gameplay, GameClock ui)
@@ -145,6 +153,15 @@ sealed class SceneSandbox : IDemoScene
         renderer.SetFilter(_white, TextureFilter.Nearest);
         _spark = renderer.CreateTexture2D(8, 8, Art.Glow(8));
         renderer.SetFilter(_spark, TextureFilter.Nearest);
+
+        // Palette swap (M7): one PaletteSwap material + three N×1 recolor strips (Nearest).
+        _paletteMaterial = BuiltInMaterials.PaletteSwap(renderer);
+        _palettes = new Texture2D[3];
+        for (var i = 0; i < _palettes.Length; i++)
+        {
+            _palettes[i] = renderer.CreateTexture2D(8, 1, Art.PaletteStrip(i + 1, 8));
+            renderer.SetFilter(_palettes[i], TextureFilter.Nearest);
+        }
 
         // Parallax backgrounds: two depth layers. The brief's 0.3/0.6 are the
         // HORIZONTAL drift; Y factor 0 keeps each layer screen-anchored vertically so
@@ -402,7 +419,7 @@ sealed class SceneSandbox : IDemoScene
             GravityY = -260f,
         }, 14);
 
-        var pop = new Pop { Pos = pos };
+        var pop = new Pop { Pos = pos, Flash = 1f };
         _pops.Add(pop);
         var tween = new PopTween(v => pop.Scale = v, 1f, 1.8f, 0.18f, EaseKind.OutBack);
         tween.OnComplete += () =>
@@ -411,6 +428,24 @@ sealed class SceneSandbox : IDemoScene
             PopCompletedCount++;
         };
         _tweens.Add(tween);
+        // M7: the collected coin flashes white over the pop's lifetime (effects channel).
+        _tweens.Add(new PopTween(v => pop.Flash = v, 1f, 0f, 0.18f, EaseKind.Linear));
+    }
+
+    /// <summary>Active player palette: 0 = material off, 1..3 = PaletteSwap recolors.</summary>
+    public int PaletteIndex => _paletteIndex;
+
+    /// <summary>How many times <see cref="FlashPlayer"/> fired. Persistent — the flash itself fades in ~0.4 s.</summary>
+    public int FlashCount => _flashCount;
+
+    /// <summary>Sets the player's palette-swap recolor (0 = plain draw, 1..3 = palette strips).</summary>
+    public void SetPalette(int index) => _paletteIndex = Math.Clamp(index, 0, _palettes.Length);
+
+    /// <summary>Fires the player's white flash (effects channel; fades over ~0.4 s of scene time).</summary>
+    public void FlashPlayer()
+    {
+        _playerFlash = 1f;
+        _flashCount++;
     }
 
     void AddCoin(float2 pos)
@@ -462,6 +497,7 @@ sealed class SceneSandbox : IDemoScene
         // the gameplay delta for ~0.08 s and the pop should still finish.
         _particles.Update(dt);
         _tweens.Update(_ui.Delta);
+        _playerFlash = MathF.Max(0f, _playerFlash - dt / 0.4f);
     }
 
     public void Draw(Renderer r, bool acceptInput)
@@ -506,6 +542,7 @@ sealed class SceneSandbox : IDemoScene
                 Color = new float4(1, 1, 1, 1),
                 Origin = new float2(0.5f, 0.5f),
                 Layer = 2,
+                Flash = pop.Flash,
             });
         }
 
@@ -514,7 +551,7 @@ sealed class SceneSandbox : IDemoScene
         // ---- Layer 3: the flipbook player (frame + flip from the Animator).
         var p = BodyPos(_player);
         var frame = _animator.CurrentClip is null ? _walkSheet.Frame(0) : _animator.CurrentFrame;
-        r.DrawSprite(_walkTex, new Sprite2D
+        var playerSprite = new Sprite2D
         {
             Position = p,
             Size = new float2(16, 16),
@@ -524,7 +561,12 @@ sealed class SceneSandbox : IDemoScene
             Color = new float4(1, 1, 1, 1),
             Origin = new float2(0.5f, 0.5f),
             Layer = 3,
-        });
+            Flash = _playerFlash,
+        };
+        if (_paletteIndex > 0)
+            r.DrawSprite(_paletteMaterial!, _walkTex, _palettes[_paletteIndex - 1], playerSprite);
+        else
+            r.DrawSprite(_walkTex, playerSprite);
 
         // ---- Layer 4: pixel HUD text, screen-anchored through the DRAW camera so the
         //      shake offset cancels out and the HUD stays put on screen.
