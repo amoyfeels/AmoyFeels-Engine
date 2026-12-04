@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>AmoyFeels.Jobs</RootNamespace>
+    <!-- AOT-safe by design (no reflection); the analyzers enforce it on this code. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The execution engine: every job runs inside Brutal's JobScheduler as a cost-balanced
+         IJob work item on its ThreadPool-backed runners. AmoyFeels.Jobs adds the game-facing
+         seam on top (handles, DependsOn, exception capture, the frame-boundary CompleteAll).
+         The wrap-vs-own decision and why the upstream batch model alone can't express this
+         contract is documented on JobSystem. -->
+    <PackageReference Include="Ahwoo.Brutal.Concurrency" Version="2026.10.2" />
+  </ItemGroup>
+
+</Project>
