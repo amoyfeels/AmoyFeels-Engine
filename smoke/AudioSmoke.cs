@@ -1,15 +1,15 @@
 /*
  * AudioSmoke
  *
- * Smoke test for Anvil.Audio: opens the default device, plays a short 440 Hz beep
+ * Smoke test for AmoyFeels.Audio: opens the default device, plays a short 440 Hz beep
  * (intended to be audible on the speakers), positions the listener, round-trips a
  * synthesised 16-bit mono PCM WAV through LoadWav, stops everything and disposes.
  * If no audio device exists, prints the message and exits 0 with SKIPPED.
  */
-#:project ../src/Anvil.Audio/Anvil.Audio.csproj
+#:project ../src/AmoyFeels.Audio/AmoyFeels.Audio.csproj
 
 using System.Buffers.Binary;
-using Anvil.Audio;
+using AmoyFeels.Audio;
 using Brutal.Numerics;
 
 AudioPlayer player;

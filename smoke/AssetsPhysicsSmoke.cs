@@ -1,23 +1,23 @@
 /*
  * AssetsPhysicsSmoke
  *
- * Headless smoke test for Anvil.Assets and Anvil.Physics: parses the tiny inline glTF
+ * Headless smoke test for AmoyFeels.Assets and AmoyFeels.Physics: parses the tiny inline glTF
  * triangle from Hello/HelloGltf.cs, round-trips a PNG through TextureLoader, and drops a
  * box onto the ground with PhysicsWorld (Hello/HelloJolt.cs, stepped 60 x 1/30s).
  */
 
 // Brutal.Gltf uses reflection-based System.Text.Json, which Native AOT (the default for
-// file-based apps) disables. Anvil.Assets itself is reflection-free; this is an upstream
+// file-based apps) disables. AmoyFeels.Assets itself is reflection-free; this is an upstream
 // limitation of Ahwoo.Brutal.Gltf (same as samples/Hello/HelloGltf.cs).
 #:property PublishAot=false
-#:project ../src/Anvil.Assets/Anvil.Assets.csproj
-#:project ../src/Anvil.Physics/Anvil.Physics.csproj
+#:project ../src/AmoyFeels.Assets/AmoyFeels.Assets.csproj
+#:project ../src/AmoyFeels.Physics/AmoyFeels.Physics.csproj
 #:package Ahwoo.Brutal.Stb@2026.10.3
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using System.Runtime.InteropServices;
-using Anvil.Assets;
-using Anvil.Physics;
+using AmoyFeels.Assets;
+using AmoyFeels.Physics;
 using Brutal.Numerics;
 using Brutal.StbApi;
 

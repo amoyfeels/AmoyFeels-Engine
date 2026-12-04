@@ -1,0 +1,169 @@
+// Art — procedural RGBA8 texture generators for the two demo scenes.
+// No asset pipeline dependency: every pixel here is generated at startup.
+
+using Brutal.Numerics;
+
+namespace AmoyFeels.DemoGame;
+
+static class Art
+{
+    /// <summary>Small solid-white texture — tinted via Sprite2D.Color to get flat quads.</summary>
+    public static byte[] White(int size = 4)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 255;
+            pixels[i + 1] = 255;
+            pixels[i + 2] = 255;
+            pixels[i + 3] = 255;
+        }
+
+        return pixels;
+    }
+
+    /// <summary>Vertical gradient with a soft warm band near 60% height ("painted" sky).</summary>
+    public static byte[] Gradient(int size, float4 top, float4 bottom, float4 warm)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+        {
+            var t = y / (float)(size - 1);
+            // Warm glow band peaks at 60% down the texture.
+            var warmT = MathF.Max(0, 1f - MathF.Abs(t - 0.6f) * 3.2f) * 0.45f;
+            var r = Lerp(top.X, bottom.X, t) * (1f - warmT) + warm.X * warmT;
+            var g = Lerp(top.Y, bottom.Y, t) * (1f - warmT) + warm.Y * warmT;
+            var b = Lerp(top.Z, bottom.Z, t) * (1f - warmT) + warm.Z * warmT;
+            for (var x = 0; x < size; x++)
+            {
+                var i = (y * size + x) * 4;
+                pixels[i] = (byte)(Math.Clamp(r, 0, 1) * 255);
+                pixels[i + 1] = (byte)(Math.Clamp(g, 0, 1) * 255);
+                pixels[i + 2] = (byte)(Math.Clamp(b, 0, 1) * 255);
+                pixels[i + 3] = 255;
+            }
+        }
+
+        return pixels;
+    }
+
+    /// <summary>Soft radial glow: opaque centre fading to transparent at the rim.</summary>
+    public static byte[] Glow(int size)
+    {
+        var pixels = new byte[size * size * 4];
+        var c = (size - 1) / 2f;
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var d = MathF.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                var alpha = Math.Clamp(1f - d, 0, 1);
+                alpha *= alpha; // soft falloff
+                var i = (y * size + x) * 4;
+                pixels[i] = 255;
+                pixels[i + 1] = 255;
+                pixels[i + 2] = 255;
+                pixels[i + 3] = (byte)(alpha * 255);
+            }
+        }
+
+        return pixels;
+    }
+
+    /// <summary>Pixel-art tile: flat base with two-tone speckle (grass/dirt look).</summary>
+    public static byte[] Tile(int size, byte r, byte g, byte b)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var i = (y * size + x) * 4;
+                // Deterministic speckle: a few texels per tile are darker/lighter.
+                var n = (x * 7 + y * 13) % 11;
+                var f = n == 0 ? 0.82f : n == 1 ? 1.12f : 1f;
+                pixels[i] = (byte)Math.Clamp(r * f, 0, 255);
+                pixels[i + 1] = (byte)Math.Clamp(g * f, 0, 255);
+                pixels[i + 2] = (byte)Math.Clamp(b * f, 0, 255);
+                pixels[i + 3] = 255;
+            }
+        }
+
+        return pixels;
+    }
+
+    /// <summary>Pixel-art coin: gold disc, darker ring, one highlight texel.</summary>
+    public static byte[] Coin(int size = 8)
+    {
+        var pixels = new byte[size * size * 4];
+        var c = (size - 1) / 2f;
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var d = MathF.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                var i = (y * size + x) * 4;
+                if (d > c)
+                    pixels[i + 3] = 0; // transparent corner
+                else if (d > c - 1.2f)
+                {
+                    pixels[i] = 176;
+                    pixels[i + 1] = 124;
+                    pixels[i + 2] = 32;
+                    pixels[i + 3] = 255;
+                }
+                else if (x == (int)c - 1 && y == (int)c - 1)
+                {
+                    pixels[i] = 255;
+                    pixels[i + 1] = 244;
+                    pixels[i + 2] = 180;
+                    pixels[i + 3] = 255;
+                }
+                else
+                {
+                    pixels[i] = 238;
+                    pixels[i + 1] = 190;
+                    pixels[i + 2] = 64;
+                    pixels[i + 3] = 255;
+                }
+            }
+        }
+
+        return pixels;
+    }
+
+    /// <summary>Pixel-art blob (player/prop): rounded body with a darker outline.</summary>
+    public static byte[] Blob(int size, byte r, byte g, byte b)
+    {
+        var pixels = new byte[size * size * 4];
+        var c = (size - 1) / 2f;
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var d = MathF.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                var i = (y * size + x) * 4;
+                if (d > c)
+                    pixels[i + 3] = 0;
+                else if (d > c - 1.4f)
+                {
+                    pixels[i] = (byte)(r * 0.55f);
+                    pixels[i + 1] = (byte)(g * 0.55f);
+                    pixels[i + 2] = (byte)(b * 0.55f);
+                    pixels[i + 3] = 255;
+                }
+                else
+                {
+                    pixels[i] = r;
+                    pixels[i + 1] = g;
+                    pixels[i + 2] = b;
+                    pixels[i + 3] = 255;
+                }
+            }
+        }
+
+        return pixels;
+    }
+
+    static float Lerp(float a, float b, float t) => a + (b - a) * t;
+}

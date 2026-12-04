@@ -1,23 +1,23 @@
 /*
  * PacksSmoke
  *
- * Round-trip test for Anvil.Packs: writes an ANVL pack (a raw text entry, 64 KB of
+ * Round-trip test for AmoyFeels.Packs: writes an AMOY pack (a raw text entry, 64 KB of
  * zeros, a 16x16 RGBA fake texture), reopens it, verifies every entry comes back
  * byte-identical, checks the entry listing and size counters, verifies CRC catches
  * corruption on a COPY of the file, deletes the temp files, prints "PacksSmoke OK".
  */
-#:project ../src/Anvil.Packs/Anvil.Packs.csproj
+#:project ../src/AmoyFeels.Packs/AmoyFeels.Packs.csproj
 
 using System.Text;
-using Anvil.Packs;
+using AmoyFeels.Packs;
 
-var text = Encoding.UTF8.GetBytes("Anvil asset pack smoke — hello, café! 33 bytes-ish.");
+var text = Encoding.UTF8.GetBytes("AmoyFeels asset pack smoke — hello, café! 33 bytes-ish.");
 var zeros = new byte[64 * 1024];
 var texture = new byte[16 * 16 * 4];
 for (var i = 0; i < texture.Length; i++)
     texture[i] = (byte)(i * 7); // deterministic compressible pattern
 
-var path = Path.Combine(Path.GetTempPath(), $"anvil-pack-{Guid.NewGuid():N}.anvl");
+var path = Path.Combine(Path.GetTempPath(), $"amoyfeels-pack-{Guid.NewGuid():N}.amoy");
 var corruptPath = path + ".corrupt";
 try
 {

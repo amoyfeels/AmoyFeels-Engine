@@ -1,16 +1,16 @@
 /*
  * CoreEcsSmoke
  *
- * Headless smoke test for Anvil.Core + Anvil.Ecs: builds a world of 100 entities
+ * Headless smoke test for AmoyFeels.Core + AmoyFeels.Ecs: builds a world of 100 entities
  * with Transform plus a smoke-local Velocity component, runs MovementSystem and
  * SpinSystem through SystemScheduler for 60 fixed steps, prints a few resulting
  * transforms, exercises the rest of the World API, then prints "CoreEcsSmoke OK".
  */
-#:project ../src/Anvil.Core/Anvil.Core.csproj
-#:project ../src/Anvil.Ecs/Anvil.Ecs.csproj
+#:project ../src/AmoyFeels.Core/AmoyFeels.Core.csproj
+#:project ../src/AmoyFeels.Ecs/AmoyFeels.Ecs.csproj
 
-using Anvil;
-using Anvil.Ecs;
+using AmoyFeels;
+using AmoyFeels.Ecs;
 using Brutal.Numerics;
 
 var world = new World();

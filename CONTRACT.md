@@ -1,12 +1,12 @@
-# Anvil Engine — Interface Contract (v1)
+# AmoyFeels Engine — Interface Contract (v1)
 
-Working name `Anvil` (rename later = find/replace `Anvil.`). Built on `Ahwoo.Brutal.*`
+Product name **AmoyFeels Engine** (code name `Anvil`; renamed 2026-12-04). Built on `Ahwoo.Brutal.*`
 NuGet packages. .NET 10, `net10.0`, `AllowUnsafeBlocks=true`, nullable enable.
 
 ## Hard rules (every package)
 
-1. **No cross-references between Anvil packages except where stated.** Each package
-   references ONLY `Ahwoo.Brutal.*` NuGet packages. All glue lives in `Anvil.DemoGame`.
+1. **No cross-references between AmoyFeels packages except where stated.** Each package
+   references ONLY `Ahwoo.Brutal.*` NuGet packages. All glue lives in `AmoyFeels.DemoGame`.
 2. **AOT-safe by construction**: no reflection (`GetFields`, `Activator`,
    reflection serializers). This engine must survive `dotnet publish -p:PublishAot=true`.
    Known upstream trap: `Brutal.Vulkan.Abstractions` `VertexInput.GetFieldLayout` reflection
@@ -19,22 +19,22 @@ NuGet packages. .NET 10, `net10.0`, `AllowUnsafeBlocks=true`, nullable enable.
 
 ## Package specs
 
-### Anvil.Core (refs: Brutal.Core, Memory, Collections, Strings, Numerics, Logging, Glfw)
-- `static class Anvil.Log { Info/Warn/Error(string) }` — wraps Brutal.Logging categories.
-- `struct Anvil.TimeInfo { float Delta; float Total; int Frame; }`
-- `sealed class Anvil.AppWindow : IDisposable` — wraps `GlfwWindow`:
+### AmoyFeels.Core (refs: Brutal.Core, Memory, Collections, Strings, Numerics, Logging, Glfw)
+- `static class AmoyFeels.Log { Info/Warn/Error(string) }` — wraps Brutal.Logging categories.
+- `struct AmoyFeels.TimeInfo { float Delta; float Total; int Frame; }`
+- `sealed class AmoyFeels.AppWindow : IDisposable` — wraps `GlfwWindow`:
   `AppWindow(string title, int2 size)`, `bool ShouldClose`, `void PollEvents()`,
   `event Action<GlfwKey,int,int,int,int>? OnKey`, `int2 Size { get; }`,
   `GlfwWindow Native { get; }` (exposed for the renderer's surface creation).
   GLFW_NO_API client API. (Ref: samples/Hello/HelloGlfw.cs)
-- `static class Anvil.Input { bool IsKeyDown(GlfwKey); float2 MousePosition; }`
-- `struct Anvil.Transform { float3 Position; float4 Rotation; float3 Scale;
+- `static class AmoyFeels.Input { bool IsKeyDown(GlfwKey); float2 MousePosition; }`
+- `struct AmoyFeels.Transform { float3 Position; float4 Rotation; float3 Scale;
   float4x4 LocalToWorld(); }` (TRS composition; hand-roll matrix math if
   Brutal.Numerics lacks helpers).
 
-### Anvil.Ecs (refs: Brutal.Core/Memory/Collections/Numerics + its own)
-- `struct Anvil.Ecs.Entity { int Id; }` (0 = invalid)
-- `sealed class Anvil.Ecs.World`:
+### AmoyFeels.Ecs (refs: Brutal.Core/Memory/Collections/Numerics + its own)
+- `struct AmoyFeels.Ecs.Entity { int Id; }` (0 = invalid)
+- `sealed class AmoyFeels.Ecs.World`:
   `Entity Create()`, `void Destroy(Entity)`, `bool IsAlive(Entity)`,
   `void Add<T>(Entity, T) where T : struct`, `ref T Get<T>(Entity) where T : struct`,
   `bool TryGet<T>(Entity, out T) where T : struct`, `void Set<T>(Entity, T)`,
@@ -44,13 +44,13 @@ NuGet packages. .NET 10, `net10.0`, `AllowUnsafeBlocks=true`, nullable enable.
 - `interface ISystem { void Update(World world, in TimeInfo time); }`
 - `sealed class SystemScheduler { void Add(ISystem); void Update(World, in TimeInfo); }`
 
-### Anvil.Render (refs: Brutal.Glfw, Vulkan, Vulkan.Vma, ShaderC, Numerics, Logging)
+### AmoyFeels.Render (refs: Brutal.Glfw, Vulkan, Vulkan.Vma, ShaderC, Numerics, Logging)
 - `sealed class Mesh { float3[] Positions; float3[] Normals; float4[] Colors; uint[] Indices; }`
 - `sealed class Camera { float3 Position; float3 Target; float4x4 View();
   float4x4 Projection(float aspect); }` (perspective + lookAt, hand-rolled ok)
 - `sealed class Renderer : IDisposable`:
-  `Renderer(Anvil.AppWindow)` — ctor takes the Core window (dependency direction:
-  Render may reference Anvil.Core? NO — see hard rule 1: instead take the
+  `Renderer(AmoyFeels.AppWindow)` — ctor takes the Core window (dependency direction:
+  Render may reference AmoyFeels.Core? NO — see hard rule 1: instead take the
   `GlfwWindow` object from Ahwoo.Brutal.Glfw directly:
   `Renderer(GlfwWindow window)`), `void BeginFrame(float4x4 view, float4x4 proj)`,
   `void Draw(Mesh mesh, float4x4 model, float4 color)`, `void EndFrame()`.
@@ -65,15 +65,15 @@ NuGet packages. .NET 10, `net10.0`, `AllowUnsafeBlocks=true`, nullable enable.
   Note in its header: run via `../../with-vulkan.sh dotnet run RenderTriangleSmoke.cs`
   (GLFW/dyld Vulkan-loader quirk on Apple silicon).
 
-### Anvil.Assets (refs: Brutal.Gltf, MeshOptimizer, Texture, Stb, Ktx, Numerics, Logging)
+### AmoyFeels.Assets (refs: Brutal.Gltf, MeshOptimizer, Texture, Stb, Ktx, Numerics, Logging)
 - `struct RawMesh { float3[] Positions; float3[] Normals; float4[] Colors; uint[] Indices; }`
-  (kept independent of Anvil.Render.Mesh on purpose — DemoGame copies between them)
+  (kept independent of AmoyFeels.Render.Mesh on purpose — DemoGame copies between them)
 - `static class GltfLoader { RawMesh LoadMesh(string path); RawMesh LoadMeshFromText(string gltfJson); }`
   (Brutal.Gltf parse + meshoptimizer vertex-cache optimisation where applicable)
 - `struct RawTexture { int Width; int Height; byte[] Rgba; }`
 - `static class TextureLoader { RawTexture Load(string path); }` (Brutal.Stb / Texture)
 
-### Anvil.Physics (refs: Brutal.Jolt, Numerics, Logging)
+### AmoyFeels.Physics (refs: Brutal.Jolt, Numerics, Logging)
 - `struct BodyHandle { int Id; }`
 - `struct Body { float3 Position; float4 Rotation; bool IsAwake; }`
 - `sealed class PhysicsWorld : IDisposable`:
@@ -82,7 +82,7 @@ NuGet packages. .NET 10, `net10.0`, `AllowUnsafeBlocks=true`, nullable enable.
   `void Step(float dt)`, `bool TryGetBody(BodyHandle, out Body)`.
   (Ref: samples/Hello/HelloJolt.cs)
 
-### Anvil.DemoGame (parent/integration — refs everything above)
+### AmoyFeels.DemoGame (parent/integration — refs everything above)
 Wires: window + loop + ECS (Transform components) + physics step → transform sync +
 renderer draws coloured boxes/ground + camera + optional HUD.
 
@@ -90,7 +90,7 @@ renderer draws coloured boxes/ground + camera + optional HUD.
 
     engine/
       CONTRACT.md
-      src/Anvil.Core/        src/Anvil.Ecs/       src/Anvil.Render/
-      src/Anvil.Assets/      src/Anvil.Physics/   src/Anvil.DemoGame/
+      src/AmoyFeels.Core/        src/AmoyFeels.Ecs/       src/AmoyFeels.Render/
+      src/AmoyFeels.Assets/      src/AmoyFeels.Physics/   src/AmoyFeels.DemoGame/
       smoke/                 (file-based smoke apps, one per area)
       upstream/              (bug report for BRUTAL)

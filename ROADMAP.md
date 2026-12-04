@@ -1,25 +1,30 @@
-# Anvil — Roadmap
+# AmoyFeels Engine — Roadmap
 
 ## Fixed direction (decided)
 
+**Product stack:** customer (game developers) → **AmoyFeels Engine** (our product —
+renamed from code name `Anvil`; namespaces `AmoyFeels.*`) → BRUTAL framework (upstream
+`Ahwoo.Brutal.*`). The engine is a product with customers, not an internal tool —
+API stability, docs, licensing clarity and support boundaries all follow from that.
+
 - **Offline single-player games only.** No netcode, no multiplayer architecture,
-  no server-authoritative thinking. (`Anvil.Net` stays in-tree, frozen.)
+  no server-authoritative thinking. (`AmoyFeels.Net` stays in-tree, frozen.)
 - **2D only. No 3D.** Sprites, tilemaps, 2D physics.
 - **Art-style agnostic — every 2D game.** Visual novels (hi-res painted art, text-heavy),
   top-down games, pixel art (pixel-perfect), platformers, and other 2D genres. The engine
   must render BOTH crisp pixel art AND smooth high-resolution art — often in the same game. The 3D mesh/lambert path and
   glTF loading are legacy (kept for reference, not developed further).
-- **Anti-RE posture stays**: NativeAOT-published binaries + `Anvil.Packs` asset
+- **Anti-RE posture stays**: NativeAOT-published binaries + `AmoyFeels.Packs` asset
   containers, since offline games ship everything to the player's machine.
 
 ## The pivot map
 
 | Keep (unaffected) | Refit for 2D | Freeze (legacy) |
 |---|---|---|
-| Anvil.Core (loop, input, window) | Renderer → ortho camera, **sprite batcher**, pixel-perfect scaling, tilemaps | 3D mesh/lambert pipeline, perspective camera |
-| Anvil.Ecs | Physics → **Box2D** (`Brutal.Box2D`) with pixel/meter scale, sensors, raycasts | Jolt 3D (`Anvil.Physics` v1) |
-| Anvil.Audio, Anvil.Packs | Assets → sprite sheets/atlases, tilemaps (PNG path stays) | glTF loader |
-| ImGui overlay + console | Game feel → 2D camera follow, tweens, particles, sprite animation | Anvil.Net (frozen, tested) |
+| AmoyFeels.Core (loop, input, window) | Renderer → ortho camera, **sprite batcher**, pixel-perfect scaling, tilemaps | 3D mesh/lambert pipeline, perspective camera |
+| AmoyFeels.Ecs | Physics → **Box2D** (`Brutal.Box2D`) with pixel/meter scale, sensors, raycasts | Jolt 3D (`AmoyFeels.Physics` v1) |
+| AmoyFeels.Audio, AmoyFeels.Packs | Assets → sprite sheets/atlases, tilemaps (PNG path stays) | glTF loader |
+| ImGui overlay + console | Game feel → 2D camera follow, tweens, particles, sprite animation | AmoyFeels.Net (frozen, tested) |
 
 The Vulkan base (swapchain, resize, vsync, texture upload, ImGui integration) is
 exactly what a 2D batcher needs — that work carries over intact.
@@ -47,7 +52,7 @@ exactly what a 2D batcher needs — that work carries over intact.
 6. **Player UI** — menus/HUD players touch (9-slice panels) built on the nav core.
 7. **2D game feel** — camera follow (deadzone + smoothing), screen shake, tweens,
    flipbook sprite animation, y-sorting for top-down, simple particles.
-8. **Content iteration** — sprite/tilemap hot-reload from `Anvil.Packs`, data-driven
+8. **Content iteration** — sprite/tilemap hot-reload from `AmoyFeels.Packs`, data-driven
    prefabs (hand-rolled binary, no reflection).
 9. **Ship kit** — per-platform packaging, settings save, crash log, notarization.
 
@@ -56,11 +61,11 @@ exactly what a 2D batcher needs — that work carries over intact.
 - Vertical slice for M4: dual-art-style proof (a hi-res VN dialogue scene + a
   pixel-art top-down sandbox) to demonstrate "every art style" with evidence?
 - Where the narrative toolkit (dialogue graphs, branching) lives: engine package
-  (Anvil.Story) vs game-side.
+  (AmoyFeels.Story) vs game-side.
 
 ## Milestone history
 
 - M1: Core, Ecs, Render (Vulkan), Assets, Physics (Jolt), DemoGame — 5 packages, NativeAOT clean
 - M2: ImGui overlay + console, Audio, SetGravity — AOT-verified console
-- M3: Resize, vsync, textures, Anvil.Packs, Anvil.Net, upstream issues ×3
+- M3: Resize, vsync, textures, AmoyFeels.Packs, AmoyFeels.Net, upstream issues ×3
 - M4 (next): the 2D pivot.

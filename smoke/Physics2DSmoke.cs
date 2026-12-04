@@ -1,16 +1,16 @@
 /*
  * Physics2DSmoke
  *
- * Headless smoke test for Anvil.Physics2D (Box2D wrapper, engine pixels / Box2D meters):
+ * Headless smoke test for AmoyFeels.Physics2D (Box2D wrapper, engine pixels / Box2D meters):
  *   1. a dynamic box drops onto static ground, lands and sleeps
  *   2. a dynamic circle moves under SetLinearVelocity
  *   3. a box falls through a sensor and OnSensorEnter/OnSensorExit fire
  *   4. a downward raycast hits the ground with the expected point
  * then prints "Physics2DSmoke OK". Bump this comment to force runfile cache invalidation.
  */
-#:project ../src/Anvil.Physics2D/Anvil.Physics2D.csproj
+#:project ../src/AmoyFeels.Physics2D/AmoyFeels.Physics2D.csproj
 
-using Anvil.Physics2D;
+using AmoyFeels.Physics2D;
 using Brutal.Numerics;
 
 static void Check(bool condition, string what)

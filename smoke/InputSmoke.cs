@@ -1,7 +1,7 @@
 /*
  * InputSmoke
  *
- * Headless smoke test for Anvil.Input: no window, no GLFW, no physical devices.
+ * Headless smoke test for AmoyFeels.Input: no window, no GLFW, no physical devices.
  * Everything runs through the injection seams (InputHub.Inject*) exactly like a
  * gamepad press would flow: hub snapshot -> ActionMap edges/axes -> FocusGraph nav.
  * Covers: gamepad/keyboard/mouse injection, action edges, axis signs + deadzones
@@ -9,9 +9,9 @@
  * hotplug events, focus-graph wrap-around + grid movement, OR-merged sources,
  * one-shot Activate/Cancel consumption, hover, and the UiConsumesInput routing hint.
  */
-#:project ../src/Anvil.Input/Anvil.Input.csproj
+#:project ../src/AmoyFeels.Input/AmoyFeels.Input.csproj
 
-using Anvil.Input;
+using AmoyFeels.Input;
 using Brutal.GlfwApi;
 using Brutal.Numerics;
 
@@ -142,7 +142,7 @@ static GamepadState PadWith(GamepadButton button)
     map.Update(hub);
     Check(map.IsDown("jump"), "rebound key triggers");
 
-    var path = Path.Combine(Path.GetTempPath(), "anvil-input-smoke.bind");
+    var path = Path.Combine(Path.GetTempPath(), "amoyfeels-input-smoke.bind");
     map.SaveBindings(path);
     var loaded = new ActionMap();
     loaded.LoadBindings(path);

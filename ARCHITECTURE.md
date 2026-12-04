@@ -1,11 +1,11 @@
-# Anvil — Architecture
+# AmoyFeels Engine — Architecture (code name `Anvil`)
 
 ## Layers
 
-    Anvil.DemoGame        integration: loop, wiring, glue conversions (the ONLY place packages meet)
+    AmoyFeels.DemoGame        integration: loop, wiring, glue conversions (the ONLY place packages meet)
     ┌────────────┬───────────────┬───────────────┐
-    Anvil.Core   Anvil.Render    Anvil.Assets    Anvil.Physics
-    Anvil.Ecs    (Vulkan)        (glTF/images)   (Jolt)
+    AmoyFeels.Core   AmoyFeels.Render    AmoyFeels.Assets    AmoyFeels.Physics
+    AmoyFeels.Ecs    (Vulkan)        (glTF/images)   (Jolt)
     └────────────┴───────────────┴───────────────┘
     Ahwoo.Brutal.*  (interop, memory, collections, maths, bindings)
 
@@ -58,23 +58,23 @@ testable, and keeps the seams in one reviewable place.
 1. Player UI widgets on the FocusGraph nav core (menus, inventory — gamepad-first)
 2. Save/Load: ECS snapshot, versioned slots, corruption-safe (the offline soul)
 3. Tilemap layers + autotiling; flipbook animation; camera follow polish; tweens/shake
-4. Asset hot-reload from `Anvil.Packs`
+4. Asset hot-reload from `AmoyFeels.Packs`
 
 Done in milestone 4 (the 2D pivot): style-agnostic sprite renderer (Linear + Nearest
-filtering in one frame, layers, pixel-perfect snapping), `Anvil.Input` (gamepads, action
-maps + rebinding, FocusGraph UI nav), `Anvil.Text` + `Anvil.Story` (FreeType atlas,
-typewriter dialogue), `Anvil.Physics2D` (Box2D: bodies, sensors, raycasts, px→m), and the
+filtering in one frame, layers, pixel-perfect snapping), `AmoyFeels.Input` (gamepads, action
+maps + rebinding, FocusGraph UI nav), `AmoyFeels.Text` + `AmoyFeels.Story` (FreeType atlas,
+typewriter dialogue), `AmoyFeels.Physics2D` (Box2D: bodies, sensors, raycasts, px→m), and the
 two proof scenes (VN dialogue card + pixel sandbox) with an injected-gamepad selftest.
 Legacy frozen: 3D mesh path, Jolt, glTF, netcode.
 
 Done in milestone 3: swapchain resize (poll-based rebuild + OutOfDate retry + minimize skip),
 vsync control (`vsync on|off`; MAILBOX absent on MoltenVK → honest IMMEDIATE fallback),
 textured materials (Texture2D upload + second pipeline, checkerboard ground in DemoGame),
-`Anvil.Packs` (ZLib container with CRC + corruption rejection), `Anvil.Net` (RakNet
+`AmoyFeels.Packs` (ZLib container with CRC + corruption rejection), `AmoyFeels.Net` (RakNet
 server/client, localhost echo verified).
 
 Done in milestone 2: real ImGui debug overlay (Vulkan backend via a compatibility
 render pass + second dynamic-rendering block), in-game console with `[TerminalAction]`
 commands (spawn/gravity/reset/stats/quit, ` toggles, F1 HUD), `PhysicsWorld.SetGravity`,
-`Anvil.Audio`. Known quirk: `Brutal.ImGui.Abstractions` terminal float parsing is
+`AmoyFeels.Audio`. Known quirk: `Brutal.ImGui.Abstractions` terminal float parsing is
 culture-sensitive — commands parse numeric tokens with InvariantCulture as a workaround.

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmoyFeels.DemoGame</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AmoyFeels.Core/AmoyFeels.Core.csproj" />
+    <ProjectReference Include="../AmoyFeels.Render/AmoyFeels.Render.csproj" />
+    <ProjectReference Include="../AmoyFeels.Input/AmoyFeels.Input.csproj" />
+    <ProjectReference Include="../AmoyFeels.Text/AmoyFeels.Text.csproj" />
+    <ProjectReference Include="../AmoyFeels.Story/AmoyFeels.Story.csproj" />
+    <ProjectReference Include="../AmoyFeels.Physics2D/AmoyFeels.Physics2D.csproj" />
+    <ProjectReference Include="../AmoyFeels.Audio/AmoyFeels.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Ahwoo.Brutal.ImGui" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.ImGui.Abstractions" Version="2026.10.3" />
+  </ItemGroup>
+</Project>
