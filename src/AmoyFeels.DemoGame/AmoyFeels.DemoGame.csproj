@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../AmoyFeels.Core/AmoyFeels.Core.csproj" />
     <ProjectReference Include="../AmoyFeels.Render/AmoyFeels.Render.csproj" />
+    <ProjectReference Include="../AmoyFeels.Assets/AmoyFeels.Assets.csproj" />
     <ProjectReference Include="../AmoyFeels.Input/AmoyFeels.Input.csproj" />
     <ProjectReference Include="../AmoyFeels.Text/AmoyFeels.Text.csproj" />
     <ProjectReference Include="../AmoyFeels.Story/AmoyFeels.Story.csproj" />

@@ -18,6 +18,8 @@ using AmoyFeels.Physics2D;
 using AmoyFeels.Render;
 using AmoyFeels.Text;
 using AmoyFeels.Tilemaps;
+using System.Globalization;
+using AmoyFeels.Assets;
 using AmoyFeels.Time;
 using AmoyFeels.Tween;
 using PopTween = AmoyFeels.Tween.Tween; // the AmoyFeels.Tween NAMESPACE shadows the Tween class inside AmoyFeels.* — alias it
@@ -75,16 +77,19 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
     readonly Texture2D _white;
     readonly Texture2D _spark;
 
-    // Tile world (AmoyFeels.Tilemaps). The map is constant; only physics rebuilds.
-    readonly TileMap _tileMap;
+    // Tile world (AmoyFeels.Tilemaps). File-backed for hot reload (M8): seeded to
+    // disk on first run, re-imported from Tiled CSV on change.
+    TileMap _tileMap;
+    readonly string[] _tileCsvPaths = null!;
+    readonly string _playerBmpPath = null!;
     readonly TileSet _tileSet;
     TileMapCollision _tileCollision = null!;
 
     // Player flipbook (AmoyFeels.Animate).
-    readonly Texture2D _walkTex;
-    readonly SpriteSheet _walkSheet;
-    readonly AnimationClip _walkClip;
-    readonly AnimationClip _idleClip;
+    Texture2D _walkTex;
+    SpriteSheet _walkSheet;
+    AnimationClip _walkClip;
+    AnimationClip _idleClip;
     readonly Animator _animator = new();
     bool _facingLeft;
 
@@ -136,16 +141,33 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
         _hudText = renderer.CreateTexture2D(_hudFont.Width, _hudFont.Height, _hudFont.Rgba);
         renderer.SetFilter(_hudText, TextureFilter.Nearest);
 
+        // File-backed assets (M8 hot reload): seed assets/ on first run from the
+        // procedural art, then load through the real loaders — editing a seeded file
+        // (with `watch on`) reloads it live via ReloadPlayerTexture/ReloadTileMap.
+        var assetsDir = Path.Combine(Environment.CurrentDirectory, "assets");
+        Directory.CreateDirectory(assetsDir);
+        _tileCsvPaths =
+        [
+            Path.Combine(assetsDir, "tilemap.ground.csv"),
+            Path.Combine(assetsDir, "tilemap.obstacles.csv")
+        ];
+        _playerBmpPath = Path.Combine(assetsDir, "player.bmp");
+        if (!File.Exists(_tileCsvPaths[0]) || !File.Exists(_tileCsvPaths[1]))
+            ExportCsvMap(BuildTileMap());
+        if (!File.Exists(_playerBmpPath))
+            Bmp.Save(_playerBmpPath, 64, 16, Art.WalkSheet(16));
+
         // Tilemap: one 4-tile sheet (grass x2, stone, rock), 2 layers.
         _tileSet = new TileSet(renderer.CreateTexture2D(64, 16, Art.TileSheet(16)), 16, 16);
         renderer.SetFilter(_tileSet.Texture!, TextureFilter.Nearest);
-        _tileMap = BuildTileMap();
+        _tileMap = LoadCsvMap();
         _paintedTiles = CountPaintedTiles();
 
         // Player flipbook: 4-frame walk sheet -> SpriteSheet -> clips -> Animator.
-        _walkTex = renderer.CreateTexture2D(64, 16, Art.WalkSheet(16));
+        var walk = TextureLoader.Load(_playerBmpPath);
+        _walkTex = renderer.CreateTexture2D(walk.Width, walk.Height, walk.Rgba);
         renderer.SetFilter(_walkTex, TextureFilter.Nearest);
-        _walkSheet = new SpriteSheet(64, 16, 16, 16, 4);
+        _walkSheet = new SpriteSheet(walk.Width, walk.Height, 16, 16, 4);
         _walkClip = new AnimationClip("walk", _walkSheet.AllFrames(), loop: true, defaultFrameDuration: 0.12f);
         _idleClip = new AnimationClip("idle", [_walkSheet.Frame(0)], loop: true, defaultFrameDuration: 0.25f);
 
@@ -393,6 +415,65 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
     /// border ring plus a few rock runs (kept clear of the centre corridor the
     /// self-test drives through). Row 0 = TOP per the Tilemaps convention.
     /// </summary>
+    // ---------------------------------------------------------------- hot reload
+
+    /// <summary>Writes the map's layers as Tiled CSV files (cell = tile index + 1,
+    /// 0 = empty — TileMapIO.FromCsvLayers' documented convention).</summary>
+    void ExportCsvMap(TileMap map)
+    {
+        for (var layer = 0; layer < 2; layer++)
+        {
+            var rows = new List<string>(MapTilesY);
+            for (var y = 0; y < MapTilesY; y++)
+            {
+                var cells = new string[MapTilesX];
+                for (var x = 0; x < MapTilesX; x++)
+                {
+                    var tile = map.GetTile(layer, x, y);
+                    cells[x] = (tile < 0 ? 0 : tile + 1).ToString(CultureInfo.InvariantCulture);
+                }
+                rows.Add(string.Join(',', cells));
+            }
+            File.WriteAllText(_tileCsvPaths[layer], string.Join('\n', rows) + "\n");
+        }
+    }
+
+    TileMap LoadCsvMap()
+    {
+        var csvs = new[] { File.ReadAllText(_tileCsvPaths[0]), File.ReadAllText(_tileCsvPaths[1]) };
+        return TileMapIO.FromCsvLayers(csvs, (int)TileSize, ["ground", "obstacles"]);
+    }
+
+    /// <summary>Hot reload: re-imports the tilemap CSVs and rebuilds the world via
+    /// the existing Enter() seam (collision + physics). v1 honesty: rebuilding the
+    /// world also resets player/coins to their start state — a tilemap edit is a
+    /// world edit.</summary>
+    public void ReloadTileMap()
+    {
+        _tileMap = LoadCsvMap();
+        _paintedTiles = CountPaintedTiles();
+        Enter();
+    }
+
+    /// <summary>Hot reload: re-reads player.bmp and swaps the walk texture.
+    /// Swap contract: the NEW texture is created first (the watcher's Update() runs
+    /// at frame start, outside Begin/EndFrame as Renderer.CreateTexture2D
+    /// requires), then the sheet/clips rebuild against it. The old handle is
+    /// dropped from use; GPU memory of replaced textures stays owned by the
+    /// renderer until its Dispose (per-texture free is a future Renderer API), so
+    /// repeated reloads accumulate GPU memory within a dev session. Stated
+    /// honestly rather than promised away.</summary>
+    public void ReloadPlayerTexture()
+    {
+        var t = TextureLoader.Load(_playerBmpPath);
+        var fresh = _renderer.CreateTexture2D(t.Width, t.Height, t.Rgba);
+        _renderer.SetFilter(fresh, TextureFilter.Nearest);
+        _walkTex = fresh;
+        _walkSheet = new SpriteSheet(t.Width, t.Height, 16, 16, 4);
+        _walkClip = new AnimationClip("walk", _walkSheet.AllFrames(), loop: true, defaultFrameDuration: 0.12f);
+        _idleClip = new AnimationClip("idle", [_walkSheet.Frame(0)], loop: true, defaultFrameDuration: 0.25f);
+    }
+
     TileMap BuildTileMap()
     {
         var map = new TileMap(MapTilesX, MapTilesY, (int)TileSize);

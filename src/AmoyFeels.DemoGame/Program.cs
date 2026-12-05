@@ -23,6 +23,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using AmoyFeels;
+using AmoyFeels.Assets;
 using AmoyFeels.CrashLog;
 using AmoyFeels.DemoGame;
 using AmoyFeels.Feel;
@@ -64,6 +65,8 @@ sealed class Game : IDisposable
     string? _currentMusic;
     SceneVn? _vn;
     SceneSandbox? _sandbox;
+    AssetWatcher? _watcher;
+    ReloadRegistry? _reload;
     SceneMenu? _menu;
     PauseMenu? _pause;
     IDemoScene? _scene;
@@ -295,6 +298,13 @@ sealed class Game : IDisposable
             TransitionTo(name);
             return $"scene: switching to {name}";
         });
+        linkVerbs.Register("watch", "watch <on|off>", "Hot-reload assets (player sprite, tilemap) on file change", a =>
+        {
+            var arg = (a ?? "").Trim();
+            if (arg.Equals("on", StringComparison.OrdinalIgnoreCase)) return WatchCore(true);
+            if (arg.Equals("off", StringComparison.OrdinalIgnoreCase)) return WatchCore(false);
+            return $"watch: {(_watcher is null ? "off" : "on")} (usage: watch <on|off>)";
+        });
         linkVerbs.Register("quit", "quit", "Close the game", _ => QuitCore());
 
         // P1 editor panels: time-control verbs over the REAL gameplay clock. pause/resume
@@ -411,6 +421,10 @@ sealed class Game : IDisposable
             _window.PollEvents();
             _hub.Poll();
             _map.Update(_hub);
+            // Hot reload (M8): asset changes are detected and reload handlers run at
+            // frame start — outside BeginFrame/EndFrame, satisfying Renderer's
+            // CreateTexture2D rule (see AssetWatcher's threading contract).
+            _watcher?.Update();
 
             var realDelta = (float)clock.Elapsed.TotalSeconds;
             clock.Restart();
@@ -707,6 +721,38 @@ sealed class Game : IDisposable
     void StatsCommand() => _console?.Print(StatsCore());
 
     /// <summary>Stats verb body (console + GameLink share it). Returns the printed line.</summary>
+    /// <summary>watch &lt;on|off&gt;: toggles the asset hot-reload watcher on ./assets.
+    /// When on, the sandbox's player.bmp / tilemap.*.csv edits reload live. Off by
+    /// default — behavior is identical to before when never enabled.</summary>
+    string WatchCore(bool on)
+    {
+        if (!on)
+        {
+            if (_watcher is null) return "watch: already off";
+            _watcher.Dispose();
+            _watcher = null;
+            _reload = null;
+            return "watch: off";
+        }
+        if (_watcher is not null) return "watch: already on";
+        var assetsDir = Path.Combine(Environment.CurrentDirectory, "assets");
+        Directory.CreateDirectory(assetsDir);
+        _reload = new ReloadRegistry();
+        _reload.ReloadFailed += (p, e) =>
+            Log.Warn($"watch: reload failed for {Path.GetFileName(p)}: {e.Message}");
+        _reload.Register(Path.Combine(assetsDir, "player.bmp"), () => _sandbox?.ReloadPlayerTexture());
+        _reload.Register(Path.Combine(assetsDir, "tilemap.ground.csv"), () => _sandbox?.ReloadTileMap());
+        _reload.Register(Path.Combine(assetsDir, "tilemap.obstacles.csv"), () => _sandbox?.ReloadTileMap());
+        _watcher = new AssetWatcher(assetsDir);
+        _watcher.Changed += p =>
+        {
+            if (_reload.Reload(p))
+                Log.Info($"watch: reloaded {Path.GetFileName(p)}");
+        };
+        return "watch: on (assets/)";
+    }
+
+
     string StatsCore() =>
         $"fps {_smoothedFps:F0} | scene {SceneName()} | {_scene!.Status} | sandbox {(_sandbox is { } s ? s.Status : "-")}";
 
