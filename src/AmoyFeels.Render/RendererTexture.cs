@@ -199,6 +199,91 @@ public sealed partial class Renderer
     }
 
     /// <summary>
+    /// Re-uploads RGBA8 pixel data (<paramref name="rgba"/>, tightly packed, row-major) into an
+    /// existing texture — the whole image every call; partial-region updates are future work.
+    /// The image handle and descriptor sets stay valid, so bound materials keep working. Like
+    /// <see cref="CreateTexture2D"/>: not thread-safe, and must be called outside an open
+    /// frame (it submits and waits). Render targets are refused: their layout is owned by
+    /// <see cref="BeginTarget"/>/<see cref="EndTarget"/>, so a transfer round-trip would
+    /// desync its bookkeeping.
+    /// </summary>
+    public unsafe void UpdateTexture2D(Texture2D texture, ReadOnlySpan<byte> rgba)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        if (_frameOpen) throw new InvalidOperationException("UpdateTexture2D must be called outside BeginFrame/EndFrame.");
+        ArgumentNullException.ThrowIfNull(texture);
+        if (texture is RenderTarget2D)
+            throw new ArgumentException("Render targets are written through BeginTarget/EndTarget, not uploads.", nameof(texture));
+
+        var byteCount = texture.Width * texture.Height * 4;
+        if (rgba.Length < byteCount)
+            throw new ArgumentException("RGBA8 data is smaller than width * height * 4.", nameof(rgba));
+
+        // Staging copy, then the ShaderReadOnly → TransferDst → ShaderReadOnly round-trip
+        // (creation starts from Undefined instead of the first transition).
+        _allocator.CreateBuffer(
+            new VkBufferCreateInfo { Size = new ByteSize64((ulong)byteCount), Usage = VkBufferUsageFlags.TransferSrcBit },
+            new VmaAllocationCreateInfo
+            {
+                Usage = VmaMemoryUsage.Auto,
+                Flags = VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit,
+            },
+            out var stagingBuffer,
+            out var stagingAllocation,
+            out var stagingInfo
+        );
+        rgba.Slice(0, byteCount).CopyTo(new Span<byte>((void*)stagingInfo.PMappedData, byteCount));
+        _allocator.FlushAllocation(stagingAllocation, ByteSize.Zero, new ByteSize64((ulong)byteCount));
+
+        var commandBuffer = _device.AllocateCommandBuffer(
+            new VkCommandBufferAllocateInfo { CommandPool = _commandPool, Level = VkCommandBufferLevel.Primary }
+        );
+        commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
+
+        TransitionImage(
+            commandBuffer,
+            texture.Image,
+            VkImageLayout.ShaderReadOnlyOptimal,
+            VkImageLayout.TransferDstOptimal,
+            VkPipelineStageFlags.FragmentShaderBit,
+            VkPipelineStageFlags.TransferBit,
+            VkAccessFlags.ShaderReadBit,
+            VkAccessFlags.TransferWriteBit
+        );
+
+        var region = new VkBufferImageCopy
+        {
+            ImageSubresource = new VkImageSubresourceLayers
+            {
+                AspectMask = VkImageAspectFlags.ColorBit,
+                MipLevel = 0,
+                BaseArrayLayer = 0,
+                LayerCount = 1,
+            },
+            ImageExtent = new VkExtent3D(texture.Width, texture.Height, 1),
+        };
+        commandBuffer.CopyBufferToImage(stagingBuffer, texture.Image, VkImageLayout.TransferDstOptimal, [region]);
+
+        TransitionImage(
+            commandBuffer,
+            texture.Image,
+            VkImageLayout.TransferDstOptimal,
+            VkImageLayout.ShaderReadOnlyOptimal,
+            VkPipelineStageFlags.TransferBit,
+            VkPipelineStageFlags.FragmentShaderBit,
+            VkAccessFlags.TransferWriteBit,
+            VkAccessFlags.ShaderReadBit
+        );
+
+        commandBuffer.End();
+        _queue.Submit([], [], [commandBuffer], [], VkFence.NullHandle);
+        _device.WaitIdle();
+
+        _allocator.DestroyBuffer(stagingBuffer, stagingAllocation);
+    }
+
+
+    /// <summary>
     /// Draws a mesh through the textured pipeline: samples <paramref name="texture"/> with
     /// the mesh's UVs (planar XZ mapping of local positions when the mesh has none) under
     /// the same lambert light as the unlit path. Tint is white.

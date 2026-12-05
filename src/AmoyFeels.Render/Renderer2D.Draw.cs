@@ -73,6 +73,37 @@ public sealed partial class Renderer
     }
 
     /// <summary>
+    /// Queues one arbitrary world-space quad between <see cref="Begin2D"/> and
+    /// <see cref="End2D"/>; see <see cref="Quad2D"/> for the corner conventions. Shares the
+    /// sprite batch exactly like <see cref="DrawSprite"/>: same layer sorting, same batching
+    /// rules, whole texture sampled. Corner positions map continuously (no pixel-perfect
+    /// anchor snapping), matching <see cref="OrthoCamera2D.WorldToScreen"/>.
+    /// </summary>
+    public void DrawQuad(Texture2D texture, in Quad2D quad)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        if (!_spriteActive) throw new InvalidOperationException("DrawQuad must be called between Begin2D and End2D.");
+        ArgumentNullException.ThrowIfNull(texture);
+        if (_spriteSkip)
+            return;
+
+        _sprites.Add(new SpriteQueued
+        {
+            Texture = texture,
+            Texture2 = null,
+            Material = null,
+            Sprite = new Sprite2D { Color = quad.Color, Layer = quad.Layer, Blend = quad.Blend },
+            Sequence = _spriteSequence++,
+            IsQuad = true,
+            C0 = quad.TopLeft,
+            C1 = quad.TopRight,
+            C2 = quad.BottomRight,
+            C3 = quad.BottomLeft,
+        });
+        _stats.SpritesSubmitted++;
+    }
+
+    /// <summary>
     /// Ends the 2D batch: sorts sprites (ascending Layer, call order within a layer),
     /// generates screen-space quad vertices and draws them batched. Safe no-op on a
     /// skipped (minimized) frame. Must pair with <see cref="Begin2D"/>.
@@ -230,6 +261,17 @@ public sealed partial class Renderer
         out float2 uv0,
         out float2 uv1)
     {
+        if (q.IsQuad)
+        {
+            tl = WorldToScreenPx(q.C0);
+            tr = WorldToScreenPx(q.C1);
+            br = WorldToScreenPx(q.C2);
+            bl = WorldToScreenPx(q.C3);
+            uv0 = new float2(0, 0);
+            uv1 = new float2(1, 1);
+            return;
+        }
+
         var sprite = q.Sprite;
         var w = sprite.Size.X * _spriteScaleX;
         var h = sprite.Size.Y * _spriteScaleY;
@@ -294,6 +336,12 @@ public sealed partial class Renderer
 
     private static float2 Rotate(float2 v, float cos, float sin) =>
         new(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
+
+    /// <summary>World (Y-up) to screen px (Y-down) through the batch's cached camera scales — the same mapping as OrthoCamera2D.WorldToScreen for the current Begin2D area.</summary>
+    private float2 WorldToScreenPx(float2 world) =>
+        new(
+            (world.X - _spriteCamX) * _spriteScaleX + _spriteHalfW,
+            _spriteHalfH - (world.Y - _spriteCamY) * _spriteScaleY);
 
     /// <summary>Destroys the 2D resources (batch buffers, sprite pipeline, 2D samplers). Called from Dispose.</summary>
     private void Dispose2DSupport()

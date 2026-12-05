@@ -50,6 +50,11 @@ public sealed partial class Renderer
         public Material2D? Material;
         public Sprite2D Sprite;
         public int Sequence;
+        public bool IsQuad;
+        public float2 C0;
+        public float2 C1;
+        public float2 C2;
+        public float2 C3;
     }
 
     private struct SpritePush
@@ -117,7 +122,7 @@ public sealed partial class Renderer
 
         // Visible world area = ViewSize / Zoom, mapped onto the whole render area: the
         // window normally, or the enclosing render target between BeginTarget/EndTarget.
-        var zoom = camera.PixelPerfect ? MathF.Max(1, MathF.Round(camera.Zoom)) : camera.Zoom;
+        var zoom = camera.EffectiveZoom;
         if (zoom <= 0)
             throw new ArgumentException("OrthoCamera2D.Zoom must be positive.", nameof(camera));
 

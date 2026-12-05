@@ -86,7 +86,7 @@ jobs:
           # Enumerate the smoke set (a hardcoded list drifts — it already missed new
           # smokes twice). Workstation-only smokes need a display/Vulkan/audio device
           # and run in the release gauntlet on a real machine instead.
-          WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke RenderTargetSmoke PostFxSmoke"
+          WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke RenderTargetSmoke PostFxSmoke ShapeSmoke TextureUpdateSmoke"
           NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke TextAbiSmoke TilemapSmoke"
           HAVE_N="$(bash ./build/with-natives.sh --check)"
           for f in smoke/*.cs; do
