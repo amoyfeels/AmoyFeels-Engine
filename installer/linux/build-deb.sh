@@ -27,7 +27,7 @@ PKG="amoyfeels-sdk-$VERSION"
 ROOT="$OUT/.deb-$VERSION"
 rm -rf "$ROOT"
 mkdir -p "$ROOT/opt/amoyfeels/sdk/$VERSION" "$ROOT/opt/amoyfeels/feed" "$ROOT/DEBIAN"
-rsync -a "$STAGE/sdk/" "$ROOT/opt/amoyfeels/sdk/$VERSION/"
+cp -R "$STAGE/sdk/." "$ROOT/opt/amoyfeels/sdk/$VERSION/"
 cp "$STAGE"/feed/*.nupkg "$ROOT/opt/amoyfeels/feed/"
 
 cat > "$ROOT/DEBIAN/control" <<EOF

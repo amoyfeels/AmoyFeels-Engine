@@ -44,7 +44,9 @@ if [ ! -f _site/index.html ]; then
 fi
 mkdir -p "$DEST/sdk/docs"
 if [ -f _site/index.html ]; then
-  rsync -a --exclude .well-known _site/ "$DEST/sdk/docs/"
+  # Portable copy — rsync is absent on Windows git-bash and minimal CI images.
+  cp -R _site/. "$DEST/sdk/docs/"
+  rm -rf "$DEST/sdk/docs/.well-known"
 else
   cp docs/customer/*.md README.md "$DEST/sdk/docs/"
 fi

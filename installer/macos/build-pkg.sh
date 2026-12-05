@@ -28,7 +28,7 @@ STAGE="$OUT/.stage-pkg"
 ROOT="$OUT/.root-pkg"
 rm -rf "$ROOT"
 mkdir -p "$ROOT/usr/local/amoyfeels/sdk/$VERSION" "$ROOT/usr/local/amoyfeels/feed"
-rsync -a "$STAGE/sdk/" "$ROOT/usr/local/amoyfeels/sdk/$VERSION/"
+cp -R "$STAGE/sdk/." "$ROOT/usr/local/amoyfeels/sdk/$VERSION/"
 cp "$STAGE"/feed/*.nupkg "$ROOT/usr/local/amoyfeels/feed/"
 
 SCRIPTS="$OUT/.scripts-pkg"

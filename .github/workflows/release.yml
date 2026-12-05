@@ -49,9 +49,9 @@ jobs:
           - os: ubuntu-24.04-arm  # arm64
             rid: linux-arm64
     runs-on: ${{ matrix.os }}
-    # macOS hosted runners are unavailable on this private repo's plan ("configuration
-    # 'macos-14-arm64-us-xl' is not supported"). Keep the leg for public/billing day but
-    # never let it block the matrix — and say so honestly in the job log.
+    # macOS hosted runners were unavailable on this repo's old private plan ("configuration
+    # 'macos-14-arm64-us-xl' is not supported"). The repo is PUBLIC now — these legs may
+    # simply run — but they stay non-blocking until that is confirmed, and say so in-log.
     continue-on-error: ${{ matrix.os == 'macos-14' }}
     timeout-minutes: 60
     steps:
@@ -63,13 +63,17 @@ jobs:
 
       - name: Build engine (Release)
         shell: bash
-        run: dotnet build src/AmoyFeels.DemoGame/AmoyFeels.DemoGame.csproj -c Release --nologo
+        run: |
+          set -eo pipefail
+          dotnet build src/AmoyFeels.DemoGame/AmoyFeels.DemoGame.csproj -c Release --nologo 2>&1 | tee /tmp/build.log \
+            || { echo "::error::Build engine FAILED — tail in summary"; { echo '### ❌ Build engine'; echo '```'; tail -n 60 /tmp/build.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
 
       - name: Headless smokes (CPU-only)
         shell: bash
         timeout-minutes: 20
         run: |
-          set -e
+          set -eo pipefail
+          echo "::notice::smoke leg: $(uname -sm) | dotnet $(dotnet --version)"
           if [ "$(uname -s)" = "Darwin" ]; then
             echo "::notice::macOS leg is non-blocking on this repo's plan (runner config unsupported)."
           fi
@@ -82,8 +86,8 @@ jobs:
           # smokes twice). Workstation-only smokes need a display/Vulkan/audio device
           # and run in the release gauntlet on a real machine instead.
           WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke"
-          NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke"
-          HAVE_N="$(./build/with-natives.sh --check)"
+          NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke TextAbiSmoke TilemapSmoke"
+          HAVE_N="$(bash ./build/with-natives.sh --check)"
           for f in smoke/*.cs; do
             s=$(basename "$f" .cs)
             case " $WORKSTATION_ONLY " in *" $s "*) continue ;; esac
@@ -92,13 +96,23 @@ jobs:
               continue
             fi
             echo "::group::$s"
-            ./build/with-natives.sh dotnet run smoke/$s.cs
+            rc=0
+            bash ./build/with-natives.sh dotnet run "smoke/$s.cs" > "/tmp/$s.out" 2>&1 || rc=$?
+            cat "/tmp/$s.out"
             echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::smoke $s FAILED (exit $rc) — output tail in the job summary"
+              { echo "### ❌ smoke $s — exit $rc"; echo '```'; tail -n 60 "/tmp/$s.out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+              exit "$rc"
+            fi
           done
 
       - name: Publish hardened (${{ matrix.rid }})
         shell: bash
-        run: ./build/publish-matrix.sh --rid ${{ matrix.rid }}
+        run: |
+          set -eo pipefail
+          bash ./build/publish-matrix.sh --rid ${{ matrix.rid }} 2>&1 | tee /tmp/publish.log \
+            || { echo "::error::publish FAILED (${{ matrix.rid }}) — tail in summary"; tail -n 30 /tmp/publish.log | sed 's/^/  /'; { echo "### ❌ publish ${{ matrix.rid }}"; echo '```'; tail -n 60 /tmp/publish.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
 
       - name: macOS .app bundle + sign + notarize (gated on secrets)
         if: runner.os == 'macOS'
@@ -110,7 +124,7 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           BIN=$(find _publish/${{ matrix.rid }} -maxdepth 1 -type f -perm +111 ! -name '*.dSYM' | head -1)
-          ./build/make-app-bundle.sh "$BIN" AmoyFeelsDemo --out _publish/${{ matrix.rid }}
+          bash ./build/make-app-bundle.sh "$BIN" AmoyFeelsDemo --out _publish/${{ matrix.rid }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -132,7 +146,7 @@ jobs:
           - os: windows-latest
             cmd: ./installer/windows/build-msi.sh
           - os: ubuntu-latest
-            cmd: ./installer/linux/build-deb.sh && ./installer/linux/build-rpm.sh
+            cmd: ./installer/linux/build-deb.sh ./installer/linux/build-rpm.sh
             fpm: true
     runs-on: ${{ matrix.os }}
     # See the build job: macOS runner config is unsupported on this plan — non-blocking.
@@ -150,12 +164,19 @@ jobs:
         run: |
           case "${{ matrix.os }}" in
             ubuntu*) sudo apt-get update -q && sudo apt-get install -y rpm ;;  # fpm builds .rpm
-            windows*) dotnet tool install --global wix && echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH" ;;
+            windows*) echo "::notice::wix is self-installed by build-msi.sh into a local tool dir" ;;
           esac
 
       - name: Install fpm (RPM builds)
         if: matrix.fpm
-        run: gem install fpm --no-document
+        shell: bash
+        run: |
+          set -eo pipefail
+          # --user-install keeps the runner clean; its bin dir is NOT on PATH by
+          # default — which is exactly how `fpm` went missing at build time (exit 127).
+          gem install fpm --user-install --no-document
+          echo "$(ruby -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          echo "::notice::fpm bin dir: $(ruby -e 'print Gem.user_dir')/bin"
 
       - name: Build installer(s)
         shell: bash
@@ -165,18 +186,33 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
+          set -eo pipefail
           V="${GITHUB_REF_NAME#v}"
           case "$V" in
             [0-9]*.[0-9]*.[0-9]*) ;;
             *) V="0.1.0-ci.${GITHUB_RUN_NUMBER}" ;;
           esac
-          ${{ matrix.cmd }} "$V"
+          echo "::notice::installer leg: $(uname -sm) | version $V"
+          # matrix.cmd = space-separated builder list; run each with the version
+          # arg (a `&&` chain silently drops "$V" from all but the last builder).
+          rc=0
+          for b in ${{ matrix.cmd }}; do
+            echo "::group::$(basename "$b")"
+            bash "$b" "$V" 2>&1 | tee -a /tmp/installer.log || rc=$?
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::installer $(basename "$b") FAILED (exit $rc) — tail below"
+              tail -n 30 /tmp/installer.log | sed 's/^/  /'
+              { echo "### ❌ installer $(basename "$b") (${{ matrix.os }})"; echo '```'; tail -n 60 /tmp/installer.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+              exit "$rc"
+            fi
+          done
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: amoyfeels-sdk-installer-${{ matrix.os }}
-          path: _installer/*.{pkg,msi,deb,rpm,tar.gz}
+          path: _installer/*
           if-no-files-found: error
 
   # natives: upstream's *.native packages cover only linux-x64 / osx-arm64 / win-x64.
@@ -202,19 +238,41 @@ jobs:
       - name: Build natives from pinned tags (meshoptimizer, box2d, freetype)
         shell: bash
         run: |
-          set -e
+          set -eo pipefail
+          echo "::notice::natives leg: $(uname -sm)"
+          # Toolchain provisioning — the pinned-tag builds need cmake + compiler;
+          # arm64 runner images do not all ship them.
+          case "$(uname -s)" in
+            Linux) sudo apt-get update -q && sudo apt-get install -y cmake build-essential ;;
+            *)     choco install cmake --no-progress -y \
+                     || echo "::warning::choco cmake install failed — relying on preinstalled cmake" ;;
+          esac
+          command -v git  >/dev/null || { echo "::error::git missing on runner"; exit 1; }
+          command -v cmake >/dev/null || { echo "::error::cmake missing on runner — natives cannot build"; exit 1; }
           OUT="$PWD/native/${{ matrix.rid }}"
           mkdir -p "$OUT"
           build_one () {  # name git-url tag [cmake-args...]
             name="$1"; url="$2"; tag="$3"; shift 3
-            rm -rf "/tmp/$name"
-            git clone --depth 1 --branch "$tag" "$url" "/tmp/$name"
-            cmake -S "/tmp/$name" -B "/tmp/$name/build" \
-              -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON "$@" >/dev/null
-            cmake --build "/tmp/$name/build" --config Release -j >/dev/null
-            find "/tmp/$name/build" -type f \
-              \( -name '*.so*' -o -name '*.dll' -o -name '*.dylib' \) ! -name '*.a' \
-              -exec cp {} "$OUT/" \;
+            echo "::group::native $name ($tag)"
+            rc=0
+            {
+              rm -rf "/tmp/$name"
+              git clone --depth 1 --branch "$tag" "$url" "/tmp/$name"
+              cmake -S "/tmp/$name" -B "/tmp/$name/build" \
+                -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON "$@"
+              cmake --build "/tmp/$name/build" --config Release -j
+              find "/tmp/$name/build" -type f \
+                \( -name '*.so*' -o -name '*.dll' -o -name '*.dylib' \) ! -name '*.a' \
+                -exec cp {} "$OUT/" \;
+            } > "/tmp/native-$name.log" 2>&1 || rc=$?
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::native $name ($tag) build FAILED (exit $rc) — tail below"
+              tail -n 25 "/tmp/native-$name.log" | sed 's/^/  /'
+              { echo "### ❌ native $name ($tag) — exit $rc"; echo '```'; tail -n 60 "/tmp/native-$name.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+              exit "$rc"
+            fi
+            tail -n 3 "/tmp/native-$name.log" | sed 's/^/  /'
           }
           build_one meshoptimizer https://github.com/zeux/meshoptimizer v0.23
           build_one box2d        https://github.com/erincatto/box2d        v2.4.2 -DBOX2D_BUILD_UNIT_TESTS=OFF
@@ -241,13 +299,15 @@ jobs:
       - name: Pack NuGet packages
         shell: bash
         run: |
+          set -eo pipefail
           # Tag vX.Y.Z -> version X.Y.Z; otherwise a prerelease-local version.
           V="${GITHUB_REF_NAME#v}"
           case "$V" in
             [0-9]*.[0-9]*.[0-9]*) ;;
             *) V="0.1.0-ci.${GITHUB_RUN_NUMBER}" ;;
           esac
-          ./build/pack.sh "$V" _nupkgs
+          bash ./build/pack.sh "$V" _nupkgs 2>&1 | tee /tmp/pack.log \
+            || { echo "::error::pack FAILED — tail in summary"; tail -n 30 /tmp/pack.log | sed 's/^/  /'; { echo '### ❌ pack'; echo '```'; tail -n 60 /tmp/pack.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
 
       - name: Upload packages
         uses: actions/upload-artifact@v4

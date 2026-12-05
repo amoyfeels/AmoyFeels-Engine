@@ -23,9 +23,21 @@ cp installer/windows/payload/feed-register.cmd \
 
 # WiX toolset (v4, .NET tool) — installed locally so we never touch the user's state.
 TOOLPATH="$OUT/.wix"
-dotnet tool install --tool-path "$TOOLPATH" wix > /dev/null 2>&1 || true
-WIX="$TOOLPATH/wix"
-[ -x "$WIX" ] || { echo "ERROR: wix tool unavailable (dotnet tool install wix failed)" >&2; exit 1; }
+mkdir -p "$TOOLPATH"
+dotnet tool install --tool-path "$TOOLPATH" wix > "$OUT/.wix-install.log" 2>&1 \
+  || tail -n 15 "$OUT/.wix-install.log" >&2   # "already installed" is fine; anything else must surface
+# Windows dotnet tools land as wix.exe (no extensionless shim) — accept both.
+WIX=""
+for c in "$TOOLPATH/wix" "$TOOLPATH/wix.exe"; do
+  [ -x "$c" ] && WIX="$c" && break
+done
+if [ -z "$WIX" ]; then
+  echo "ERROR: wix tool unavailable after 'dotnet tool install --tool-path $TOOLPATH wix'" >&2
+  echo "--- tool dir:" >&2; ls -la "$TOOLPATH" >&2
+  echo "--- install log tail:" >&2; tail -n 20 "$OUT/.wix-install.log" >&2 2>/dev/null || true
+  exit 1
+fi
+echo "using wix: $WIX"
 
 echo "building AmoyFeelsSDK-$VERSION.msi"
 "$WIX" extension add WixToolset.Util.wixext > /dev/null 2>&1 || true

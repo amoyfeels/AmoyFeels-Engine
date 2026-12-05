@@ -21,7 +21,7 @@ STAGE="$OUT/.stage-rpm"
 ROOT="$OUT/.rpm-$VERSION"
 rm -rf "$ROOT"
 mkdir -p "$ROOT/opt/amoyfeels/sdk/$VERSION" "$ROOT/opt/amoyfeels/feed"
-rsync -a "$STAGE/sdk/" "$ROOT/opt/amoyfeels/sdk/$VERSION/"
+cp -R "$STAGE/sdk/." "$ROOT/opt/amoyfeels/sdk/$VERSION/"
 cp "$STAGE"/feed/*.nupkg "$ROOT/opt/amoyfeels/feed/"
 
 # Registration + cleanup scripts (same policy as the .deb: shared feed, additive).
