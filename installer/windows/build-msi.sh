@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
-# build-msi.sh — build the Windows SDK installer (MSI, WiX v4).
+# build-msi.sh — build the Windows SDK installer (MSI).
+#
+# Toolchain is PINNED on purpose: `dotnet tool install wix` now resolves to
+# WiX v7, which gates every command behind the Open Source Maintenance Fee
+# EULA (WIX7015) — `wix extension add` fails, and that previously hid behind
+# `|| true`, surfacing only as WIX0144 (exit 144) at build time. v6.0.0 gives
+# the same authoring semantics WITHOUT the fee gate. The extension is pinned
+# to the matching version (the tool probes <ext>/<ver>/wixext6/).
 #
 #   ./installer/windows/build-msi.sh [version] [out-dir]
 #
@@ -24,11 +31,13 @@ bash ./installer/stage-payload.sh "$STAGE" "$VERSION"
 cp installer/windows/payload/feed-register.cmd \
    installer/windows/payload/feed-register-machine.cmd "$STAGE/feed/"
 
-# WiX toolset (v4, .NET tool) — installed locally so we never touch the user's state.
+# WiX toolset (pinned v6 — see header for the v7/OSMF reason), local tool dir.
 TOOLPATH="$OUT/.wix"
 mkdir -p "$TOOLPATH"
-dotnet tool install --tool-path "$TOOLPATH" wix > "$OUT/.wix-install.log" 2>&1 \
-  || tail -n 15 "$OUT/.wix-install.log" >&2   # "already installed" is fine; anything else must surface
+if [ ! -x "$TOOLPATH/wix" ] && [ ! -x "$TOOLPATH/wix.exe" ]; then
+  dotnet tool install --tool-path "$TOOLPATH" wix --version 6.0.0 > "$OUT/.wix-install.log" 2>&1 \
+    || { echo "::error::wix tool install FAILED: $(tail -n 10 "$OUT/.wix-install.log" | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"; exit 1; }
+fi
 # Windows dotnet tools land as wix.exe (no extensionless shim) — accept both.
 WIX=""
 for c in "$TOOLPATH/wix" "$TOOLPATH/wix.exe"; do
@@ -40,15 +49,18 @@ if [ -z "$WIX" ]; then
   echo "--- install log tail:" >&2; tail -n 20 "$OUT/.wix-install.log" >&2 2>/dev/null || true
   exit 1
 fi
-echo "using wix: $WIX"
+echo "using wix: $WIX ($($WIX --version 2>/dev/null | tail -1))"
 
-echo "building AmoyFeelsSDK-$VERSION.msi"
-"$WIX" extension add WixToolset.Util.wixext > /dev/null 2>&1 || true
+# Extension must match the tool generation (wixext6/ for the v6 tool). Failure
+# here must be LOUD — it is exactly what hid as WIX0144 (exit 144) before.
+"$WIX" extension add -g WixToolset.Util.wixext/6.0.0 > "$OUT/.wix-ext.log" 2>&1 \
+  || { echo "::error::wix extension add FAILED: $(tail -n 10 "$OUT/.wix-ext.log" | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"; exit 1; }
 "$WIX" build installer/windows/Product.wxs \
   -ext WixToolset.Util.wixext \
   -d "PayloadDir=$PWD/$STAGE" \
   -d "Version=$VERSION" \
-  -o "$OUT/AmoyFeelsSDK-$VERSION.msi"
+  -o "$OUT/AmoyFeelsSDK-$VERSION.msi" > "$OUT/.wix-build.log" 2>&1 \
+  || { echo "::error::wix build FAILED (exit code = WIX error number): $(tail -n 10 "$OUT/.wix-build.log" | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"; tail -n 30 "$OUT/.wix-build.log" | sed 's/^/  /'; exit 1; }
 
 if [ -n "$WINDOWS_SIGNING_CERT" ]; then
   echo "NOTE: Authenticode signing is done in CI with WINDOWS_SIGNING_CERT (signtool)."

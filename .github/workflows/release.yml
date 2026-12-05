@@ -66,7 +66,7 @@ jobs:
         run: |
           set -eo pipefail
           dotnet build src/AmoyFeels.DemoGame/AmoyFeels.DemoGame.csproj -c Release --nologo 2>&1 | tee /tmp/build.log \
-            || { echo "::error::Build engine FAILED — tail in summary"; { echo '### ❌ Build engine'; echo '```'; tail -n 60 /tmp/build.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+            || { echo "::error::Build engine FAILED: $(tail -n 10 /tmp/build.log | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"; { echo '### ❌ Build engine'; echo '```'; tail -n 60 /tmp/build.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
 
       - name: Headless smokes (CPU-only)
         shell: bash
@@ -74,6 +74,7 @@ jobs:
         run: |
           set -eo pipefail
           echo "::notice::smoke leg: $(uname -sm) | dotnet $(dotnet --version)"
+          echo "::notice::loader dirs: $(bash ./build/with-natives.sh --check | cut -c1-150)"
           if [ "$(uname -s)" = "Darwin" ]; then
             echo "::notice::macOS leg is non-blocking on this repo's plan (runner config unsupported)."
           fi
@@ -108,7 +109,7 @@ jobs:
             cat "/tmp/$s.out"
             echo "::endgroup::"
             if [ "$rc" -ne 0 ]; then
-              echo "::error::smoke $s FAILED (exit $rc) — output tail in the job summary"
+              echo "::error::smoke $s FAILED (exit $rc): $(tail -n 10 "/tmp/$s.out" | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"
               { echo "### ❌ smoke $s — exit $rc"; echo '```'; tail -n 60 "/tmp/$s.out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
               exit "$rc"
             fi
@@ -119,7 +120,7 @@ jobs:
         run: |
           set -eo pipefail
           bash ./build/publish-matrix.sh --rid ${{ matrix.rid }} 2>&1 | tee /tmp/publish.log \
-            || { echo "::error::publish FAILED (${{ matrix.rid }}) — tail in summary"; tail -n 30 /tmp/publish.log | sed 's/^/  /'; { echo "### ❌ publish ${{ matrix.rid }}"; echo '```'; tail -n 60 /tmp/publish.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+            || { echo "::error::publish FAILED (${{ matrix.rid }}): $(tail -n 10 /tmp/publish.log | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"; tail -n 30 /tmp/publish.log | sed 's/^/  /'; { echo "### ❌ publish ${{ matrix.rid }}"; echo '```'; tail -n 60 /tmp/publish.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
 
       - name: macOS .app bundle + sign + notarize (gated on secrets)
         if: runner.os == 'macOS'
@@ -208,7 +209,7 @@ jobs:
             bash "$b" "$V" 2>&1 | tee -a /tmp/installer.log || rc=$?
             echo "::endgroup::"
             if [ "$rc" -ne 0 ]; then
-              echo "::error::installer $(basename "$b") FAILED (exit $rc) — tail below"
+              echo "::error::installer $(basename "$b") FAILED (exit $rc): $(tail -n 10 /tmp/installer.log | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"
               tail -n 30 /tmp/installer.log | sed 's/^/  /'
               { echo "### ❌ installer $(basename "$b") (${{ matrix.os }})"; echo '```'; tail -n 60 /tmp/installer.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
               exit "$rc"
@@ -274,7 +275,7 @@ jobs:
             } > "/tmp/native-$name.log" 2>&1 || rc=$?
             echo "::endgroup::"
             if [ "$rc" -ne 0 ]; then
-              echo "::error::native $name ($tag) build FAILED (exit $rc) — tail below"
+              echo "::error::native $name ($tag) build FAILED (exit $rc): $(tail -n 10 "/tmp/native-$name.log" | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"
               tail -n 25 "/tmp/native-$name.log" | sed 's/^/  /'
               { echo "### ❌ native $name ($tag) — exit $rc"; echo '```'; tail -n 60 "/tmp/native-$name.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
               exit "$rc"
@@ -314,7 +315,7 @@ jobs:
             *) V="0.1.0-ci.${GITHUB_RUN_NUMBER}" ;;
           esac
           bash ./build/pack.sh "$V" _nupkgs 2>&1 | tee /tmp/pack.log \
-            || { echo "::error::pack FAILED — tail in summary"; tail -n 30 /tmp/pack.log | sed 's/^/  /'; { echo '### ❌ pack'; echo '```'; tail -n 60 /tmp/pack.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+            || { echo "::error::pack FAILED: $(tail -n 10 /tmp/pack.log | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"; tail -n 30 /tmp/pack.log | sed 's/^/  /'; { echo '### ❌ pack'; echo '```'; tail -n 60 /tmp/pack.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
 
       - name: Upload packages
         uses: actions/upload-artifact@v4
