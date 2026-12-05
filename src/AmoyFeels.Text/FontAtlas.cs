@@ -84,11 +84,17 @@ public sealed unsafe class FontAtlas : IDisposable
         if (pixelHeight <= 0)
             throw new ArgumentOutOfRangeException(nameof(pixelHeight), pixelHeight, "Pixel height must be positive.");
 
-        // The FreeType struct views are transcribed for the LP64 ABI (see FreeTypeNative.cs).
-        if (IntPtr.Size != 8 || OperatingSystem.IsWindows())
+        // The FreeType struct views cover BOTH 64-bit ABIs — LP64 (FaceRecView /
+        // GlyphSlotView) and LLP64/Windows (…Ll64) — and the typed readers in
+        // FreeTypeNative dispatch on the running ABI (FreeTypeNative.Long64).
+        // VerifyLayouts asserts both layouts' offsets against the C headers; it is
+        // cheap and idempotent, so it runs once at first use and can never let a
+        // drifted struct read silently wrong.
+        if (IntPtr.Size != 8)
             throw new PlatformNotSupportedException(
-                "AmoyFeels.Text's FreeType layer supports the LP64 ABI (macOS/Linux arm64/x64) only. " +
-                "Windows LLP64 offsets are not implemented — see FreeTypeNative.cs.");
+                "AmoyFeels.Text's FreeType layer requires a 64-bit process; the verified " +
+                "struct layouts cover the LP64 and LLP64 ABIs only (see FreeTypeNative.cs).");
+        VerifyLayoutsOnce();
 
         PixelHeight = pixelHeight;
         nint library = 0;
@@ -229,6 +235,18 @@ public sealed unsafe class FontAtlas : IDisposable
                 Rgba[i + 3] = (byte)Math.Clamp(coverage, 0, 255);
             }
         }
+    }
+
+    private static bool _layoutsVerified;
+
+    /// <summary>One-time ABI layout self-check (idempotent, ~microseconds) — the header
+    /// contract of FreeTypeNative: a drifted struct must never read silently wrong.</summary>
+    private static void VerifyLayoutsOnce()
+    {
+        if (_layoutsVerified)
+            return;
+        FreeTypeNative.VerifyLayouts();
+        _layoutsVerified = true;
     }
 
     private static void Check(int error, string what)

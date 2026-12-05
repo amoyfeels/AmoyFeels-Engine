@@ -16,8 +16,9 @@
     <MajorUpgrade DowngradeErrorMessage="A newer AmoyFeels SDK is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- ALLUSERS switch: machine-wide root when ALLUSERS=1. -->
-    <Property Id="ALLUSERS" Secure="yes" />
+    <!-- ALLUSERS switch: machine-wide root when ALLUSERS=1. The property itself
+         comes from the package Scope (perUserOrMachine) — do NOT redeclare it
+         (WIX0091: duplicate property). -->
     <SetProperty Id="INSTALLFOLDER" Value="[ProgramFiles6432Folder]AmoyFeels"
                  Before="CostFinalize" Sequence="first" Condition="ALLUSERS=1" />
 
