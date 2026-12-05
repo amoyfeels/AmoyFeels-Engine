@@ -77,3 +77,20 @@ The engine redistributes further third-party native components (FreeType, SDL3_m
 Box2D, RakNet and their dependencies). Their licences continue to apply — see
 `LICENSES/` in shipped packages and the checklist in
 [docs/customer/LICENSING-AND-ATTRIBUTION.md](docs/customer/LICENSING-AND-ATTRIBUTION.md).
+
+Per-library summary (texts in `native/licenses/` and inside the upstream
+`*.native` packages; game binaries carry these libraries beside the executable):
+
+| Native library | Licence | Source |
+|---|---|---|
+| meshoptimizer | MIT | `Ahwoo.Brutal.MeshOptimizer.Native` / pinned upstream tag |
+| Box2D | MIT | `Ahwoo.Brutal.Box2D.Native` / pinned upstream tag |
+| FreeType | FTL or GPLv2 dual (FTL text: `native/licenses/FTL.txt`) | `Ahwoo.Brutal.FreeType` / pinned upstream tag |
+| SDL3, SDL3_image, SDL3_mixer, SDL3_ttf | zlib | `Ahwoo.Brutal.Sdl*.Native` |
+| RakNet | BSD-style (RakNet license) | `Ahwoo.Brutal.RakNet.Native` |
+| OpenAL Soft | LGPLv2.1+ (dynamic linking) | `Ahwoo.Brutal.OpenAL.Native` |
+| GLFW, Gli, Ktx, Stb, shaderc, Vulkan-Headers/VMA | permissive (MIT/CC0/Apache-2.0) | `Ahwoo.Brutal.*.Native` |
+
+Binaries built by the CI `natives` job for the arm64 gaps are produced from the
+projects' own pinned release tags and land in `native/<rid>/` with their license
+texts (see `native/README.md`).

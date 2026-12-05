@@ -1,11 +1,11 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # collect-release.sh <version> — gather release artifacts into
 # _release/<version>/ with a SHA256SUMS manifest.
 #
 # Absent artifacts are skipped WITH A NOTE (e.g. MSI on a macOS machine) so the
 # release inventory is honest about which platform produced what.
 set -e
-setopt null_glob        # absent artifact globs expand to nothing -> honest notes, no crash
+shopt -s nullglob       # absent artifact globs expand to nothing -> honest notes, no crash
 cd "$(dirname "$0")/.."          # repo root
 
 VERSION="${1:?usage: collect-release.sh <version>}"

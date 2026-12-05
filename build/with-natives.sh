@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# with-natives.sh — run a command with third-party NATIVE libraries on the loader path.
+#
+# The Ahwoo.Brutal.* native packages ship per-RID binaries inside the NuGet cache
+# (runtimes/<rid>/native/), and plain/runfile builds do not reliably place them next
+# to the binary on every OS (CI's DllNotFoundException 'meshoptimizer'). This shim
+# prepends, for the current RID: the repo's vendored native/<rid>/ dir, then every
+# NuGet runtimes/<rid>/native dir it can find — to the platform loader path, then
+# execs the command unchanged.
+#
+#   ./build/with-natives.sh dotnet run smoke/AssetsPhysicsSmoke.cs
+#
+# Windows (git-bash): dirs are appended to PATH (the DLL search path).
+# macOS: DYLD_FALLBACK_LIBRARY_PATH (Apple silicon target).
+# Linux: LD_LIBRARY_PATH.
+set -e
+
+case "$(uname -s)" in
+  Darwin)
+    RID="osx-arm64"   # engine targets Apple silicon only (user-confirmed matrix)
+    ;;
+  Linux)
+    case "$(uname -m)" in
+      aarch64|arm64) RID="linux-arm64" ;;
+      *)             RID="linux-x64" ;;
+    esac
+    ;;
+  *)  # MINGW/MSYS/CYGWIN on Windows
+    case "$(uname -m)" in
+      aarch64|arm64) RID="win-arm64" ;;
+      *)             RID="win-x64" ;;
+    esac
+    ;;
+esac
+
+shopt -s nullglob
+
+# 1) repo-vendored natives (see RELEASING.md §4) — take precedence.
+DIRS=( "native/$RID" "native/$RID/native" )
+
+# 2) every NuGet package's runtimes/<rid>/native dir (managed packages that embed
+#    natives, e.g. ahwoo.brutal.freetype, and the *.native companions).
+NUGET_ROOT="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
+for d in "$NUGET_ROOT"/*/*/runtimes/"$RID"/native; do
+  DIRS+=( "$d" )
+done
+
+# Keep only existing directories.
+PATHS=()
+for d in "${DIRS[@]}"; do
+  [ -d "$d" ] && PATHS+=( "$(cd "$d" && pwd)" )
+done
+
+if [ "${#PATHS[@]}" -gt 0 ]; then
+  JOINED=$(IFS=:; echo "${PATHS[*]}")
+  # --check: report what would go on the loader path (empty output = nothing to
+  # load, so CI can honestly skip native-dependent smokes instead of crashing).
+  if [ "${1:-}" = "--check" ]; then
+    echo "$JOINED"
+    exit 0
+  fi
+  case "$RID" in
+    osx-*)   export DYLD_FALLBACK_LIBRARY_PATH="$JOINED${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}" ;;
+    linux-*) export LD_LIBRARY_PATH="$JOINED${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    *)       export PATH="$PATH:$JOINED" ;;
+  esac
+elif [ "${1:-}" = "--check" ]; then
+  exit 0
+fi
+
+exec "$@"

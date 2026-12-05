@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # make-app-bundle.sh — assemble, sign and notarize a macOS .app from a published
 # NativeAOT binary.
 #

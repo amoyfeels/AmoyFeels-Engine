@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # build-tar.sh — portable fallback: tarball + install.sh / uninstall.sh.
 #
 #   ./installer/linux/build-tar.sh [version] [out-dir]

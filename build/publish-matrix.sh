@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # publish-matrix.sh — hardened (or plain) Release publish for one RID.
 #
 #   ./build/publish-matrix.sh [--rid <rid>] [--project <csproj>] [--out <dir>]
@@ -63,9 +63,42 @@ fi
 dotnet publish "$PROJECT" -c Release -r "$RID" --self-contained true \
   "${PROPS_ARGS[@]}" -o "$OUT" --nologo
 
+# Third-party natives travel BESIDE the binary: NativeAOT's self-contained publish
+# does not embed OS shared libraries, and NuGet runtimes/<rid>/native assets are not
+# guaranteed to be copied by publish on every OS (CI: DllNotFoundException). Sources,
+# first-wins: repo-vendored native/<rid>/ (see RELEASING.md §4 consume loop), then every
+# NuGet runtimes/<rid>/native dir. We ship a safe SUPERSET — the AOT binary loads only
+# what it references; trim manually if artifact size matters.
+shopt -s nullglob
+NUGET_ROOT="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
+COPIED=0
+for d in "native/$RID" "native/$RID/native" "$NUGET_ROOT"/*/*/runtimes/"$RID"/native; do
+  [ -d "$d" ] || continue
+  for f in "$d"/*.so "$d"/*.so.* "$d"/*.dylib "$d"/*.dll; do
+    [ -f "$f" ] || continue
+    if [ ! -e "$OUT/${f##*/}" ]; then
+      cp "$f" "$OUT/" && COPIED=$((COPIED+1))
+    fi
+  done
+done
+if [ "$COPIED" -gt 0 ]; then
+  echo "natives:   $COPIED library file(s) copied beside the binary"
+else
+  echo "WARN: no third-party natives found for $RID — game would rely on system libs"
+  echo "      (build/with-natives.sh --check; RELEASING.md §4 documents the consume loop)"
+fi
+
 echo ""
 echo "artifact: $(ls -1 "$OUT" | head -5 | tr '\n' ' ')"
-BIN="$(find "$OUT" -maxdepth 1 -type f -perm +111 ! -name '*.dSYM' ! -name '*.pdb' ! -name '*.dylib' ! -name '*.so*' | head -1)"
+# Portable executable probe (find -perm +111 is BSD-only and errors on GNU find).
+BIN=""
+for f in "$OUT"/*; do
+  [ -f "$f" ] && [ -x "$f" ] || continue
+  case "$f" in
+    *.dylib|*.so|*.so.*|*.pdb|*.dSYM) continue ;;
+  esac
+  BIN="$f"; break
+done
 [ -n "$BIN" ] && echo "binary:   $BIN"
 if [ "$RID" = "osx-arm64" ] && [ -n "$BIN" ]; then
   file "$BIN" | sed 's/^/verify:   /'

@@ -49,6 +49,10 @@ jobs:
           - os: ubuntu-24.04-arm  # arm64
             rid: linux-arm64
     runs-on: ${{ matrix.os }}
+    # macOS hosted runners are unavailable on this private repo's plan ("configuration
+    # 'macos-14-arm64-us-xl' is not supported"). Keep the leg for public/billing day but
+    # never let it block the matrix — and say so honestly in the job log.
+    continue-on-error: ${{ matrix.os == 'macos-14' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -66,12 +70,29 @@ jobs:
         timeout-minutes: 20
         run: |
           set -e
-          for s in CoreEcsSmoke AnimateSmoke AssetsPhysicsSmoke AudioSmoke \
-                   CrashLogSmoke JobsSmoke NetSmoke PacksSmoke PermissionsSmoke \
-                   Physics2DSmoke SaveSmoke SettingsSmoke TextStorySmoke \
-                   TilemapSmoke TimeSmoke TweenSmoke UISmoke; do
+          if [ "$(uname -s)" = "Darwin" ]; then
+            echo "::notice::macOS leg is non-blocking on this repo's plan (runner config unsupported)."
+          fi
+          # with-natives.sh puts the Ahwoo.Brutal.* native runtimes (NuGet cache +
+          # repo-native/<rid>/) on the loader path — CI otherwise dies with
+          # DllNotFoundException because runfile builds do not copy them on Linux/Windows.
+          # RIDs whose natives upstream does not ship yet (linux/win arm64) skip the
+          # native-dependent smokes with an honest warning instead of failing.
+          # Enumerate the smoke set (a hardcoded list drifts — it already missed new
+          # smokes twice). Workstation-only smokes need a display/Vulkan/audio device
+          # and run in the release gauntlet on a real machine instead.
+          WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke"
+          NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke"
+          HAVE_N="$(./build/with-natives.sh --check)"
+          for f in smoke/*.cs; do
+            s=$(basename "$f" .cs)
+            case " $WORKSTATION_ONLY " in *" $s "*) continue ;; esac
+            if [ -z "$HAVE_N" ] && case " $NATIVE_SMOKES " in *" $s "*) true ;; *) false ;; esac; then
+              echo "::warning::skipping $s on this RID — third-party natives not provisioned yet (see RELEASING.md §4)"
+              continue
+            fi
             echo "::group::$s"
-            dotnet run smoke/$s.cs
+            ./build/with-natives.sh dotnet run smoke/$s.cs
             echo "::endgroup::"
           done
 
@@ -114,6 +135,8 @@ jobs:
             cmd: ./installer/linux/build-deb.sh && ./installer/linux/build-rpm.sh
             fpm: true
     runs-on: ${{ matrix.os }}
+    # See the build job: macOS runner config is unsupported on this plan — non-blocking.
+    continue-on-error: ${{ matrix.os == 'macos-14' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -121,6 +144,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Install installer tooling
+        shell: bash
+        run: |
+          case "${{ matrix.os }}" in
+            ubuntu*) sudo apt-get update -q && sudo apt-get install -y rpm ;;  # fpm builds .rpm
+            windows*) dotnet tool install --global wix && echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH" ;;
+          esac
 
       - name: Install fpm (RPM builds)
         if: matrix.fpm
@@ -146,6 +177,55 @@ jobs:
         with:
           name: amoyfeels-sdk-installer-${{ matrix.os }}
           path: _installer/*.{pkg,msi,deb,rpm,tar.gz}
+          if-no-files-found: error
+
+  # natives: upstream's *.native packages cover only linux-x64 / osx-arm64 / win-x64.
+  # For the arm64 gaps we build the permissive C/C++ libs from pinned release tags and
+  # upload them as artifacts; RELEASING.md §4 documents the consume loop (download ->
+  # native/<rid>/ -> collect-release bundles them beside game binaries). SDL3/SDL3_mixer/
+  # RakNet/OpenAL on arm64 remain documented follow-ups (their smokes skip-with-note).
+  natives:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+          - os: windows-11-arm
+            rid: win-arm64
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true    # informative job until the consume loop is routine
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build natives from pinned tags (meshoptimizer, box2d, freetype)
+        shell: bash
+        run: |
+          set -e
+          OUT="$PWD/native/${{ matrix.rid }}"
+          mkdir -p "$OUT"
+          build_one () {  # name git-url tag [cmake-args...]
+            name="$1"; url="$2"; tag="$3"; shift 3
+            rm -rf "/tmp/$name"
+            git clone --depth 1 --branch "$tag" "$url" "/tmp/$name"
+            cmake -S "/tmp/$name" -B "/tmp/$name/build" \
+              -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON "$@" >/dev/null
+            cmake --build "/tmp/$name/build" --config Release -j >/dev/null
+            find "/tmp/$name/build" -type f \
+              \( -name '*.so*' -o -name '*.dll' -o -name '*.dylib' \) ! -name '*.a' \
+              -exec cp {} "$OUT/" \;
+          }
+          build_one meshoptimizer https://github.com/zeux/meshoptimizer v0.23
+          build_one box2d        https://github.com/erincatto/box2d        v2.4.2 -DBOX2D_BUILD_UNIT_TESTS=OFF
+          build_one freetype     https://gitlab.freedesktop.org/freetype/freetype.git VER-2-13-3
+          echo "::notice::${{ matrix.rid }} natives built:"; ls "$OUT"
+
+      - name: Upload natives
+        uses: actions/upload-artifact@v4
+        with:
+          name: amoyfeels-natives-${{ matrix.rid }}
+          path: native/${{ matrix.rid }}/**
           if-no-files-found: error
 
   pack:
