@@ -69,12 +69,23 @@ BRUTAL's licence is governed by New Zealand law (§6.0) and the Software is prov
 
 ## AmoyFeels Engine's own terms
 
-The engine's own licence to you (source access, redistribution of the engine,
-support entitlements) is separate from BRUTAL's.
+The engine's own licence is the **AmoyFeels Engine License v1.0** (`LICENSE.md`
+in the repository root). In plain language:
 
-> ⚠️ TODO(THE BUSINESS DECISION): the commercial terms of AmoyFeels Engine are not
-> set yet. Until they are: **contact AmoyFeels** (placeholder — fill in the official
-> contact channel). See `ENGINE_LICENSE.md` in the engine root of the repository.
+- **Free forever** — no fee, no paid tier: use, modify, and fork the engine for
+  anything, including commercial game development.
+- **Your Outputs are yours** — your games carry no AmoyFeels obligations beyond
+  the BRUTAL pass-through above.
+- **The engine is not for sale** — you may not sell or commercialize the engine
+  (or a modified engine) as a product or service. Free redistribution/forks are
+  fine.
+- **Give-back** — engine Modifications you use or distribute (including in
+  private repositories) must be published under the same terms (a PR upstream is
+  the preferred form) within 30 days.
+- **Contributions** — PRs welcome; see `CONTRIBUTING.md` for the contributor grant.
+
+> Not legal advice — have your counsel review your release checklist and these
+> terms.
 
 ## Your shipping checklist (summary)
 

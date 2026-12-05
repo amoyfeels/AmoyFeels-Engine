@@ -162,3 +162,12 @@ you touch microphone/camera/user files.
       panel-ui/             the panel's Svelte 5 web UI (npm run build -> dist/)
       smoke/               single-file smoke programs, one per area
       upstream/            ready-to-file issue reports for BRUTAL
+
+## License
+
+**Free engine — forever.** Use, modify, and fork AmoyFeels Engine for anything,
+including commercial games. Your games are 100% yours. Two rules keep the engine
+healthy: **the engine itself is not for sale**, and **engine improvements flow
+back** (even from private forks). Full terms: [LICENSE.md](LICENSE.md) ·
+[CONTRIBUTING.md](CONTRIBUTING.md) · third-party pass-through:
+[THIRD-PARTY.md](THIRD-PARTY.md).
