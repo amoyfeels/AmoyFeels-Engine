@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # release.sh — prepare an engine release tag LOCALLY. This script never pushes.
 #
 #   ./build/release.sh <version> [--smoke] [--dry-run]

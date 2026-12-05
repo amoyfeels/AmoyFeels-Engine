@@ -68,6 +68,14 @@ the push command (`git push origin v0.1.0`) and **never runs it**.
 | Linux `.deb` | `./installer/linux/build-deb.sh 0.1.0 _installer` | Linux (or macOS with dpkg-deb) |
 | Linux `.rpm` | `./installer/linux/build-rpm.sh 0.1.0 _installer` | Linux (fpm) |
 | Portable tarball | `./installer/linux/build-tar.sh 0.1.0 _installer` | any |
+| Third-party natives | CI `natives` job artifacts → `native/<rid>/` (see `native/README.md`) | per-RID |
+
+Game binaries ship with the third-party NATIVE libraries copied beside them
+(`publish-matrix.sh` does this automatically: repo `native/<rid>/` first, then
+the NuGet `*.native` package runtimes — a safe superset; trim if size matters).
+Upstream's native packages cover `osx-arm64`/`linux-x64`/`win-x64`; the arm64
+gaps are built by the CI `natives` job (consume loop in `native/README.md`),
+and smokes for missing natives skip-with-note instead of failing.
 
 Release RID matrix (user-confirmed): `osx-arm64` · `win-x64` · `win-arm64` ·
 `linux-x64` · `linux-arm64`. Cross-OS NativeAOT does not exist — the CI

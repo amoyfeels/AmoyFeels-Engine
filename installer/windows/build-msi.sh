@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # build-msi.sh — build the Windows SDK installer (MSI, WiX v4).
 #
 #   ./installer/windows/build-msi.sh [version] [out-dir]

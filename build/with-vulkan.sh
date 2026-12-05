@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # BRUTAL Vulkan launcher for macOS on Apple silicon.
 #
 # GLFW internally dlopen()s "libvulkan.1.dylib" using dyld's default search

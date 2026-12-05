@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 set -e
 # pack.sh — produce .nupkg files for the 20 public AmoyFeels.* packages.
 #

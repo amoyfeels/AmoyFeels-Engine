@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # build-rpm.sh — build the Linux .rpm SDK installer via fpm (Fedora/RHEL/openSUSE).
 #
 #   ./installer/linux/build-rpm.sh [version] [out-dir]

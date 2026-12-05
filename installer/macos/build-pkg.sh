@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # build-pkg.sh — build the macOS SDK installer (.pkg), signed + notarized when the
 # secrets are present, unsigned (dev) otherwise.
 #

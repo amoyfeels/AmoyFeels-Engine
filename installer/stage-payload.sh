@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # stage-payload.sh — assemble the SDK payload used by every installer.
 #
 #   ./installer/stage-payload.sh <stage-dir> [version]

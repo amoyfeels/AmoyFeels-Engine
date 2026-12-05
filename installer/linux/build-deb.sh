@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # build-deb.sh — build the Linux .deb SDK installer (Debian/Ubuntu).
 #
 #   ./installer/linux/build-deb.sh [version] [out-dir]

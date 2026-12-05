@@ -26,6 +26,8 @@ namespace AmoyFeels.Assets;
 /// </summary>
 public static class GltfLoader
 {
+    // One-time warn when the meshoptimizer native is absent (graceful degradation below).
+    private static bool _meshoptWarned;
     /// <summary>Loads the glTF file at <paramref name="path"/> (.gltf or .glb).</summary>
     public static RawMesh LoadMesh(string path)
     {
@@ -80,15 +82,34 @@ public static class GltfLoader
                 allHaveColors &= primitiveColors is not null;
 
                 // Reorder triangles so recently used vertices are reused (in place).
-                unsafe
+                // Graceful degradation: meshoptimizer is an OPTIMIZATION, not a correctness
+                // need — where the native library is absent (e.g. a platform whose natives
+                // are not provisioned yet) triangles simply stay in file order.
+                try
                 {
-                    fixed (uint* p = primitiveIndices)
-                        MeshOptimizer.OptimizeVertexCache(
-                            (int*)p,
-                            (int*)p,
-                            primitiveIndices.Length,
-                            primitivePositions.Length
-                        );
+                    unsafe
+                    {
+                        fixed (uint* p = primitiveIndices)
+                            MeshOptimizer.OptimizeVertexCache(
+                                (int*)p,
+                                (int*)p,
+                                primitiveIndices.Length,
+                                primitivePositions.Length
+                            );
+                    }
+                }
+                catch (DllNotFoundException)
+                {
+                    if (!_meshoptWarned)
+                    {
+                        _meshoptWarned = true;
+
+                        // Assets is deliberately dependency-light (no AmoyFeels.Core), so the
+                        // engine Log facade is out of reach here; Console.Error is the honest
+                        // always-visible sink (terminal + CI log) for a one-time warning.
+                        Console.Error.WriteLine(
+                            "warn: meshoptimizer native missing — meshes loaded unoptimized");
+                    }
                 }
 
                 var baseVertex = (uint)positions.Count;

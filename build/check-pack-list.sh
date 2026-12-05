@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # check-pack-list.sh — the pack-allowlist drift gate.
 #
 # The PACKAGES allowlist in build/pack.sh has silently missed a new public
