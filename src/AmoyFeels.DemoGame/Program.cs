@@ -269,10 +269,9 @@ sealed class Game : IDisposable
             var p = SplitArgs(a);
             return VolumeCore(p.Length > 0 ? p[0] : "master", p.Length > 1 ? p[1] : "1");
         });
-        linkVerbs.Register("music", "music <off|calm|upbeat>", "Play music", a =>
+        linkVerbs.Register("music", "music <off|calm|upbeat [fade]|queue <a b>|next|mode <single|queue|once>|fade <seconds>>", "Play music", a =>
         {
-            var p = SplitArgs(a);
-            return MusicCore(p.Length > 0 ? p[0] : "off");
+            return MusicCore(SplitArgs(a));
         });
         linkVerbs.Register("fx", "fx palette <0-3> | fx flash", "Effects", a =>
         {
@@ -909,13 +908,15 @@ sealed class Game : IDisposable
         return string.Create(CultureInfo.InvariantCulture, $"volume: {bus.ToLowerInvariant()} = {v:F1}");
     }
 
-    [TerminalAction("music", "Play music: music <off|calm|upbeat>")]
-    void MusicCommand(string track = "off") => _console?.Print(MusicCore(track));
+    [TerminalAction("music", "Play music: music <off|calm|upbeat [fade]|queue <a b>|next|mode <single|queue|once>|fade <seconds>>", ArgParseMode.Unparsed)]
+    void MusicCommand(string track = "") => _console?.Print(MusicCore(SplitArgs(track)));
 
-    /// <summary>Music verb body (console + GameLink share it). Returns the printed line.</summary>
-    string MusicCore(string track)
+    /// <summary>Music verb body (console + GameLink share it). Returns the printed line.
+    /// All numeric output is CultureInfo.InvariantCulture (lesson #10).</summary>
+    string MusicCore(string[] args)
     {
-        switch (track.ToLowerInvariant())
+        var cmd = args.Length > 0 ? args[0].ToLowerInvariant() : "off";
+        switch (cmd)
         {
             case "off":
                 _currentMusic = null;
@@ -923,12 +924,51 @@ sealed class Game : IDisposable
                 return "music: fading out";
             case "calm":
             case "upbeat":
-                PlayMusicTrack(track, 0.5f);
-                return $"music: {track} (loop)";
+            {
+                var fade = ParseFloatArg(args, 1, 0.5f);
+                PlayMusicTrack(cmd, fade);
+                return string.Create(CultureInfo.InvariantCulture, $"music: {cmd} (fade {fade:F1}s)");
+            }
+            case "queue":
+            {
+                var names = args.Skip(1).Select(x => x.ToLowerInvariant()).Where(x => x is "calm" or "upbeat").ToArray();
+                if (_music is null || _musicDir is null || names.Length == 0)
+                    return "music: queue needs tracks (calm, upbeat)";
+                _music.PlayQueue(names.Select(n => Path.Combine(_musicDir, n + ".wav")).ToArray(), loopQueue: true);
+                _currentMusic = names[0];
+                return $"music: queue [{string.Join(", ", names)}] (loop)";
+            }
+            case "next":
+                return _music is not null && _music.Next() ? "music: next" : "music: queue empty";
+            case "mode":
+            {
+                if (_music is null)
+                    return "music: no player";
+                var m = args.Length > 1 ? args[1].ToLowerInvariant() : "";
+                switch (m)
+                {
+                    case "single": _music.Mode = AmoyFeels.Audio.MusicLoopMode.Single; return "music: mode single";
+                    case "queue": _music.Mode = AmoyFeels.Audio.MusicLoopMode.Queue; return "music: mode queue";
+                    case "once": _music.Mode = AmoyFeels.Audio.MusicLoopMode.Once; return "music: mode once";
+                    default: return "music: mode (use single, queue or once)";
+                }
+            }
+            case "fade":
+            {
+                var f = ParseFloatArg(args, 1, -1f);
+                if (f < 0f || _music is null)
+                    return "music: fade (give seconds, e.g. music fade 1.5)";
+                _music.CrossfadeSeconds = f;
+                return string.Create(CultureInfo.InvariantCulture, $"music: fade {f:F1}s");
+            }
             default:
-                return "music: unknown track (use off, calm or upbeat)";
+                return "music: unknown command (off | calm | upbeat [fade] | queue <a b> | next | mode <single|queue|once> | fade <seconds>)";
         }
     }
+
+    /// <summary>Invariant-culture float arg parse (a comma-decimal host must not parse "0.5" as 0).</summary>
+    static float ParseFloatArg(string[] args, int index, float fallback) =>
+        args.Length > index && float.TryParse(args[index], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
     static bool TryParseBus(string name, out AmoyFeels.Audio.AudioBus bus)
     {

@@ -13,15 +13,25 @@ using Brutal.SdlApi.Mixer;
 namespace AmoyFeels.Audio;
 
 /// <summary>
-/// Plays one looping music track with fades, pause/resume and bus volume. Create one per
-/// process; pass the same <see cref="AudioBusses"/> as the <see cref="AudioPlayer"/> so
+/// Plays music with crossfades, a queue/playlist (<see cref="MusicLoopMode"/>), fades,
+/// pause/resume and bus volume. Create one per process; pass the same
+/// <see cref="AudioBusses"/> as the <see cref="AudioPlayer"/> so
 /// <c>SetBusVolume(AudioBus.Music/Master, …)</c> reaches both. Call
 /// <see cref="Update"/> once per frame with a delta in seconds (any clock — the class is
-/// clock-agnostic).
+/// clock-agnostic). Track switches are CROSSFADES: the outgoing and incoming tracks are
+/// both audible while their gains ramp (two mixer voices). Track end is detected by
+/// polling <c>Playing()</c> in <see cref="Update"/> (no mixer callback).
 /// </summary>
 public sealed class MusicPlayer : IDisposable
 {
-    /// <summary>Fade-out applied to the outgoing track when <see cref="Play"/> switches songs.</summary>
+    /// <summary>Default duration of the crossfade when <see cref="Play"/> switches songs
+    /// (both tracks audible while gains ramp). Override per call, or globally via
+    /// <see cref="CrossfadeSeconds"/>.</summary>
+    public const float DefaultCrossfadeSeconds = 0.8f;
+
+    /// <summary>Legacy name kept for source compatibility — track transitions are now
+    /// crossfades of <see cref="DefaultCrossfadeSeconds"/> and this constant no longer
+    /// drives them.</summary>
     public const float TrackTransitionFadeSeconds = 0.4f;
 
     const uint DefaultPlaybackDevice = 0xFFFFFFFFu; // SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK
@@ -31,15 +41,16 @@ public sealed class MusicPlayer : IDisposable
         Idle,
         Playing,
         FadingIn,
-        FadeOutThenPlay,
         FadeOutThenStop,
         Paused,
     }
 
     readonly AudioBusses _busses;
     readonly Dictionary<string, MixAudio> _cache = [];
+    readonly List<string> _playlist = [];
     MixMixer _mixer;
     MixTrack? _track;
+    MixTrack? _outgoing;              // the crossfade tail: old voice ramping to 0
 
     State _state = State.Idle;
     float _volume = 1f;
@@ -47,9 +58,12 @@ public sealed class MusicPlayer : IDisposable
     float _fadeFrom = 0f;
     float _fadeElapsed;
     float _fadeDuration;
-    string? _pendingPath;
-    bool _pendingLoop = true;
-    float _pendingFadeIn;
+    float _outFadeFrom;
+    float _outFadeElapsed;
+    float _outFadeDuration;
+    int _playlistIndex = -1;
+    MusicLoopMode _mode = MusicLoopMode.Single;
+    float _crossfadeSeconds = DefaultCrossfadeSeconds;
     bool _disposed;
 
     /// <summary>
@@ -93,29 +107,36 @@ public sealed class MusicPlayer : IDisposable
     }
 
     /// <summary>True while music is audible (playing or fading), false when paused/stopped/idle.</summary>
-    public bool IsPlaying => _state is State.Playing or State.FadingIn or State.FadeOutThenPlay or State.FadeOutThenStop;
+    public bool IsPlaying => _state is State.Playing or State.FadingIn or State.FadeOutThenStop || _outgoing is not null;
 
     /// <summary>True when a track is loaded but paused.</summary>
     public bool IsPaused => _state == State.Paused;
 
     /// <summary>
     /// Plays <paramref name="path"/> (WAV/OGG/MP3 — whatever SDL_mixer decodes). If music is
-    /// already playing it fades out over <see cref="TrackTransitionFadeSeconds"/> and then
-    /// starts the new track with its fade-in (no crossfade in v1). Audio is decoded once and
-    /// cached per path for the lifetime of this player.
+    /// already playing the switch is a CROSSFADE over <see cref="CrossfadeSeconds"/>: the old
+    /// track ramps out while the new one ramps in, both audible (the incoming
+    /// <paramref name="fadeInSeconds"/> applies only when starting from silence). Audio is
+    /// decoded once and cached per path for the lifetime of this player.
     /// </summary>
     public void Play(string path, bool loop = true, float fadeInSeconds = 0f)
+        => PlayCore(path, loop, fadeInSeconds, _crossfadeSeconds);
+
+    /// <summary>
+    /// Same as <see cref="Play(string, bool, float)"/> but with an explicit crossfade
+    /// duration for this switch (clamped ≥ 0; 0 switches instantly).
+    /// </summary>
+    public void Play(string path, float crossfadeSeconds, bool loop = true)
+        => PlayCore(path, loop, 0f, Math.Max(0f, crossfadeSeconds));
+
+    void PlayCore(string path, bool loop, float fadeInSeconds, float crossfadeSeconds)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         if (_track is not null && _state != State.Idle && _state != State.Paused)
         {
-            // Transition: fade the current track out, then start the pending one.
-            _pendingPath = path;
-            _pendingLoop = loop;
-            _pendingFadeIn = Math.Max(0f, fadeInSeconds);
-            BeginFade(State.FadeOutThenPlay, TrackTransitionFadeSeconds);
+            StartCrossfade(path, loop, crossfadeSeconds);
             return;
         }
 
@@ -126,11 +147,15 @@ public sealed class MusicPlayer : IDisposable
     }
 
     /// <summary>
-    /// Stops the music. With <paramref name="fadeOutSeconds"/> &gt; 0 the gain ramps down first
-    /// (driven by <see cref="Update"/>); otherwise it stops immediately.
+    /// Stops the music and clears the queue. With <paramref name="fadeOutSeconds"/> &gt; 0 the
+    /// gain ramps down first (driven by <see cref="Update"/>); otherwise it stops immediately.
+    /// A crossfade tail is always stopped immediately.
     /// </summary>
     public void Stop(float fadeOutSeconds = 0f)
     {
+        _playlist.Clear();
+        _playlistIndex = -1;
+        RetireOutgoing();
         if (_track is null)
             return;
 
@@ -171,6 +196,16 @@ public sealed class MusicPlayer : IDisposable
         if (_disposed || delta <= 0f)
             return;
 
+        // The crossfade tail runs independently of the current state machine.
+        if (_outgoing is { } outTrack)
+        {
+            _outFadeElapsed += delta;
+            var outFactor = FadeGain(_outFadeFrom, 0f, _outFadeElapsed, _outFadeDuration);
+            outTrack.SetGain(_busses.Effective(_volume * outFactor, AudioBus.Music));
+            if (_outFadeElapsed >= _outFadeDuration)
+                RetireOutgoing();
+        }
+
         switch (_state)
         {
             case State.FadingIn:
@@ -183,22 +218,7 @@ public sealed class MusicPlayer : IDisposable
                 }
 
                 ApplyGain();
-                break;
-
-            case State.FadeOutThenPlay:
-                _fadeElapsed += delta;
-                _fadeFactor = FadeGain(_fadeFrom, 0f, _fadeElapsed, _fadeDuration);
-                ApplyGain();
-                if (_fadeElapsed >= _fadeDuration)
-                {
-                    var path = _pendingPath!;
-                    var loop = _pendingLoop;
-                    var fadeIn = _pendingFadeIn;
-                    _pendingPath = null;
-                    HardStop();
-                    StartTrack(path, loop, fadeIn);
-                }
-
+                HandleEnded();
                 break;
 
             case State.FadeOutThenStop:
@@ -210,12 +230,13 @@ public sealed class MusicPlayer : IDisposable
                 break;
 
             case State.Playing:
-                // Natural end of a non-looping track.
-                if (_track is { } t && !t.Playing())
-                    HardStop();
+                // Natural end of a non-looping track (polled — no mixer callback).
+                ApplyGain();
+                HandleEnded();
                 break;
         }
     }
+
 
     /// <summary>Sets a bus volume on the shared table (clamped 0..1) and re-applies the gain.</summary>
     public void SetBusVolume(AudioBus bus, float volume)
@@ -229,6 +250,96 @@ public sealed class MusicPlayer : IDisposable
 
     /// <summary>The exact gain applied to the current track: Volume × fade × Music × Master.</summary>
     public float EffectiveGain() => _busses.Effective(_volume * _fadeFactor, AudioBus.Music);
+
+    /// <summary>Playlist behaviour (Single/Queue/Once). Setting it does not restart anything.</summary>
+    public MusicLoopMode Mode
+    {
+        get => _mode;
+        set => _mode = value;
+    }
+
+    /// <summary>Default crossfade duration in seconds for track switches (clamped 0..30).</summary>
+    public float CrossfadeSeconds
+    {
+        get => _crossfadeSeconds;
+        set => _crossfadeSeconds = Math.Clamp(value, 0f, 30f);
+    }
+
+    /// <summary>Path of the track currently attached to the player (null when idle).</summary>
+    public string? CurrentTrack { get; private set; }
+
+    /// <summary>The playlist entries (read-only view).</summary>
+    public IReadOnlyList<string> Playlist => _playlist;
+
+    /// <summary>Voices audible right now: 2 during a crossfade, 1 while playing, 0 when
+    /// silent. Honest observable (polls each voice's real <c>Playing()</c>).</summary>
+    public int ActiveTrackCount =>
+        (_track is { } t && t.Playing() ? 1 : 0) + (_outgoing is { } o && o.Playing() ? 1 : 0);
+
+    /// <summary>The exact gain of the crossfade tail voice (0 when none) — Volume × fade ×
+    /// Music × Master, same formula as <see cref="EffectiveGain"/>.</summary>
+    public float OutgoingGain() =>
+        _outgoing is null ? 0f : _busses.Effective(_volume * FadeGain(_outFadeFrom, 0f, _outFadeElapsed, _outFadeDuration), AudioBus.Music);
+
+    /// <summary>
+    /// Appends <paramref name="path"/> to the playlist. If the player is idle this starts it
+    /// (the queue modes make it non-looping so the next entry auto-advances).
+    /// </summary>
+    public void Enqueue(string path)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        _playlist.Add(path);
+        if (_track is null && _outgoing is null && _state == State.Idle && _playlist.Count == 1)
+            StartTrack(path, loop: _mode == MusicLoopMode.Single, 0f);
+    }
+
+    /// <summary>
+    /// Replaces the playlist with <paramref name="paths"/> and starts from the first entry.
+    /// <paramref name="loopQueue"/> selects <see cref="MusicLoopMode.Queue"/> (wraps) or
+    /// <see cref="MusicLoopMode.Once"/> (stops after the last). If music is playing the first
+    /// entry crossfades in over <see cref="CrossfadeSeconds"/>.
+    /// </summary>
+    public void PlayQueue(IReadOnlyList<string> paths, bool loopQueue = true)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _playlist.Clear();
+        _playlist.AddRange(paths);
+        _playlistIndex = -1;
+        _mode = loopQueue ? MusicLoopMode.Queue : MusicLoopMode.Once;
+        if (_playlist.Count > 0)
+            Next(0f);
+    }
+
+    /// <summary>
+    /// Advances to the next playlist entry (wrapping in <see cref="MusicLoopMode.Queue"/>;
+    /// in <see cref="MusicLoopMode.Once"/> past the last entry it stops). Returns false when
+    /// there is nothing to play. <paramref name="fadeSeconds"/> &lt; 0 uses
+    /// <see cref="CrossfadeSeconds"/>; the switch is a crossfade when music is playing.
+    /// </summary>
+    public bool Next(float fadeSeconds = -1f)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_playlist.Count == 0)
+            return false;
+
+        var fade = fadeSeconds < 0f ? _crossfadeSeconds : Math.Max(0f, fadeSeconds);
+        var idx = _playlistIndex + 1;
+        if (idx >= _playlist.Count)
+        {
+            if (_mode == MusicLoopMode.Queue)
+                idx = 0;
+            else
+            {
+                Stop(fade);
+                return false;
+            }
+        }
+
+        _playlistIndex = idx;
+        PlayCore(_playlist[idx], loop: _mode == MusicLoopMode.Single, 0f, fade);
+        return true;
+    }
 
     /// <summary>
     /// Not supported in v1 — documented no-op. SDL3_mixer takes a loop-start at play time but
@@ -280,15 +391,74 @@ public sealed class MusicPlayer : IDisposable
         track.Play(0);
         track.SetLoops(loop ? -1 : 0); // -1 = loop forever (SDL_mixer remaining-loops count)
         _track = track;
+        CurrentTrack = path;
 
         if (fadeInSeconds > 0f)
+        {
+            _fadeFactor = 0f; // the incoming voice starts silent and ramps in
             BeginFade(State.FadingIn, fadeInSeconds);
+        }
         else
         {
             _fadeFactor = 1f;
             _state = State.Playing;
-            ApplyGain();
         }
+        ApplyGain();
+    }
+
+    /// <summary>Crossfade switch: the current voice becomes the fade-out tail while the new
+    /// track ramps in over the same window (both audible, linear gains summing to 1).</summary>
+    void StartCrossfade(string path, bool loop, float seconds)
+    {
+        RetireOutgoing();
+        if (seconds <= 0f)
+        {
+            HardStop();
+            StartTrack(path, loop, 0f);
+            return;
+        }
+
+        if (_track is { } old)
+        {
+            _outgoing = old;
+            _outFadeFrom = _fadeFactor;
+            _outFadeElapsed = 0f;
+            _outFadeDuration = seconds;
+            _track = null;
+        }
+
+        _state = State.Idle;
+        _fadeFactor = 0f;
+        StartTrack(path, loop, seconds);
+    }
+
+    /// <summary>Stops and frees the crossfade tail (immediate).</summary>
+    void RetireOutgoing()
+    {
+        if (_outgoing is { } t)
+        {
+            t.Stop(0);
+            t.Dispose();
+            _outgoing = null;
+        }
+    }
+
+    /// <summary>
+    /// Polls the current voice for its natural end (non-looping tracks). With a playlist
+    /// active in <see cref="MusicLoopMode.Queue"/>/<see cref="MusicLoopMode.Once"/> the next
+    /// entry starts automatically (the "auto-advance"); otherwise the player stops.
+    /// </summary>
+    void HandleEnded()
+    {
+        if (_track is not { } t || t.Playing())
+            return;
+
+        if (_playlist.Count > 0 && _mode != MusicLoopMode.Single)
+        {
+            if (Next(0f))
+                return;
+        }
+        HardStop();
     }
 
     void BeginFade(State state, float duration)
@@ -307,9 +477,9 @@ public sealed class MusicPlayer : IDisposable
             t.Dispose();
             _track = null;
         }
-
+        RetireOutgoing();
+        CurrentTrack = null;
         _state = State.Idle;
-        _pendingPath = null;
         _fadeFactor = 0f;
     }
 
