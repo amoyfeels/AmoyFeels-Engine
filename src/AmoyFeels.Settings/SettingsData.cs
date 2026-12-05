@@ -1,7 +1,7 @@
 // AmoyFeels.Settings — the settings snapshot.
 //
 // AOT-safe: plain fields + a List of key/value pairs for game-specific values.
-// Zero reflection. See engine/ARCHITECTURE.md.
+// Zero reflection. See ARCHITECTURE.md.
 
 namespace AmoyFeels.Settings;
 

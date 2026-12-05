@@ -12,7 +12,7 @@
 //   ParticleSystem2D — pool capacity/reuse, Euler motion + gravity, size/colour lerp,
 //     lifetime expiry, emission-order walk.
 //
-// Run from the repo root:  dotnet run engine/smoke/FeelSmoke.cs
+// Run from the repo root:  dotnet run smoke/FeelSmoke.cs
 
 #:project ../src/AmoyFeels.Feel/AmoyFeels.Feel.csproj
 

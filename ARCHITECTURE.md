@@ -124,7 +124,7 @@ the main thread exactly like the in-game console's (the marshal in `AmoyFeels.Ga
    with the neighbor's *predicted* intent (its preferred velocity — reciprocal
    blame). Found and fixed during verification (head-on swap evidence).
 8. **The runfile stale-build trap (recurring — third strike).** `dotnet run
-   engine/smoke/X.cs` can serve a cached build and silently ignore project-source
+   smoke/X.cs` can serve a cached build and silently ignore project-source
    changes (three identical failing runs of changed code). Bust it with the
    content-bump header edit; when code changes "didn't take", suspect the cache
    before the code.
@@ -140,7 +140,7 @@ the main thread exactly like the in-game console's (the marshal in `AmoyFeels.Ga
 
 ## Verification
 
-- Smokes per area (`engine/smoke/`), headless where possible; input/UI/save/time/
+- Smokes per area (`smoke/`), headless where possible; input/UI/save/time/
   crashlog/permissions all have headless seams (injected input, fake draw sink, fake
   permission backend) so the suite runs without a window or devices.
 - `dotnet publish -p:PublishAot=true` is the AOT gate (DemoGame is the reference target,
@@ -148,7 +148,7 @@ the main thread exactly like the in-game console's (the marshal in `AmoyFeels.Ga
 - The selftest drives the real pipelines end to end (console commands, injected gamepad
   input, save/load round-trip + corruption rejection, panic → crash report) and starts
   with the projection-orientation guard.
-- Run-time proven on macOS arm64 (Apple M5, MoltenVK) — see `engine/README.md` for the
+- Run-time proven on macOS arm64 (Apple M5, MoltenVK) — see `README.md` for the
   launcher note.
 
 ## Decision record — v2 interop (WASM previews): Bootsharp
@@ -158,7 +158,7 @@ previews) compiles the pure-logic `AmoyFeels.*` packages to WASM with **Bootshar
 (MIT, <https://github.com/elringus/bootsharp> — "Embind for C#": NativeAOT-LLVM +
 generated TypeScript bindings) and runs the REAL engine C# in the browser instead of
 TS re-implementations (the Naninovel story-editor pattern). **Validated by spike**
-(`engine/spike/bootsharp-story/`, commit `dc8fe3a`): unmodified
+(`spike/bootsharp-story/`, commit `dc8fe3a`): unmodified
 `DialogueGraph`/`DialogueRunner` ran in browser + Node — boot 90 ms, 1.16 MB gzip
 WASM payload, flawless binding type mapping (DTO → TS interfaces, camelCase, arrays).
 
@@ -167,7 +167,7 @@ WASM payload, flawless binding type mapping (DTO → TS interfaces, camelCase, a
 linux/win runners; local macOS dev uses Debug or trimmed-Mono (`-p:BsLlvm=false`).
 (2) Single-maintainer dependency — MIT; vendoring is the fallback. (3) Toolchain
 gotchas (`RunBootsharp()` injection requirement, writable-SDK wasm-tools workload)
-are catalogued in `engine/spike/bootsharp-story/README.md`. Panel v1 (host-first:
+are catalogued in `spike/bootsharp-story/README.md`. Panel v1 (host-first:
 Svelte ⇄ ASP.NET ⇄ game) is unchanged by this decision.
 
 ## Future work (ordered)
@@ -198,11 +198,11 @@ package **#22**) — the dev-build attach seam: localhost HTTP (`/stats`, `/logs
 with a per-session token (`X-GameLink-Token`), `VerbRegistry` with a per-frame main-thread
 marshal (link commands queue and pump like console verbs), seq-keyed log ring; on by
 default in DEBUG builds, `AMOY_GAMELINK=0` opt-out, off in Release. `AmoyFeels.Panel`
-(`engine/tools/`, a tool, NOT a package) — ASP.NET Core host on 127.0.0.1:5177: REST +
+(`tools/`, a tool, NOT a package) — ASP.NET Core host on 127.0.0.1:5177: REST +
 SSE proxies, panel-token Bearer auth (SSE also accepts `?ptoken=` because EventSource
 cannot set headers — panel token and per-game link token are deliberately distinct),
 dead-pid discovery pruning, static UI hosting, `/api/help` self-documenting endpoint
-list, `/api/build/signing` env-presence booleans. `engine/panel-ui` — Svelte 5 + Vite
+list, `/api/build/signing` env-presence booleans. `panel-ui` — Svelte 5 + Vite
 bundle (dashboard, live inspector with canvas sparklines over SSE, console remote,
 build/ship, settings/docs; mock-backed with an honest "SIMULATED DATA" banner).
 Live loop proven on macOS: attach → live stats SSE → console verbs over HTTP.
@@ -219,9 +219,9 @@ avoidance (17-candidate velocity fan scored by time-of-closest-approach with
 reciprocal intent prediction, spatial-hash neighbors, zero-alloc `Update`) — plus the
 ship kit: hardened release matrix for osx-arm64 / win-x64 / win-arm64 / linux-x64 /
 linux-arm64 (codesign + hardened runtime + notarization flow, `/GUARD:CF`, full
-RELRO; `engine/build/`), platform-native SDK installers (`.pkg` / MSI / `.deb` /
+RELRO; `build/`), platform-native SDK installers (`.pkg` / MSI / `.deb` /
 `.rpm` / tarball) with version-stamped `sdk/<version>/` + shared `feed/` and the
-idempotent `amoyfeels-local` NuGet source (`engine/installer/`), and `INSTALL.md`
+idempotent `amoyfeels-local` NuGet source (`installer/`), and `INSTALL.md`
 (devs install the SDK; players install nothing). Two lessons recorded (7: avoidance
 lookahead sizing; 8: runfile stale-build trap).
 

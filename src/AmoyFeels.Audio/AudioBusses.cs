@@ -1,6 +1,6 @@
 // AmoyFeels.Audio — volume busses.
 //
-// AOT-safe: plain enum + float table, zero reflection. See engine/ARCHITECTURE.md.
+// AOT-safe: plain enum + float table, zero reflection. See ARCHITECTURE.md.
 
 namespace AmoyFeels.Audio;
 

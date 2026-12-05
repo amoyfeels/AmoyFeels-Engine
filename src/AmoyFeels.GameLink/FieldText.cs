@@ -4,7 +4,7 @@ namespace AmoyFeels.GameLink;
 
 /// <summary>
 /// Invariant-culture formatting and parsing for inspector values and verb output.
-/// Lesson #10 (recorded in engine/ARCHITECTURE.md): agent-parsed strings must never
+/// Lesson #10 (recorded in ARCHITECTURE.md): agent-parsed strings must never
 /// leak the host locale — "0.5", never "0,5". Everything the link emits goes through
 /// here.
 /// </summary>

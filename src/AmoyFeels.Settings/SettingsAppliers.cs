@@ -1,12 +1,12 @@
 // AmoyFeels.Settings — one-line wiring helpers.
 //
-// STATED REFERENCE EXCEPTION (engine/ARCHITECTURE.md): this package references
+// STATED REFERENCE EXCEPTION (ARCHITECTURE.md): this package references
 // AmoyFeels.Audio (AudioBus / AudioBusses) so ApplyAudio is a one-liner. Nothing else —
 // the renderer, story and window application stay CALLER-SIDE on purpose: a settings
 // package must not drag the whole engine in. The exact one-liners are in the XML docs
 // below.
 //
-// AOT-safe: zero reflection. See engine/ARCHITECTURE.md.
+// AOT-safe: zero reflection. See ARCHITECTURE.md.
 
 using AmoyFeels.Audio;
 

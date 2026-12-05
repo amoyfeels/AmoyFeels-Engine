@@ -23,7 +23,7 @@
   <!--
     TCC usage keys (microphone/camera/etc.): add ONLY the ones your game needs —
     an app that touches a gated API without its usage key is TERMINATED by macOS.
-    See engine/docs/customer/PERMISSIONS.md for the full list and wording.
+    See docs/customer/PERMISSIONS.md for the full list and wording.
   -->
 </dict>
 </plist>

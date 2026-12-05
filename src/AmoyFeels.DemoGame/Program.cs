@@ -14,11 +14,11 @@
 // Movement (sandbox): WASD/arrows + gamepad left stick/dpad.
 //
 // Apple silicon: run through the Vulkan launcher (GLFW can't dlopen Homebrew's loader):
-//   ./with-vulkan.sh dotnet run --project engine/src/AmoyFeels.DemoGame
+//   ./with-vulkan.sh dotnet run --project src/AmoyFeels.DemoGame
 // NativeAOT check:
 //   dotnet publish -c Release -r osx-arm64 -p:PublishAot=true
 // Self-test (stdout-observable, exit 0):
-//   ANVIL_SELFTEST=1 ./with-vulkan.sh dotnet run --project engine/src/AmoyFeels.DemoGame
+//   ANVIL_SELFTEST=1 ./with-vulkan.sh dotnet run --project src/AmoyFeels.DemoGame
 
 using System.Diagnostics;
 using System.Globalization;

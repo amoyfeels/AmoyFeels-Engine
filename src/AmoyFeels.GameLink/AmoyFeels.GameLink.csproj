@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- STATED REFERENCE EXCEPTION (engine/ARCHITECTURE.md): NONE — this package is
+    <!-- STATED REFERENCE EXCEPTION (ARCHITECTURE.md): NONE — this package is
          BCL-only by design (HttpListener + System.Text.Json DOM/writer, both AOT-safe)
          so the game-side link payload stays lean. No engine package is referenced;
          callers push stats/logs through the callbacks and VerbRegistry. -->

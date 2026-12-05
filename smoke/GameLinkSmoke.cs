@@ -19,7 +19,7 @@
 //   time    (P1)  pause/resume/step/timescale/time verbs — proven under a de-DE
 //                 culture (0.5, never 0,5 — lesson #10) and on a real GameClock.
 //
-// Run from the repo root:  dotnet run engine/smoke/GameLinkSmoke.cs
+// Run from the repo root:  dotnet run smoke/GameLinkSmoke.cs
 
 #:project ../src/AmoyFeels.GameLink/AmoyFeels.GameLink.csproj
 #:project ../src/AmoyFeels.Time/AmoyFeels.Time.csproj

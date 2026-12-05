@@ -17,7 +17,7 @@
 // Static UI bundle resolution (first hit wins):
 //   1. <exe dir>/wwwroot        (SDK install layout)
 //   2. ./wwwroot                (repo-root convenience)
-//   3. ./engine/panel-ui/dist   (dev fallback while the Svelte app is being built)
+//   3. ./panel-ui/dist   (dev fallback while the Svelte app is being built)
 //   With no bundle present a placeholder page explains what to build.
 
 using System.Text.Json;
@@ -27,7 +27,7 @@ using Microsoft.Extensions.FileProviders;
 var port = 5177;
 string? token = null;
 string? linksDir = null;
-var engineDir = "engine";
+var engineDir = ".";
 string? configPath = null;
 
 for (var i = 0; i < args.Length; i++)
@@ -161,7 +161,7 @@ internal static class PanelInfo
         new { method = "GET", path = "/api/stream/stats?port=&token=", auth = "bearer|?ptoken=", note = "SSE: stats json every 250ms" },
         new { method = "GET", path = "/api/stream/logs?port=&token=&since=", auth = "bearer|?ptoken=", note = "SSE: new log entries" },
         new { method = "GET", path = "/api/build/signing", auth = "bearer", note = "env PRESENCE only (booleans, never values)" },
-        new { method = "GET", path = "/api/build/status", auth = "bearer", note = "engine/_publish + engine/_installer listings" },
+        new { method = "GET", path = "/api/build/status", auth = "bearer", note = "_publish + _installer listings" },
         new { method = "GET", path = "/api/projects", auth = "bearer", note = "known projects (scanned from roots) + active" },
         new { method = "GET", path = "/api/fs/list?path=", auth = "bearer", note = "folder listing for the browse dialog (dirs + AmoyFeels-project detection)" },
         new { method = "POST", path = "/api/fs/native-browse", auth = "bearer", note = "open the OS-native folder dialog; returns {path} or {cancelled:true}" },
@@ -169,28 +169,28 @@ internal static class PanelInfo
         new { method = "POST", path = "/api/projects/active", auth = "bearer", note = "body {\"path\":\"...\"} — switch the active project (persisted)" },
     };
 
-    /// <summary>wwwroot next to the exe → ./wwwroot → ./engine/panel-ui/dist.</summary>
+    /// <summary>wwwroot next to the exe → ./wwwroot → ./panel-ui/dist.</summary>
     public static string? ResolveUiDirectory()
     {
         var candidates = new[]
         {
             Path.Combine(AppContext.BaseDirectory, "wwwroot"),
             Path.Combine(Environment.CurrentDirectory, "wwwroot"),
-            Path.Combine(Environment.CurrentDirectory, "engine", "panel-ui", "dist"),
+            Path.Combine(Environment.CurrentDirectory, "panel-ui", "dist"),
         };
         foreach (var c in candidates)
         {
             if (Directory.Exists(c) && File.Exists(Path.Combine(c, "index.html")))
                 return Path.GetFullPath(c);
         }
-        // Dev fallback: climb parents for engine/panel-ui/dist — robust against the
+        // Dev fallback: climb parents for panel-ui/dist — robust against the
         // launch CWD (dotnet run uses the PROJECT dir, not the shell's).
         foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
         {
             var dir = new DirectoryInfo(start);
             for (var i = 0; dir is not null && i < 8; i++, dir = dir.Parent)
             {
-                var probe = Path.Combine(dir.FullName, "engine", "panel-ui", "dist");
+                var probe = Path.Combine(dir.FullName, "panel-ui", "dist");
                 if (Directory.Exists(probe) && File.Exists(Path.Combine(probe, "index.html")))
                     return Path.GetFullPath(probe);
             }
@@ -209,7 +209,7 @@ internal static class PanelInfo
         <h1>◈ AmoyFeels Panel</h1>
         <p>The UI bundle is not built yet. The API is live — try:</p>
         <p><code>curl -H "Authorization: Bearer &lt;token&gt;" /api/help</code></p>
-        <p>Build the Svelte app (<code>engine/panel-ui</code>) or install the SDK
+        <p>Build the Svelte app (<code>panel-ui</code>) or install the SDK
         (which ships the bundle under <code>wwwroot/</code>).</p>
         </div></body></html>
         """;

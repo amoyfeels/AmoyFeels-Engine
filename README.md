@@ -28,8 +28,8 @@ no JIT, and no decompilable IL (see `upstream/` for why that rule exists).
 
 ```sh
 # The demo game (starts at the main menu)
-cd engine/src/AmoyFeels.DemoGame
-../../with-vulkan.sh dotnet run    # launcher adds the Vulkan loader path (Apple silicon)
+cd src/AmoyFeels.DemoGame
+../../build/with-vulkan.sh dotnet run    # launcher adds the Vulkan loader path (Apple silicon)
 ```
 
 On Linux/Windows `dotnet run` works without the launcher (it only fixes a dyld
@@ -73,14 +73,14 @@ truth is [`docs/design/panel-uiux-map.html`](docs/design/panel-uiux-map.html).
 
 ```sh
 # from the repo root — with the demo (or your game) running:
-dotnet run --project engine/tools/AmoyFeels.Panel    # then open http://127.0.0.1:5177
+dotnet run --project tools/AmoyFeels.Panel    # then open http://127.0.0.1:5177
 ```
 
 The running game appears under **Detected games** → one-click **[Attach]**.
 
 ### Headless smokes (CI-friendly)
 
-One smoke per area under `engine/smoke/` — `dotnet run engine/smoke/CoreEcsSmoke.cs`
+One smoke per area under `smoke/` — `dotnet run smoke/CoreEcsSmoke.cs`
 and friends (core/ECS, rendering + materials, input, UI, text/story, physics2D, tilemaps,
 animation, tweening, game feel + transitions, assets, audio + music, packs, save, time,
 crash log, permissions, settings, jobs, pathfinding, panel (GameLink + server) — plus
@@ -120,8 +120,8 @@ the legacy 3D triangle smoke). Exit 0 = healthy.
 ## NativeAOT (anti-reverse-engineering)
 
 ```sh
-dotnet publish engine/src/AmoyFeels.DemoGame -c Release -r osx-arm64 -p:PublishAot=true -o out
-./with-vulkan.sh out/AmoyFeels.DemoGame
+dotnet publish src/AmoyFeels.DemoGame -c Release -r osx-arm64 -p:PublishAot=true -o out
+./build/with-vulkan.sh out/AmoyFeels.DemoGame
 ```
 
 Known upstream limitations (details and reports in `upstream/`):
@@ -153,7 +153,7 @@ you touch microphone/camera/user files.
 
 ## Layout
 
-    engine/
+    
       README.md ARCHITECTURE.md ROADMAP.md ENGINE_LICENSE.md
       docs/customer/       customer guides (getting started, licensing, support matrix,
                            versioning, permissions)

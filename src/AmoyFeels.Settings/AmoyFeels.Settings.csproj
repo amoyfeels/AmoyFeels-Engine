@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- STATED REFERENCE EXCEPTION (engine/ARCHITECTURE.md): Settings -> Audio ONLY,
+    <!-- STATED REFERENCE EXCEPTION (ARCHITECTURE.md): Settings -> Audio ONLY,
          for the AudioBus enum + AudioBusses table so SettingsAppliers.ApplyAudio can
          wire the four volume settings in one line. No other engine package is
          referenced — vsync/camera-shake/text-speed application stays caller-side. -->

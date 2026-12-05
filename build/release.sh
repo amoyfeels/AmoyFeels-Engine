@@ -1,14 +1,14 @@
 #!/bin/zsh
 # release.sh — prepare an engine release tag LOCALLY. This script never pushes.
 #
-#   ./engine/build/release.sh <version> [--smoke] [--dry-run]
+#   ./build/release.sh <version> [--smoke] [--dry-run]
 #
 #   --smoke    run the headless smoke gate before tagging (recommended)
 #   --dry-run  print exactly what would happen, change nothing
 #
 # The annotated tag message is the CHANGELOG.md section for <version>.
 set -e
-cd "$(dirname "$0")/../.."          # repo root
+cd "$(dirname "$0")/.."          # repo root
 
 VERSION="${1:?usage: release.sh <version> [--smoke] [--dry-run]}"
 shift || true
@@ -30,15 +30,15 @@ SECTION=$(awk -v v="$VERSION" '
   $0 ~ "^## \\[" v "\\]" { f=1; next }
   /^## \[/ && f { exit }
   f { print }
-' engine/CHANGELOG.md)
+' CHANGELOG.md)
 if [ -z "$SECTION" ]; then
-  echo "ERROR: no '## [$VERSION]' section in engine/CHANGELOG.md — write it first." >&2
+  echo "ERROR: no '## [$VERSION]' section in CHANGELOG.md — write it first." >&2
   exit 1
 fi
 echo "changelog: found '## [$VERSION]' section ($(printf '%s' "$SECTION" | wc -l | tr -d ' ') lines)"
 
 # ---- 2. tree cleanliness (warn only — build outputs are expected) --------
-DIRTY=$(git status --porcelain | grep -v -E '^\?\? engine/_(publish|installer|nupkgs|release)/' | grep -v -E '^\?\? engine/panel-ui/(node_modules|dist)/' || true)
+DIRTY=$(git status --porcelain | grep -v -E '^\?\? _(publish|installer|nupkgs|release)/' | grep -v -E '^\?\? panel-ui/(node_modules|dist)/' || true)
 if [ -n "$DIRTY" ]; then
   echo "WARN: tracked/unexpected changes present:"
   echo "$DIRTY" | head -10
@@ -55,7 +55,7 @@ if $SMOKE; then
   echo "== smoke gate (${#SMOKES[@]} headless smokes)"
   fails=0
   for s in "${SMOKES[@]}"; do
-    if dotnet run "engine/smoke/$s.cs" > /tmp/release-smoke.log 2>&1; then
+    if dotnet run "smoke/$s.cs" > /tmp/release-smoke.log 2>&1; then
       echo "   ok   $s"
     else
       echo "   FAIL $s (see /tmp/release-smoke.log)"
@@ -89,7 +89,7 @@ fi
 echo ""
 echo "next (YOUR call — nothing was pushed):"
 echo "  git push origin $TAG"
-echo "  ./engine/build/pack.sh $VERSION engine/_nupkgs"
-echo "  ./engine/build/publish-matrix.sh --rid <rid>   # per-OS, see RELEASING.md §4"
-echo "  ./engine/installer/... $VERSION engine/_installer"
-echo "  ./engine/build/collect-release.sh $VERSION"
+echo "  ./build/pack.sh $VERSION _nupkgs"
+echo "  ./build/publish-matrix.sh --rid <rid>   # per-OS, see RELEASING.md §4"
+echo "  ./installer/... $VERSION _installer"
+echo "  ./build/collect-release.sh $VERSION"

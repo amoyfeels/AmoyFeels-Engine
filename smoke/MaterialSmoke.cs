@@ -8,7 +8,7 @@
 // Spirv.Validate BEFORE any GPU work — the garbage-rejection tested here is the exact
 // gate the shipping (precompiled-shader) path uses.
 //
-// Run from the repo root:  dotnet run engine/smoke/MaterialSmoke.cs
+// Run from the repo root:  dotnet run smoke/MaterialSmoke.cs
 
 #:project ../src/AmoyFeels.Render/AmoyFeels.Render.csproj
 #:property AllowUnsafeBlocks=true

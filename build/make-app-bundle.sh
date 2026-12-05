@@ -2,7 +2,7 @@
 # make-app-bundle.sh — assemble, sign and notarize a macOS .app from a published
 # NativeAOT binary.
 #
-#   ./engine/build/make-app-bundle.sh <published-binary> <GameName> [--out <dir>]
+#   ./build/make-app-bundle.sh <published-binary> <GameName> [--out <dir>]
 #
 # Produces <out>/<GameName>.app with the standard layout:
 #   <GameName>.app/Contents/MacOS/<binary>
@@ -18,7 +18,7 @@
 # exits 0 (dev builds). With them: codesign (hardened runtime + minimal
 # entitlements) -> notarytool submit --wait -> stapler.
 set -e
-cd "$(dirname "$0")/../.."          # repo root
+cd "$(dirname "$0")/.."          # repo root
 
 BIN="$1"; NAME="$2"; shift 2 || true
 OUT=""
@@ -39,10 +39,10 @@ mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/$NAME"
 chmod +x "$APP/Contents/MacOS/$NAME"
 
-# Info.plist: engine/build/Info.plist is the template; fill the two names.
+# Info.plist: build/Info.plist is the template; fill the two names.
 sed -e "s/__BUNDLE_NAME__/$NAME/g" \
     -e "s/__BUNDLE_ID__/com.amoyfeels.$(echo "$NAME" | tr 'A-Z' 'a-z')/g" \
-    engine/build/Info.plist > "$APP/Contents/Info.plist"
+    build/Info.plist > "$APP/Contents/Info.plist"
 
 if [ -z "$APPLE_SIGNING_IDENTITY" ]; then
   echo "WARN: APPLE_SIGNING_IDENTITY not set — $APP is UNSIGNED (dev only)."
@@ -52,7 +52,7 @@ fi
 
 echo "codesign (hardened runtime + minimal entitlements)"
 codesign --force --options runtime --timestamp \
-  --entitlements engine/build/entitlements.plist \
+  --entitlements build/entitlements.plist \
   --sign "$APPLE_SIGNING_IDENTITY" "$APP"
 codesign --verify --deep --strict "$APP"
 spctl --assess --type execute "$APP" || echo "WARN: spctl assessment pending notarization"

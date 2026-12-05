@@ -6,7 +6,7 @@ at engine.amoyfeels.com/<path>.md. The extensionless URL also serves Markdown to
 clients that send `Accept: text/markdown` (Caddy rewrite rule). /API.md is the
 whole public API in one fetch.
 
-Outputs (engine/_site/):
+Outputs (_site/):
   index.md, articles/<GUIDE>.md, README.md, ARCHITECTURE.md, ROADMAP.md
   api/index.md, api/<Namespace>.md, api/<Type>.md   (1:1 with the HTML pages)
   API.md                                            (all-in-one)
@@ -94,12 +94,12 @@ def parse_types() -> tuple[dict, dict]:
 def fix_links(body: str, place: str) -> str:
     """Map repo-relative markdown links onto the published site paths."""
     subs = {
-        "root":     [(r"\]\(engine/docs/customer/", "](articles/"),
+        "root":     [(r"\]\(docs/customer/", "](articles/"),
                      (r"\]\(docs/customer/", "](articles/"),
                      (r"\]\(\.\./docs/customer/", "](articles/"),
-                     (r"\]\(engine/docfx/api/", "](api/"),
                      (r"\]\(docfx/api/", "](api/"),
-                     (r"\]\(engine/docfx/", "]("),
+                     (r"\]\(docfx/api/", "](api/"),
+                     (r"\]\(docfx/", "]("),
                      (r"\]\(docfx/", "](")],
         "articles": [(r"\]\(\.\./docs/customer/", "]("),
                      (r"\]\(docs/customer/", "]("),
@@ -208,7 +208,7 @@ def all_in_one(types: dict) -> str:
            "> to requests with `Accept: text/markdown`. New here? "
            "[Getting Started](articles/GETTING-STARTED.md) · "
            "[API index](api/index.md) · [README](README.md).",
-           "> Regenerate with `engine/docfx/md-mirror.sh`.", ""]
+           "> Regenerate with `docfx/md-mirror.sh`.", ""]
     by_ns: dict[str, list[str]] = {}
     for flat in types:
         by_ns.setdefault(ns_of(flat), []).append(flat)

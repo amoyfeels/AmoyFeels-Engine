@@ -1,22 +1,22 @@
 #!/bin/zsh
 # build-rpm.sh — build the Linux .rpm SDK installer via fpm (Fedora/RHEL/openSUSE).
 #
-#   ./engine/installer/linux/build-rpm.sh [version] [out-dir]
+#   ./installer/linux/build-rpm.sh [version] [out-dir]
 #
 # Same layout as the .deb: /opt/amoyfeels/{sdk/<version>/, feed/}. Requires `fpm`
 # (gem install fpm) — the CI workflow installs it. Package name is version-stamped
 # (amoyfeels-sdk-<version>) for per-version removal:  sudo rpm -e amoyfeels-sdk-<version>
 set -e
-cd "$(dirname "$0")/../../.."        # repo root
+cd "$(dirname "$0")/../.."        # repo root
 
 VERSION="${1:-0.1.0-sdk}"
-OUT="${2:-engine/_installer}"
+OUT="${2:-_installer}"
 mkdir -p "$OUT"
 
 command -v fpm > /dev/null || { echo "ERROR: fpm not found (gem install fpm) — CI builds this" >&2; exit 1; }
 
 STAGE="$OUT/.stage-rpm"
-./engine/installer/stage-payload.sh "$STAGE" "$VERSION"
+./installer/stage-payload.sh "$STAGE" "$VERSION"
 
 ROOT="$OUT/.rpm-$VERSION"
 rm -rf "$ROOT"

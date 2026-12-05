@@ -1,2 +1,19 @@
+# Build outputs
+bin/
+obj/
+
 # Release artifacts (built outputs — never tracked; see RELEASING.md)
 _release/
+_publish/
+_nupkgs/
+_installer/
+
+# Scratch
+tmp/
+
+# Panel frontend (npm)
+panel-ui/node_modules/
+panel-ui/dist/
+
+# Smoke test output (MusicSmoke default path)
+music/

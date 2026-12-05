@@ -34,7 +34,7 @@
 // sizes / text speed / language are replaced by the defaults on save; volumes clamp to
 // 0..1), so a load->save->load cycle always yields the same effective settings.
 //
-// AOT-safe: zero reflection. See engine/ARCHITECTURE.md.
+// AOT-safe: zero reflection. See ARCHITECTURE.md.
 
 using System.Globalization;
 

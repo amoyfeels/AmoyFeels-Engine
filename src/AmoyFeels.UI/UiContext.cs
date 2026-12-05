@@ -111,7 +111,7 @@ public sealed class UiContext
 
     /// <summary>
     /// Creates a UI context over any <see cref="IUiDraw"/> backend — the test seam.
-    /// See <c>engine/smoke/UISmoke.cs</c> for a fake used to drive menus headlessly.
+    /// See <c>smoke/UISmoke.cs</c> for a fake used to drive menus headlessly.
     /// </summary>
     public UiContext(IUiDraw draw)
     {

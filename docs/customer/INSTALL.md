@@ -42,8 +42,8 @@ Clone the repository and reference the packages as projects, as the
 
 ```xml
 <ItemGroup>
-  <ProjectReference Include="path/to/engine/src/AmoyFeels.Core/AmoyFeels.Core.csproj" />
-  <ProjectReference Include="path/to/engine/src/AmoyFeels.Render/AmoyFeels.Render.csproj" />
+  <ProjectReference Include="path/to/src/AmoyFeels.Core/AmoyFeels.Core.csproj" />
+  <ProjectReference Include="path/to/src/AmoyFeels.Render/AmoyFeels.Render.csproj" />
   <!-- …only what your game uses -->
 </ItemGroup>
 ```
@@ -51,7 +51,7 @@ Clone the repository and reference the packages as projects, as the
 ### Option B — NuGet packages (from `pack.sh`, or a hosted feed)
 
 ```bash
-./engine/build/pack.sh 0.1.0 ./nupkgs            # builds the 22 public packages
+./build/pack.sh 0.1.0 ./nupkgs            # builds the 22 public packages
 dotnet nuget add source "$PWD/nupkgs" --name amoyfeels-local
 dotnet add package AmoyFeels.Core --version 0.1.0
 ```
@@ -63,7 +63,7 @@ dotnet add package AmoyFeels.Core --version 0.1.0
 
 ### Option C — platform-native SDK installer (recommended)
 
-Build the installers from `engine/installer/` (or take the CI-built artifacts):
+Build the installers from `installer/` (or take the CI-built artifacts):
 
 | Platform | Artifact | Command |
 |---|---|---|
@@ -148,16 +148,16 @@ dotnet publish MyGame/MyGame.csproj -c Release
 
 The hardened path compiles your game to **native machine code** with stripped
 symbols and platform hardening. Use the wrapper (it imports
-`engine/build/Hardening.props` and flips `AmoyFeelsHardened=true`; ordinary dev
+`build/Hardening.props` and flips `AmoyFeelsHardened=true`; ordinary dev
 builds are untouched):
 
 ```bash
 # on each target OS (NativeAOT uses the platform toolchain — no cross-OS):
-./engine/build/publish-matrix.sh --rid osx-arm64        # on an Apple-silicon Mac
-./engine/build/publish-matrix.sh --rid win-x64          # on Windows x64
-./engine/build/publish-matrix.sh --rid win-arm64        # on Windows arm64 (or cross from win-x64 w/ VS arm64 toolset)
-./engine/build/publish-matrix.sh --rid linux-x64        # on Linux x64
-./engine/build/publish-matrix.sh --rid linux-arm64      # on Linux arm64
+./build/publish-matrix.sh --rid osx-arm64        # on an Apple-silicon Mac
+./build/publish-matrix.sh --rid win-x64          # on Windows x64
+./build/publish-matrix.sh --rid win-arm64        # on Windows arm64 (or cross from win-x64 w/ VS arm64 toolset)
+./build/publish-matrix.sh --rid linux-x64        # on Linux x64
+./build/publish-matrix.sh --rid linux-arm64      # on Linux arm64
 ```
 
 Or let CI do it: `.github/workflows/engine-release.yml` builds the full matrix on
@@ -171,13 +171,13 @@ on any arm64 Windows machine.
 
 | Platform | What ships |
 |---|---|
-| **macOS** | `<Game>.app` bundle — `Contents/MacOS/<binary>` + `Contents/Info.plist` (+ `Resources/` for assets). Assembled, signed and notarized by `engine/build/make-app-bundle.sh`. |
+| **macOS** | `<Game>.app` bundle — `Contents/MacOS/<binary>` + `Contents/Info.plist` (+ `Resources/` for assets). Assembled, signed and notarized by `build/make-app-bundle.sh`. |
 | **Windows** | Single self-contained `MyGame.exe`. No `.pdb` in the artifact (hardened builds strip symbols). |
 | **Linux** | Single self-contained ELF binary. |
 
 ```bash
 # macOS: bundle + sign + notarize in one step
-./engine/build/make-app-bundle.sh engine/_publish/osx-arm64/MyGame MyGame
+./build/make-app-bundle.sh _publish/osx-arm64/MyGame MyGame
 ```
 
 ### Signing prerequisites (placeholders — set these in your CI secrets / shell env)

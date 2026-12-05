@@ -2,7 +2,7 @@
 # build-pkg.sh — build the macOS SDK installer (.pkg), signed + notarized when the
 # secrets are present, unsigned (dev) otherwise.
 #
-#   ./engine/installer/macos/build-pkg.sh [version] [out-dir]
+#   ./installer/macos/build-pkg.sh [version] [out-dir]
 #
 # Layout installed (version-stamped, side-by-side — new versions never remove old):
 #   /usr/local/amoyfeels/sdk/<version>/   starter + offline docs + VERSION
@@ -15,14 +15,14 @@
 #   APPLE_INSTALLER_SIGNING_IDENTITY  "Developer ID Installer: Your Name (TEAMID)"
 #   APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD   (notarytool, same as app flow)
 set -e
-cd "$(dirname "$0")/../../.."        # repo root
+cd "$(dirname "$0")/../.."        # repo root
 
 VERSION="${1:-0.1.0-sdk}"
-OUT="${2:-engine/_installer}"
+OUT="${2:-_installer}"
 mkdir -p "$OUT"
 
 STAGE="$OUT/.stage-pkg"
-./engine/installer/stage-payload.sh "$STAGE" "$VERSION"
+./installer/stage-payload.sh "$STAGE" "$VERSION"
 
 # Build the payload root: additive install of sdk/<version> + feed slice.
 ROOT="$OUT/.root-pkg"
@@ -33,7 +33,7 @@ cp "$STAGE"/feed/*.nupkg "$ROOT/usr/local/amoyfeels/feed/"
 
 SCRIPTS="$OUT/.scripts-pkg"
 rm -rf "$SCRIPTS"; mkdir -p "$SCRIPTS"
-cp engine/installer/macos/scripts/postinstall "$SCRIPTS/postinstall"
+cp installer/macos/scripts/postinstall "$SCRIPTS/postinstall"
 chmod +x "$SCRIPTS/postinstall"
 
 SAFE_VERSION="$(echo "$VERSION" | tr '.' '-')"

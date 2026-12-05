@@ -108,4 +108,4 @@ dev-build localhost attach seam), `AmoyFeels.Panel` host tool + Svelte 5 `panel-
 (browser ⇄ ASP.NET host ⇄ running game; live stats, log stream, console verbs over
 HTTP), and the **v2 interop spike** — Bootsharp × `DialogueGraph` ran real engine C#
 in browser + Node (**GO**, with the Apple-Silicon toolchain caveat; see
-`engine/spike/bootsharp-story/`).
+`spike/bootsharp-story/`).

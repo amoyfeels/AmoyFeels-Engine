@@ -1,13 +1,13 @@
 # AmoyFeels Engine — docs site (DocFX)
 
 Generates the static customer-facing site: **API reference from the `AmoyFeels.*` packages'
-XML doc comments** + the guides in `engine/docs/customer/`, with client-side **lunr
-full-text search**. The output is pure static files — deploy `engine/_site/` anywhere.
+XML doc comments** + the guides in `docs/customer/`, with client-side **lunr
+full-text search**. The output is pure static files — deploy `_site/` anywhere.
 
 ## Build
 
 ```sh
-cd engine/docfx
+cd docfx
 dotnet tool restore        # first time / after the pin changes
 dotnet tool run docfx      # metadata + build → ../_site
 ```

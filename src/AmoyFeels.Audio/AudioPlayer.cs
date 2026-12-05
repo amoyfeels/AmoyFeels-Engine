@@ -1,7 +1,7 @@
 // AmoyFeels.Audio — the engine's audio layer on BRUTAL's OpenAL bindings (Brutal.OpenAlApi).
 //
 // AOT-safe: zero reflection anywhere (source/buffer names are plain structs,
-// the WAV parser is hand-rolled over spans). See engine/ARCHITECTURE.md.
+// the WAV parser is hand-rolled over spans). See ARCHITECTURE.md.
 
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;

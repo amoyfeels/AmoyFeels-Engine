@@ -1,21 +1,21 @@
 #!/bin/zsh
 # build-tar.sh — portable fallback: tarball + install.sh / uninstall.sh.
 #
-#   ./engine/installer/linux/build-tar.sh [version] [out-dir]
+#   ./installer/linux/build-tar.sh [version] [out-dir]
 #
 # Works on ANY distro (and on macOS for testing): extracts to /opt/amoyfeels
 # (override with PREFIX), registers the amoyfeels-local NuGet source, same
 # side-by-side layout and shared-feed policy as the .deb/.rpm.
 set -e
-cd "$(dirname "$0")/../../.."        # repo root
+cd "$(dirname "$0")/../.."        # repo root
 
 VERSION="${1:-0.1.0-sdk}"
-OUT="${2:-engine/_installer}"
+OUT="${2:-_installer}"
 mkdir -p "$OUT"
 
 STAGE="$OUT/.stage-tar"
-./engine/installer/stage-payload.sh "$STAGE" "$VERSION"
-cp engine/installer/linux/tar/install.sh engine/installer/linux/tar/uninstall.sh "$STAGE/"
+./installer/stage-payload.sh "$STAGE" "$VERSION"
+cp installer/linux/tar/install.sh installer/linux/tar/uninstall.sh "$STAGE/"
 chmod +x "$STAGE/install.sh" "$STAGE/uninstall.sh"
 
 TAR="$OUT/AmoyFeelsSDK-$VERSION.tar.gz"

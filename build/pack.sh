@@ -2,10 +2,10 @@
 set -e
 # pack.sh — produce .nupkg files for the 20 public AmoyFeels.* packages.
 #
-#   ./engine/build/pack.sh [VERSION] [OUT_DIR]
+#   ./build/pack.sh [VERSION] [OUT_DIR]
 #
 # VERSION defaults to $VERSION or 0.1.0-local (SemVer per docs/customer/VERSIONING.md;
-# pre-1.0, MINOR may break — see that file). OUT_DIR defaults to engine/_nupkgs.
+# pre-1.0, MINOR may break — see that file). OUT_DIR defaults to _nupkgs.
 #
 # Pack metadata is passed on the command line (no csproj edits): package ids default
 # to project names (AmoyFeels.Core etc.), and project references become package
@@ -17,14 +17,14 @@ set -e
 # unlicensed packages.
 #
 # Consumption right now (no feed needed):
-#   ./engine/build/pack.sh 0.1.0 ./nupkgs
+#   ./build/pack.sh 0.1.0 ./nupkgs
 #   dotnet nuget add source "$PWD/nupkgs" --name amoyfeels-local
 #   dotnet add package AmoyFeels.Core --version 0.1.0
 set -e
-cd "$(dirname "$0")/../.."          # repo root
+cd "$(dirname "$0")/.."          # repo root
 
 VERSION="${1:-${VERSION:-0.1.0-local}}"
-OUT="${2:-engine/_nupkgs}"
+OUT="${2:-_nupkgs}"
 mkdir -p "$OUT"
 
 # The public API set — keep in sync with docs/customer/VERSIONING.md (22 packages).
@@ -38,7 +38,7 @@ PACKAGES=(
 
 for p in "${PACKAGES[@]}"; do
   echo "packing $p $VERSION"
-  dotnet pack "engine/src/$p/$p.csproj" -c Release -o "$OUT" --nologo \
+  dotnet pack "src/$p/$p.csproj" -c Release -o "$OUT" --nologo \
     -p:Version="$VERSION" \
     -p:Authors="AmoyFeels" \
     -p:Company="AmoyFeels" \

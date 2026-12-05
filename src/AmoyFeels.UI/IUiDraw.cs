@@ -6,7 +6,7 @@ namespace AmoyFeels.UI;
 /// <summary>
 /// Drawing seam for <see cref="UiContext"/>. Widgets never touch the GPU directly — they
 /// emit quads, text and textured quads through this interface, so menus can be driven and
-/// unit-tested headlessly with a fake backend (see <c>engine/smoke/UISmoke.cs</c>).
+/// unit-tested headlessly with a fake backend (see <c>smoke/UISmoke.cs</c>).
 ///
 /// The production implementation is <see cref="RendererUiDraw"/> (batched sprites on the
 /// AmoyFeels.Render 2D path). Implement it yourself to draw UI into a different surface

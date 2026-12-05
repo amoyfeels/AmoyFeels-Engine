@@ -7,10 +7,10 @@ verification is partial, it says so.
 
 | Platform | Status | Notes |
 |---|---|---|
-| **macOS (Apple silicon)** | ✅ Proven | Fully exercised on macOS arm64 (Apple M5): all subsystems, native AOT publish, both demo scenes, hardened `.app` bundle (codesign + notarize flow in `engine/build/`). **Intel macOS is not a target.** |
+| **macOS (Apple silicon)** | ✅ Proven | Fully exercised on macOS arm64 (Apple M5): all subsystems, native AOT publish, both demo scenes, hardened `.app` bundle (codesign + notarize flow in `build/`). **Intel macOS is not a target.** |
 | **Windows x64** | 🔶 CI-built, verification pending | Upstream BRUTAL natives ship `win-x64` for every library the engine uses; the release workflow builds + publishes hardened (`/GUARD:CF`) artifacts natively. Engine-level verification runs are pending. |
 | **Windows arm64** | 🔶 CI-built, verification pending | Built on the `windows-11-arm` runner (fallback: cross-publish from `win-x64` with the VS arm64 toolset). |
-| **Linux x64** | 🔶 CI-built, verification pending | Needs a desktop session (X11/Wayland) and distro Vulkan packages (e.g. `libvulkan1` + Mesa/NVIDIA drivers). Hardened ELF (full RELRO, stripped) via `engine/build/`. |
+| **Linux x64** | 🔶 CI-built, verification pending | Needs a desktop session (X11/Wayland) and distro Vulkan packages (e.g. `libvulkan1` + Mesa/NVIDIA drivers). Hardened ELF (full RELRO, stripped) via `build/`. |
 | **Linux arm64** | 🔶 CI-built, verification pending | Built on `ubuntu-24.04-arm`. Same runtime needs as x64. |
 | **AmoyFeels.Panel + GameLink** (dev tooling) | ✅ Proven on macOS | The live loop (game attach → live stats over SSE → console verbs over HTTP) is verified on macOS arm64. `AmoyFeels.GameLink` is on by default in **dev builds only** — players' Release ships are unaffected (`AMOY_GAMELINK=0` opts out). The Panel host is ASP.NET Core (cross-platform); Windows/Linux runs follow the platform-verification status above. |
 

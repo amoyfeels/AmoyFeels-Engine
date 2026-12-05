@@ -1,7 +1,7 @@
 #!/bin/zsh
 # build-deb.sh — build the Linux .deb SDK installer (Debian/Ubuntu).
 #
-#   ./engine/installer/linux/build-deb.sh [version] [out-dir]
+#   ./installer/linux/build-deb.sh [version] [out-dir]
 #
 # Layout (version-stamped, side-by-side):
 #   /opt/amoyfeels/sdk/<version>/   starter + docs + VERSION
@@ -12,16 +12,16 @@
 # The feed (and the amoyfeels-local NuGet source) is shared; the removal scripts
 # only touch it when the LAST version goes away (and then only with a reminder).
 set -e
-cd "$(dirname "$0")/../../.."        # repo root
+cd "$(dirname "$0")/../.."        # repo root
 
 VERSION="${1:-0.1.0-sdk}"
-OUT="${2:-engine/_installer}"
+OUT="${2:-_installer}"
 mkdir -p "$OUT"
 
 command -v dpkg-deb > /dev/null || { echo "ERROR: dpkg-deb not found (Debian/Ubuntu only — CI builds this)" >&2; exit 1; }
 
 STAGE="$OUT/.stage-deb"
-./engine/installer/stage-payload.sh "$STAGE" "$VERSION"
+./installer/stage-payload.sh "$STAGE" "$VERSION"
 
 PKG="amoyfeels-sdk-$VERSION"
 ROOT="$OUT/.deb-$VERSION"

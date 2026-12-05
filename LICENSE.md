@@ -35,11 +35,12 @@
 
 The engine is built on the BRUTAL framework (Copyright (c) 2024 Ahwoo Limited) and
 redistributes other third-party native components. **These obligations pass through to
-games you ship** and cannot be waived by AmoyFeels — see
-[docs/customer/LICENSING-AND-ATTRIBUTION.md](docs/customer/LICENSING-AND-ATTRIBUTION.md)
-for the full checklist (credits notice, BRUTAL logo before gameplay, `NOTICE.txt`,
-third-party `LICENSES/` notices). Waivers come from Ahwoo Limited
-(brutal@ahwoo.com) only.
+games you ship** and cannot be waived by AmoyFeels — the full licence text and
+checklist live in [THIRD-PARTY.md](THIRD-PARTY.md), and the shipping checklist
+(credits notice, BRUTAL logo before gameplay, `NOTICE.txt`, third-party `LICENSES/`
+notices) in
+[docs/customer/LICENSING-AND-ATTRIBUTION.md](docs/customer/LICENSING-AND-ATTRIBUTION.md).
+Waivers come from Ahwoo Limited (brutal@ahwoo.com) only.
 
 ## 6. Contact
 

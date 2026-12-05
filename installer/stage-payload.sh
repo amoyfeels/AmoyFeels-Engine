@@ -1,14 +1,14 @@
 #!/bin/zsh
 # stage-payload.sh — assemble the SDK payload used by every installer.
 #
-#   ./engine/installer/stage-payload.sh <stage-dir> [version]
+#   ./installer/stage-payload.sh <stage-dir> [version]
 #
 # CONTRACT (documented in docs/customer/INSTALL.md) — <stage-dir> receives:
 #   feed/*.nupkg   the local NuGet feed slice for THIS version (all 20 public
 #                  AmoyFeels.* packages). Installers MERGE these into the shared
 #                  feed/ folder additively — never deleting other versions' packages.
 #   sdk/starter/   minimal game skeleton (PackageReference versions substituted)
-#   sdk/docs/      offline docs (engine/_site incl. llms.txt; markdown fallback)
+#   sdk/docs/      offline docs (_site incl. llms.txt; markdown fallback)
 #   sdk/VERSION    the SDK version string
 #
 # Install destinations (version-stamped, side-by-side):
@@ -27,26 +27,26 @@ rm -rf "$DEST"
 mkdir -p "$DEST/feed" "$DEST/sdk"
 
 # (a) this version's slice of the shared feed
-./engine/build/pack.sh "$VERSION" "$DEST/feed" > /dev/null
+./build/pack.sh "$VERSION" "$DEST/feed" > /dev/null
 echo "staged feed slice: $(ls "$DEST/feed"/*.nupkg | wc -l | tr -d ' ') packages @ $VERSION"
 
 # (b) starter project, versions substituted
 mkdir -p "$DEST/sdk/starter"
-cp engine/installer/starter/AmoyFeelsStarter.csproj engine/installer/starter/Program.cs \
-   engine/installer/starter/README.md "$DEST/sdk/starter/"
+cp installer/starter/AmoyFeelsStarter.csproj installer/starter/Program.cs \
+   installer/starter/README.md "$DEST/sdk/starter/"
 sed -i '' "s/__VERSION__/$VERSION/g" "$DEST/sdk/starter/AmoyFeelsStarter.csproj" 2>/dev/null \
   || sed -i "s/__VERSION__/$VERSION/g" "$DEST/sdk/starter/AmoyFeelsStarter.csproj"
 
-# (c) offline docs — engine/_site when built, else build it, else markdown fallback
-if [ ! -f engine/_site/index.html ]; then
-  (cd engine/docfx && dotnet tool restore > /dev/null 2>&1 && dotnet tool run docfx > /dev/null 2>&1) \
+# (c) offline docs — _site when built, else build it, else markdown fallback
+if [ ! -f _site/index.html ]; then
+  (cd docfx && dotnet tool restore > /dev/null 2>&1 && dotnet tool run docfx > /dev/null 2>&1) \
     || echo "WARN: docfx build failed — staging markdown docs instead"
 fi
 mkdir -p "$DEST/sdk/docs"
-if [ -f engine/_site/index.html ]; then
-  rsync -a --exclude .well-known engine/_site/ "$DEST/sdk/docs/"
+if [ -f _site/index.html ]; then
+  rsync -a --exclude .well-known _site/ "$DEST/sdk/docs/"
 else
-  cp engine/docs/customer/*.md engine/README.md "$DEST/sdk/docs/"
+  cp docs/customer/*.md README.md "$DEST/sdk/docs/"
 fi
 [ -f "$DEST/sdk/docs/llms.txt" ] && echo "staged docs: full site incl. llms.txt" || echo "staged docs: markdown fallback"
 

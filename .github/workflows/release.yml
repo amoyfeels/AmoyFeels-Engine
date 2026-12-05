@@ -1,0 +1,176 @@
+# engine-release — build, smoke-test and publish hardened artifacts per platform.
+#
+# Target matrix (user-confirmed): macOS arm64 ONLY · Windows x64 + arm64 · Linux x64 + arm64.
+#
+# NativeAOT compiles with the platform toolchain, so every RID is built ON its own
+# runner (see build/publish-matrix.sh for the cross-compile reality).
+#   windows-11-arm fallback: if that runner label is unavailable on this repo's plan,
+#   drop the matrix entry and cross-publish win-arm64 from windows-latest (needs the
+#   VS arm64 toolset), or build win-arm64 manually on any arm64 Windows machine.
+#
+# Signing secrets are OPTIONAL and never required: when absent, the macOS step still
+# assembles the .app but leaves it unsigned (make-app-bundle.sh warns and exits 0),
+# so PR builds cannot fail on missing secrets.
+#   Secrets referenced (by name only, never in code):
+#   APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
+#
+# Headless smoke set = CPU-only smokes (no window, no GPU/Vulkan, no audio device),
+# so they run on bare CI runners. Display/Vulkan/audio smokes — Render2DSmoke,
+# RenderTriangleSmoke, FeelSmoke, MaterialSmoke, MusicSmoke, InputSmoke — run in the
+# release gauntlet on a workstation instead (see README.md).
+
+name: engine-release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  pull_request:
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14          # Apple silicon
+            rid: osx-arm64
+          - os: windows-latest    # x64
+            rid: win-x64
+          - os: windows-11-arm    # arm64 (see fallback note above)
+            rid: win-arm64
+          - os: ubuntu-latest     # x64
+            rid: linux-x64
+          - os: ubuntu-24.04-arm  # arm64
+            rid: linux-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build engine (Release)
+        shell: bash
+        run: dotnet build src/AmoyFeels.DemoGame/AmoyFeels.DemoGame.csproj -c Release --nologo
+
+      - name: Headless smokes (CPU-only)
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -e
+          for s in CoreEcsSmoke AnimateSmoke AssetsPhysicsSmoke AudioSmoke \
+                   CrashLogSmoke JobsSmoke NetSmoke PacksSmoke PermissionsSmoke \
+                   Physics2DSmoke SaveSmoke SettingsSmoke TextStorySmoke \
+                   TilemapSmoke TimeSmoke TweenSmoke UISmoke; do
+            echo "::group::$s"
+            dotnet run smoke/$s.cs
+            echo "::endgroup::"
+          done
+
+      - name: Publish hardened (${{ matrix.rid }})
+        shell: bash
+        run: ./build/publish-matrix.sh --rid ${{ matrix.rid }}
+
+      - name: macOS .app bundle + sign + notarize (gated on secrets)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          BIN=$(find _publish/${{ matrix.rid }} -maxdepth 1 -type f -perm +111 ! -name '*.dSYM' | head -1)
+          ./build/make-app-bundle.sh "$BIN" AmoyFeelsDemo --out _publish/${{ matrix.rid }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: amoyfeels-${{ matrix.rid }}
+          path: _publish/${{ matrix.rid }}/**
+          if-no-files-found: error
+
+  installers:
+    # Platform-native SDK installers: macOS .pkg (signed/notarized when secrets
+    # present), Windows MSI (WiX v4, per-user default), Linux .deb + .rpm (fpm).
+    # Self-contained: each builder stages its own payload (pack.sh + starter + docs).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            cmd: ./installer/macos/build-pkg.sh
+          - os: windows-latest
+            cmd: ./installer/windows/build-msi.sh
+          - os: ubuntu-latest
+            cmd: ./installer/linux/build-deb.sh && ./installer/linux/build-rpm.sh
+            fpm: true
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install fpm (RPM builds)
+        if: matrix.fpm
+        run: gem install fpm --no-document
+
+      - name: Build installer(s)
+        shell: bash
+        env:
+          APPLE_INSTALLER_SIGNING_IDENTITY: ${{ secrets.APPLE_INSTALLER_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          case "$V" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) V="0.1.0-ci.${GITHUB_RUN_NUMBER}" ;;
+          esac
+          ${{ matrix.cmd }} "$V"
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: amoyfeels-sdk-installer-${{ matrix.os }}
+          path: _installer/*.{pkg,msi,deb,rpm,tar.gz}
+          if-no-files-found: error
+
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Pack NuGet packages
+        shell: bash
+        run: |
+          # Tag vX.Y.Z -> version X.Y.Z; otherwise a prerelease-local version.
+          V="${GITHUB_REF_NAME#v}"
+          case "$V" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) V="0.1.0-ci.${GITHUB_RUN_NUMBER}" ;;
+          esac
+          ./build/pack.sh "$V" _nupkgs
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: amoyfeels-nupkgs
+          path: _nupkgs/*.nupkg
+          if-no-files-found: error

@@ -1,7 +1,7 @@
 #!/bin/zsh
 # publish-matrix.sh — hardened (or plain) Release publish for one RID.
 #
-#   ./engine/build/publish-matrix.sh [--rid <rid>] [--project <csproj>] [--out <dir>]
+#   ./build/publish-matrix.sh [--rid <rid>] [--project <csproj>] [--out <dir>]
 #                                    [--no-hardened]
 #
 # RID defaults to the HOST rid. Supported matrix (user-confirmed):
@@ -18,10 +18,10 @@
 # signing/notarization is applied afterwards by make-app-bundle.sh when the APPLE_*
 # env vars are present (otherwise the artifact is unsigned + a warning is printed).
 set -e
-cd "$(dirname "$0")/../.."          # repo root
+cd "$(dirname "$0")/.."          # repo root
 
 RID=""
-PROJECT="engine/src/AmoyFeels.DemoGame/AmoyFeels.DemoGame.csproj"
+PROJECT="src/AmoyFeels.DemoGame/AmoyFeels.DemoGame.csproj"
 OUT=""
 HARDENED=true
 
@@ -38,7 +38,7 @@ done
 HOST_RID="$(dotnet --info | grep -m1 RID | awk '{print $2}')"
 [ -z "$HOST_RID" ] && HOST_RID="osx-arm64"
 RID="${RID:-$HOST_RID}"
-OUT="${OUT:-engine/_publish/$RID}"
+OUT="${OUT:-_publish/$RID}"
 mkdir -p "$OUT"
 
 case "$RID" in
@@ -54,7 +54,7 @@ fi
 PROPS_ARGS=()
 if [ "$HARDENED" = true ]; then
   PROPS_ARGS+=(-p:AmoyFeelsHardened=true
-               "-p:CustomAfterMicrosoftCommonProps=$PWD/engine/build/Hardening.props")
+               "-p:CustomAfterMicrosoftCommonProps=$PWD/build/Hardening.props")
   echo "publishing $PROJECT -> $OUT  (RID=$RID, HARDENED)"
 else
   echo "publishing $PROJECT -> $OUT  (RID=$RID, plain Release)"
@@ -70,7 +70,7 @@ BIN="$(find "$OUT" -maxdepth 1 -type f -perm +111 ! -name '*.dSYM' ! -name '*.pd
 if [ "$RID" = "osx-arm64" ] && [ -n "$BIN" ]; then
   file "$BIN" | sed 's/^/verify:   /'
   if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
-    echo "macOS signing: run engine/build/make-app-bundle.sh on this binary"
+    echo "macOS signing: run build/make-app-bundle.sh on this binary"
   else
     echo "WARN: APPLE_SIGNING_IDENTITY not set — binary ships UNSIGNED (dev only)."
   fi

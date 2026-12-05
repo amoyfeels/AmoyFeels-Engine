@@ -1,4 +1,4 @@
-// PanelSmoke — headless verification of the AmoyFeels.Panel tool (engine/tools).
+// PanelSmoke — headless verification of the AmoyFeels.Panel tool (tools).
 // (content bump v4: world/field write-back proxy — busts the runfile stale-build cache)
 //
 // Boots the Panel as a real subprocess (--port/--token/--links-dir seams) and a
@@ -19,7 +19,7 @@
 //                              game-side 401 passthrough, and the fetch/SSE auth
 //                              asymmetry (?ptoken= is SSE-only, never on fetches).
 //
-// Run from the repo root:  dotnet run engine/smoke/PanelSmoke.cs
+// Run from the repo root:  dotnet run smoke/PanelSmoke.cs
 
 #:project ../src/AmoyFeels.GameLink/AmoyFeels.GameLink.csproj
 
@@ -68,7 +68,7 @@ static void RunChecks()
 
     // Boot the panel tool as a subprocess (build happens inside `dotnet run`).
     var psi = new ProcessStartInfo("dotnet",
-        $"run --project engine/tools/AmoyFeels.Panel -- --port {panelPort} --token {panelToken} --links-dir \"{linksDir}\" --config \"{Path.Combine(linksDir, "panel.json")}\"")
+        $"run --project tools/AmoyFeels.Panel -- --port {panelPort} --token {panelToken} --links-dir \"{linksDir}\" --config \"{Path.Combine(linksDir, "panel.json")}\"")
     {
         UseShellExecute = false,
         RedirectStandardOutput = true,

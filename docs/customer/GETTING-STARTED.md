@@ -26,7 +26,7 @@ developer console and HUD overlay · the **AmoyFeels.Panel** browser control pan
 
 **Docs site:** guides and the full API reference are published at
 <https://engine.amoyfeels.com> — the API reference is generated from the engine's
-XML comments (build the site locally per `engine/docfx/README.md`).
+XML comments (build the site locally per `docfx/README.md`).
 
 ## Prerequisites
 
@@ -53,7 +53,7 @@ Linux:    sudo dpkg -i amoyfeels-sdk-1.2.0.deb   # or .rpm / tarball + install.s
 
 Packages then restore offline (`dotnet add package AmoyFeels.Core --version 1.2.0`), and each
 project pins its engine version in its `.csproj`. Prefer to work from source? The repository's
-`engine/src/` holds one `AmoyFeels.*` project per package and supports `<ProjectReference>`
+`src/` holds one `AmoyFeels.*` project per package and supports `<ProjectReference>`
 consumption.
 
 ## Your first game
@@ -71,7 +71,7 @@ together prove the "every art style" promise:
 
 ```sh
 # from the repository root
-./with-vulkan.sh dotnet run --project engine/src/AmoyFeels.DemoGame
+./build/with-vulkan.sh dotnet run --project src/AmoyFeels.DemoGame
 ```
 
 - The demo starts at the **main menu** (gamepad/keyboard/mouse navigable)
@@ -137,7 +137,7 @@ stats (FPS, draw calls, entities), stream logs, and drive the console verbs remo
 ```sh
 AmoyFeels.Panel                          # SDK install — prints the panel URL + token
 # or, from the source checkout:
-dotnet run --project engine/tools/AmoyFeels.Panel
+dotnet run --project tools/AmoyFeels.Panel
 # open http://127.0.0.1:5177  (append ?token=<panel-token> to seed it in the browser)
 ```
 
@@ -150,7 +150,7 @@ Installing the engine (SDK packages, hardened builds, installers): [INSTALL](INS
 
 ## Health checks
 
-Every subsystem ships a small smoke program under `engine/smoke/` (one per area:
+Every subsystem ships a small smoke program under `smoke/` (one per area:
 core/ECS, rendering + materials, input, UI, text/story, physics, assets, audio + music,
 packs, save, time, crash log, permissions, settings, jobs, tilemaps, animation,
 tweening, game feel/transitions, pathfinding, panel (GameLink + server)). They are headless
@@ -158,7 +158,7 @@ where possible and exit 0 on success — run them after any environment change t
 your machine is healthy:
 
 ```sh
-dotnet run engine/smoke/CoreEcsSmoke.cs     # …and the rest of the suite
+dotnet run smoke/CoreEcsSmoke.cs     # …and the rest of the suite
 ```
 
 ## Next steps

@@ -1,15 +1,15 @@
 #!/bin/zsh
 # collect-release.sh <version> — gather release artifacts into
-# engine/_release/<version>/ with a SHA256SUMS manifest.
+# _release/<version>/ with a SHA256SUMS manifest.
 #
 # Absent artifacts are skipped WITH A NOTE (e.g. MSI on a macOS machine) so the
 # release inventory is honest about which platform produced what.
 set -e
 setopt null_glob        # absent artifact globs expand to nothing -> honest notes, no crash
-cd "$(dirname "$0")/../.."          # repo root
+cd "$(dirname "$0")/.."          # repo root
 
 VERSION="${1:?usage: collect-release.sh <version>}"
-DEST="engine/_release/$VERSION"
+DEST="_release/$VERSION"
 mkdir -p "$DEST"
 echo "== collect-release.sh $VERSION -> $DEST"
 
@@ -33,18 +33,18 @@ gather() {                          # gather <file...> <label>
   return 0
 }
 
-gather engine/_nupkgs/*.nupkg                       "NuGet packages (engine/_nupkgs)"
-gather engine/_publish/osx-arm64/*.app              "macOS .app bundle"
-gather engine/_publish/osx-arm64/AmoyFeels.DemoGame "published game binary (osx-arm64)"
-gather engine/_publish/win-x64/*                    "win-x64 publish output"
-gather engine/_publish/win-arm64/*                  "win-arm64 publish output"
-gather engine/_publish/linux-x64/*                  "linux-x64 publish output"
-gather engine/_publish/linux-arm64/*                "linux-arm64 publish output"
-gather engine/_installer/*.pkg                      "macOS SDK installer"
-gather engine/_installer/*.msi                      "Windows SDK installer"
-gather engine/_installer/*.deb                      "Linux .deb installer"
-gather engine/_installer/*.rpm                      "Linux .rpm installer"
-gather engine/_installer/*.tar.gz                   "portable tarball"
+gather _nupkgs/*.nupkg                       "NuGet packages (_nupkgs)"
+gather _publish/osx-arm64/*.app              "macOS .app bundle"
+gather _publish/osx-arm64/AmoyFeels.DemoGame "published game binary (osx-arm64)"
+gather _publish/win-x64/*                    "win-x64 publish output"
+gather _publish/win-arm64/*                  "win-arm64 publish output"
+gather _publish/linux-x64/*                  "linux-x64 publish output"
+gather _publish/linux-arm64/*                "linux-arm64 publish output"
+gather _installer/*.pkg                      "macOS SDK installer"
+gather _installer/*.msi                      "Windows SDK installer"
+gather _installer/*.deb                      "Linux .deb installer"
+gather _installer/*.rpm                      "Linux .rpm installer"
+gather _installer/*.tar.gz                   "portable tarball"
 
 # ---- manifest ------------------------------------------------------------
 (cd "$DEST" && rm -f SHA256SUMS && \

@@ -4,7 +4,7 @@
 // InputHub: focus cycling with wrap, accept/click activation, slider clamping and
 // horizontal-edge consumption, per-row list navigation, hover-to-focus.
 //
-// Run from the repo root:  dotnet run engine/smoke/UISmoke.cs
+// Run from the repo root:  dotnet run smoke/UISmoke.cs
 // (content bump: M7 materials & effects — busts the runfile stale-build cache)
 
 #:project ../src/AmoyFeels.UI/AmoyFeels.UI.csproj

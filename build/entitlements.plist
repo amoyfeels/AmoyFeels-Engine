@@ -6,7 +6,7 @@
     Minimal hardened-runtime entitlements for a Vulkan/Metal game.
     A NativeAOT game needs NO JIT entitlement (there is no interpreter).
     If your game uses the microphone/camera/etc., do NOT add entitlements here —
-    macOS TCC is driven by Info.plist usage keys (see engine/docs/customer/PERMISSIONS.md).
+    macOS TCC is driven by Info.plist usage keys (see docs/customer/PERMISSIONS.md).
   -->
 </dict>
 </plist>
