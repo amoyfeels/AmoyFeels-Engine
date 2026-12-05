@@ -414,6 +414,9 @@ static void RunChecks()
         Check(st == 400, "projects: non-project folder rejected without force");
         Post("/api/projects", panelToken, "{\"path\":\"" + otherDir + "\",\"force\":true}", out st);
         Check(st == 200, "projects: force adds a plain folder root (prompted UX)");
+        var help2 = Get("/api/help", panelToken, out st);
+        Check(st == 200 && help2.Contains("native-browse"),
+            "help: documents the native-browse endpoint");
         try { Directory.Delete(fsDir, true); } catch { }
         try { stub.Stop(); stubTask.Wait(1000); } catch { }
     }
