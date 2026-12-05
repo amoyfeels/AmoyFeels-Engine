@@ -78,6 +78,8 @@ sealed class Game : IDisposable
     bool _hudVisible = true;
     float _smoothedFps = 60f;
     SceneStress? _stress;
+    PostFx? _postFx;          // F4: post-processing chain over the sandbox scene
+    bool _postFxEnabled;
     readonly NerdPanel _nerd = new();
     bool _statsVisible;   // F2: the "stats for nerds" panel
     float _updateMs;      // Stopwatch split of the last frame (update vs draw)
@@ -402,6 +404,14 @@ sealed class Game : IDisposable
                 case GlfwKey.F3:
                     StartStressBenchmark();
                     break;
+                case GlfwKey.F4:
+                    _postFxEnabled = !_postFxEnabled;
+                    if (_postFxEnabled && _postFx is null)
+                    {
+                        var fb = _window.Native.FramebufferSize;
+                        _postFx = new PostFx(_renderer!, Math.Max(1, fb.X), Math.Max(1, fb.Y));
+                    }
+                    break;
                 case GlfwKey.Number1:
                     if (!_pause!.IsOpen)
                         TransitionTo("vn");
@@ -493,7 +503,30 @@ sealed class Game : IDisposable
 
             var drawStart = Stopwatch.GetTimestamp();
             _renderer.BeginFrame(float4x4.Identity, float4x4.Identity); // 2D-only frame
-            _scene.Draw(_renderer, acceptInput: !_pause.IsOpen);
+
+            // F4: the post-FX chain over the sandbox scene — the scene renders into the
+            // chain's target and the graded image is drawn into the frame; the overlays
+            // below draw unprocessed on top of it.
+            var fxChain = _postFxEnabled && ReferenceEquals(_scene, _sandbox) ? _postFx : null;
+            if (fxChain is not null)
+            {
+                var fb = _window.Native.FramebufferSize;
+                if (fxChain.Width != fb.X || fxChain.Height != fb.Y)
+                    fxChain.Resize(Math.Max(1, fb.X), Math.Max(1, fb.Y));
+                _renderer.BeginTarget(fxChain.Scene);
+                _scene!.Draw(_renderer, acceptInput: !_pause.IsOpen);
+                _renderer.EndTarget();
+                fxChain.Apply(
+                    [
+                        new PostFxEffect(PostFxKind.ColorGrade, PostFxParams.ColorGrade(0.02f, 1.06f, 1.12f, new float3(1f, 0.96f, 0.88f), 0.10f)),
+                        new PostFxEffect(PostFxKind.Vignette, PostFxParams.Vignette(0.35f, 0.62f, 0.55f)),
+                    ],
+                    null);
+            }
+            else
+            {
+                _scene.Draw(_renderer, acceptInput: !_pause.IsOpen);
+            }
             if (_pause.IsOpen)
                 _pause.Draw(_renderer); // overlay pass: fixed 1280x720 camera
             if (_panicMessage is not null)
@@ -514,7 +547,7 @@ sealed class Game : IDisposable
                 if (_stress is { } stress)
                     overlay.Text($"stress: {stress.Status}");
                 overlay.Text($"present {_renderer.PresentModeName}   window {_window.Size.X}x{_window.Size.Y}");
-                overlay.Text("1 VN  2 sandbox  3 stress  F1 HUD  F2 stats  F3 bench  ` console  Esc pause");
+                overlay.Text("1 VN  2 sandbox  3 stress  F1 HUD  F2 stats  F3 bench  F4 fx  ` console  Esc pause");
                 overlay.End();
             }
 

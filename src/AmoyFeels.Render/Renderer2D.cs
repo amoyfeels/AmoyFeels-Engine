@@ -115,13 +115,14 @@ public sealed partial class Renderer
         if (_spriteSkip)
             return;
 
-        // Visible world area = ViewSize / Zoom, mapped onto the whole window.
+        // Visible world area = ViewSize / Zoom, mapped onto the whole render area: the
+        // window normally, or the enclosing render target between BeginTarget/EndTarget.
         var zoom = camera.PixelPerfect ? MathF.Max(1, MathF.Round(camera.Zoom)) : camera.Zoom;
         if (zoom <= 0)
             throw new ArgumentException("OrthoCamera2D.Zoom must be positive.", nameof(camera));
 
-        var width = _extent.Width;
-        var height = _extent.Height;
+        var width = _renderWidth;
+        var height = _renderHeight;
         _spriteCamX = camera.Position.X;
         _spriteCamY = camera.Position.Y;
         _spriteScaleX = width * zoom / camera.ViewSize.X;

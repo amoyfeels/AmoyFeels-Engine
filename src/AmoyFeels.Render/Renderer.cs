@@ -69,6 +69,9 @@ public sealed partial class Renderer : IDisposable
     private const int MaxTextures = 64;
     private const int MaxPushConstantBytes = 128;
 
+    /// <summary>Frame clear colour (dark blue-grey). Used by BeginFrame and as the default render-target clear so a post-processed frame matches an unprocessed one.</summary>
+    public static readonly float4 FrameClearColor = new(0.08f, 0.09f, 0.11f, 1.0f);
+
     private readonly GlfwWindow _window;
     private readonly Instance _instance;
     private readonly VkSurfaceKHR _surface;
@@ -484,7 +487,7 @@ public sealed partial class Renderer : IDisposable
             ImageLayout = VkImageLayout.ColorAttachmentOptimal,
             LoadOp = VkAttachmentLoadOp.Clear,
             StoreOp = VkAttachmentStoreOp.Store,
-            ClearValue = new VkClearValue { Color = new VkClearColorValue { Float32 = new float4(0.08f, 0.09f, 0.11f, 1.0f) } },
+            ClearValue = new VkClearValue { Color = new VkClearColorValue { Float32 = FrameClearColor } },
         };
         var depthAttachment = new VkRenderingAttachmentInfo
         {
@@ -507,6 +510,12 @@ public sealed partial class Renderer : IDisposable
         );
         _commandBuffer.SetViewport(0, [new VkViewport { Width = _extent.Width, Height = _extent.Height, MaxDepth = 1 }]);
         _commandBuffer.SetScissor(0, [new VkRect2D(_extent)]);
+
+        // The main (swapchain) rendering block is open from here to EndFrame unless a
+        // BeginTarget/EndTarget pair temporarily takes over (RendererTarget.cs).
+        _mainBlockOpen = true;
+        _renderWidth = (int)_extent.Width;
+        _renderHeight = (int)_extent.Height;
 
         Overlay?.BeginUiFrame();
     }
@@ -552,11 +561,13 @@ public sealed partial class Renderer : IDisposable
     {
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         if (!_frameOpen) throw new InvalidOperationException("EndFrame called without BeginFrame.");
+        if (_targetOpen is not null) throw new InvalidOperationException("EndFrame called while a render target is still open; call EndTarget first.");
         _frameOpen = false;
         if (_frameSkipped)
             return;
 
         _commandBuffer.EndRendering();
+        _mainBlockOpen = false;
 
         // Overlay pass: a second dynamic-rendering block (color only, LoadOp = Load) so the
         // ImGui pipeline — created against a matching color-only render pass — binds inside
@@ -760,10 +771,17 @@ public sealed partial class Renderer : IDisposable
 
         foreach (var texture in _textures)
         {
+            if (texture is RenderTarget2D target)
+            {
+                _allocator.DestroyImage(target.DepthImage, target.DepthAllocation);
+                _device.DestroyImageView(target.DepthView, null);
+            }
             _allocator.DestroyImage(texture.Image, texture.Allocation);
             _device.DestroyImageView(texture.View, null);
         }
         _textures.Clear();
+        if (_readbackCapacity > 0)
+            _allocator.DestroyBuffer(_readbackBuffer, _readbackAllocation);
         _texturePool?.Dispose();
         _textureSetLayout.Dispose();
         // vkDestroySampler with VK_NULL_HANDLE is a no-op, so no null check is needed.

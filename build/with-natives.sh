@@ -45,6 +45,15 @@ shopt -s nullglob
 # 1) repo-vendored natives (see RELEASING.md §4) — take precedence.
 DIRS=( "native/$RID" "native/$RID/native" )
 
+# 2) macOS: Homebrew's lib dir first-class, so GLFW's dlopen finds libvulkan on Apple
+#    silicon (the with-vulkan.sh fix). It must live HERE, not only in a wrapper:
+#    DYLD_* variables are stripped at an exec into /bin/bash (restricted binary), so a
+#    parent script's export does NOT survive into this script — and with-natives.sh is
+#    the documented single entry point for the local gauntlet.
+if [ "$RID" = "osx-arm64" ] && [ -d /opt/homebrew/lib ]; then
+  DIRS+=( "/opt/homebrew/lib" )
+fi
+
 # 2) every NuGet package's runtimes/<rid>/native dir (managed packages that embed
 #    natives, e.g. ahwoo.brutal.freetype, and the *.native companions).
 NUGET_ROOT="${NUGET_PACKAGES:-$HOME/.nuget/packages}"

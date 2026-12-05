@@ -12,11 +12,14 @@ namespace AmoyFeels.Render;
 /// outlive its renderer. Creation uploads through a staging buffer and leaves the image in
 /// <see cref="VkImageLayout.ShaderReadOnlyOptimal"/>.
 ///
+/// Not sealed: <see cref="RenderTarget2D"/> extends this with an offscreen colour image
+/// (same sampling path, plus a depth attachment and layout bookkeeping).
+///
 /// The textured pipeline derives UVs from the vertex data when the mesh has them, and falls
 /// back to a planar XZ mapping of the local position otherwise (fine for ground planes;
 /// give real UVs to meshes that need proper texturing).
 /// </summary>
-public sealed class Texture2D
+public class Texture2D
 {
     internal VkImage Image;
     internal VmaAllocation Allocation = default!;
