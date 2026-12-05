@@ -17,3 +17,9 @@ panel-ui/dist/
 
 # Smoke test output (MusicSmoke default path)
 music/
+
+# workspace metadata + upstream tenant (not engine content)
+BrutalFramework/
+.agents/
+tasks.csv
+.DS_Store
