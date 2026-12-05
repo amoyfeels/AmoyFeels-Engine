@@ -1,2 +1,0 @@
-Identity probe — which author does the commit tooling use?
-Created 2026-12-05 by a TierBot agent session, safe to delete.

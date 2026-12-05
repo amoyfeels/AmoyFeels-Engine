@@ -24,3 +24,5 @@ BrutalFramework/
 tasks.csv
 .DS_Store
 assets/
+
+crash-reports/*.running
