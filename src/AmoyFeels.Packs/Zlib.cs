@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace AmoyFeels.Packs;
@@ -21,6 +22,28 @@ internal static unsafe partial class Zlib
 {
     private const int ZDefaultCompression = -1;
     private const int ZBufError = -5;
+
+    static Zlib() => NativeLibrary.SetDllImportResolver(typeof(Zlib).Assembly, ResolveNative);
+
+    /// <summary>
+    /// "zlib" matches the NuGet-bundled libzlib.* natives (the name the import uses),
+    /// but bare systems provide z/libz (POSIX) or zlib1.dll (Windows) instead — the
+    /// arm64 CI legs have no bundled natives and rely on the system library. Probe
+    /// both families, bundled first. Returns IntPtr.Zero to let .NET throw its usual
+    /// DllNotFoundException naming the library.
+    /// </summary>
+    private static IntPtr ResolveNative(string name, Assembly asm, DllImportSearchPath? search)
+    {
+        if (name != "zlib")
+            return IntPtr.Zero;
+        string[] candidates = OperatingSystem.IsWindows()
+            ? ["zlib", "zlib1", "libzlib", "libz"]
+            : ["zlib", "libz.so.1", "libz", "z"];
+        foreach (var c in candidates)
+            if (NativeLibrary.TryLoad(c, asm, DllImportSearchPath.SafeDirectories, out var handle))
+                return handle;
+        return IntPtr.Zero;
+    }
 
     [LibraryImport("zlib", EntryPoint = "compress2")]
     private static partial int Compress2_64(byte* dest, ref ulong destLen, byte* src, ulong srcLen, int level);

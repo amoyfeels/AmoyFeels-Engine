@@ -19,7 +19,11 @@
 #
 # feed/ is registered ONCE as NuGet source "amoyfeels-local" (idempotent).
 set -e
-cd "$(dirname "$0")/../.."          # repo root
+for c in cp mkdir rm ls wc tr sed bash dotnet; do
+  command -v "$c" >/dev/null || { echo "::error::stage-payload.sh: required command '$c' not found in PATH" >&2; exit 127; }
+done
+cd "$(dirname "$0")/.."           # repo root (this script sits ONE level deep:
+                                  # installer/ — a ../.. here climbs past the root)
 
 DEST="$1"; VERSION="${2:-0.1.0-sdk}"
 [ -z "$DEST" ] && { echo "usage: stage-payload.sh <stage-dir> [version]" >&2; exit 2; }
@@ -34,8 +38,8 @@ echo "staged feed slice: $(ls "$DEST/feed"/*.nupkg | wc -l | tr -d ' ') packages
 mkdir -p "$DEST/sdk/starter"
 cp installer/starter/AmoyFeelsStarter.csproj installer/starter/Program.cs \
    installer/starter/README.md "$DEST/sdk/starter/"
-sed -i '' "s/__VERSION__/$VERSION/g" "$DEST/sdk/starter/AmoyFeelsStarter.csproj" 2>/dev/null \
-  || sed -i "s/__VERSION__/$VERSION/g" "$DEST/sdk/starter/AmoyFeelsStarter.csproj"
+sed "s/__VERSION__/$VERSION/g" installer/starter/AmoyFeelsStarter.csproj > "$DEST/sdk/starter/.csproj.tmp"
+mv "$DEST/sdk/starter/.csproj.tmp" "$DEST/sdk/starter/AmoyFeelsStarter.csproj"
 
 # (c) offline docs — _site when built, else build it, else markdown fallback
 if [ ! -f _site/index.html ]; then

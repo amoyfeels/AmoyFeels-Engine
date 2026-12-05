@@ -412,7 +412,7 @@ static void RunChecks()
         var otherDir = Path.Combine(fsDir, "other");
         Post("/api/projects", panelToken, PathJson(otherDir), out st);
         Check(st == 400, "projects: non-project folder rejected without force");
-        Post("/api/projects", panelToken, "{\"path\":\"" + otherDir + "\",\"force\":true}", out st);
+        Post("/api/projects", panelToken, "{\"path\":\"" + otherDir.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\",\"force\":true}", out st);
         Check(st == 200, "projects: force adds a plain folder root (prompted UX)");
         var help2 = Get("/api/help", panelToken, out st);
         Check(st == 200 && help2.Contains("native-browse"),

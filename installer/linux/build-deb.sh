@@ -19,9 +19,12 @@ OUT="${2:-_installer}"
 mkdir -p "$OUT"
 
 command -v dpkg-deb > /dev/null || { echo "ERROR: dpkg-deb not found (Debian/Ubuntu only — CI builds this)" >&2; exit 1; }
+for c in cp mkdir chmod rm ls awk sed bash; do
+  command -v "$c" >/dev/null || { echo "::error::build-deb.sh: required command '$c' not found in PATH" >&2; exit 127; }
+done
 
 STAGE="$OUT/.stage-deb"
-./installer/stage-payload.sh "$STAGE" "$VERSION"
+bash ./installer/stage-payload.sh "$STAGE" "$VERSION"
 
 PKG="amoyfeels-sdk-$VERSION"
 ROOT="$OUT/.deb-$VERSION"

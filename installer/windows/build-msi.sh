@@ -15,9 +15,12 @@ cd "$(dirname "$0")/../.."        # repo root
 VERSION="${1:-0.1.0-sdk}"
 OUT="${2:-_installer}"
 mkdir -p "$OUT"
+for c in cp mkdir rm ls awk sed bash dotnet; do
+  command -v "$c" >/dev/null || { echo "::error::build-msi.sh: required command '$c' not found in PATH" >&2; exit 127; }
+done
 
 STAGE="$OUT/.stage-msi"
-./installer/stage-payload.sh "$STAGE" "$VERSION"
+bash ./installer/stage-payload.sh "$STAGE" "$VERSION"
 cp installer/windows/payload/feed-register.cmd \
    installer/windows/payload/feed-register-machine.cmd "$STAGE/feed/"
 

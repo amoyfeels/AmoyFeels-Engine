@@ -26,10 +26,17 @@ case "$(uname -s)" in
     esac
     ;;
   *)  # MINGW/MSYS/CYGWIN on Windows
-    case "$(uname -m)" in
-      aarch64|arm64) RID="win-arm64" ;;
-      *)             RID="win-x64" ;;
-    esac
+    # `uname -m` LIES under x64 emulation on ARM64 Windows (reports x86_64).
+    # Trust PROCESSOR_ARCHITEW6432 (the real arch when emulated), then the
+    # uname -s suffix (MINGW64_NT-…-ARM64), then uname -m as last resort.
+    if [ "${PROCESSOR_ARCHITEW6432:-}" = "ARM64" ] || [ "${PROCESSOR_ARCHITECTURE:-}" = "ARM64" ]; then
+      RID="win-arm64"
+    else
+      case "$(uname -s)" in
+        *ARM64*) RID="win-arm64" ;;
+        *)       RID="win-x64" ;;
+      esac
+    fi
     ;;
 esac
 

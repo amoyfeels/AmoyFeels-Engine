@@ -38,7 +38,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14          # Apple silicon
+          - os: macos-latest       # Apple silicon (macos-14 maps to an unsupported 'us-xl' runner config on this account)
             rid: osx-arm64
           - os: windows-latest    # x64
             rid: win-x64
@@ -52,7 +52,7 @@ jobs:
     # macOS hosted runners were unavailable on this repo's old private plan ("configuration
     # 'macos-14-arm64-us-xl' is not supported"). The repo is PUBLIC now — these legs may
     # simply run — but they stay non-blocking until that is confirmed, and say so in-log.
-    continue-on-error: ${{ matrix.os == 'macos-14' }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -93,6 +93,13 @@ jobs:
             case " $WORKSTATION_ONLY " in *" $s "*) continue ;; esac
             if [ -z "$HAVE_N" ] && case " $NATIVE_SMOKES " in *" $s "*) true ;; *) false ;; esac; then
               echo "::warning::skipping $s on this RID — third-party natives not provisioned yet (see RELEASING.md §4)"
+              continue
+            fi
+            # PacksSmoke compresses via zlib: the bundled natives carry it on the
+            # x64/osx RIDs; bare arm legs fall back to the SYSTEM zlib (the resolver
+            # in AmoyFeels.Packs probes libz/zlib1) — skip only when neither exists.
+            if [ -z "$HAVE_N" ] && [ "$s" = "PacksSmoke" ] && ! ldconfig -p 2>/dev/null | grep -q 'libz\.so'; then
+              echo "::warning::skipping PacksSmoke — no system zlib and no bundled natives on this RID (see RELEASING.md §4)"
               continue
             fi
             echo "::group::$s"
@@ -141,7 +148,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-latest
             cmd: ./installer/macos/build-pkg.sh
           - os: windows-latest
             cmd: ./installer/windows/build-msi.sh
@@ -150,7 +157,7 @@ jobs:
             fpm: true
     runs-on: ${{ matrix.os }}
     # See the build job: macOS runner config is unsupported on this plan — non-blocking.
-    continue-on-error: ${{ matrix.os == 'macos-14' }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
