@@ -26,12 +26,12 @@ public sealed partial class Renderer
                 new VkDescriptorPoolSize
                 {
                     Type = VkDescriptorType.CombinedImageSampler,
-                    DescriptorCount = MaxTextures * 3,
+                    DescriptorCount = MaxTextures * 7,
                 },
             ];
             var poolInfo = new DescriptorPoolEx.CreateInfo
             {
-                MaxSets = MaxTextures * 3,
+                MaxSets = MaxTextures * 7,
                 Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit,
                 PoolSizes = poolSizes,
             };
@@ -59,7 +59,7 @@ public sealed partial class Renderer
     /// sampled texture and returns its handle. Owned by this renderer: call before
     /// <c>Dispose</c>, not after. Not thread-safe; call outside an open frame.
     /// </summary>
-    public unsafe Texture2D CreateTexture2D(int width, int height, byte[] rgba)
+    public unsafe Texture2D CreateTexture2D(int width, int height, byte[] rgba, bool mipmaps = false)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         if (_frameOpen) throw new InvalidOperationException("CreateTexture2D must be called outside BeginFrame/EndFrame.");
@@ -68,7 +68,15 @@ public sealed partial class Renderer
         if (rgba.Length < width * height * 4)
             throw new ArgumentException("RGBA8 data is smaller than width * height * 4.", nameof(rgba));
 
-        var texture = new Texture2D(width, height);
+        var texture = new Texture2D(width, height) { Mipmaps = mipmaps };
+
+        // Mip chain (optional): the deterministic CPU box filter — level 0 is the caller's
+        // pixels, each level below averages 2×2 blocks. GPU blits would do; the CPU chain is
+        // identical on every implementation and runs once at load. Without mips the texture
+        // keeps exactly one level and samples level 0, byte-identical to before.
+        var levels = 1;
+        var mipChain = mipmaps ? BuildMipChain(rgba, width, height, out levels) : null;
+        ReadOnlySpan<byte> source = mipChain ?? rgba;
 
         var imageResult = _allocator.CreateImage(
             new VkImageCreateInfo
@@ -76,7 +84,7 @@ public sealed partial class Renderer
                 ImageType = VkImageType._2D,
                 Format = VkFormat.R8G8B8A8UNorm,
                 Extent = new VkExtent3D(width, height, 1),
-                MipLevels = 1,
+                MipLevels = levels,
                 ArrayLayers = 1,
                 Samples = VkSampleCountFlags._1Bit,
                 Tiling = VkImageTiling.Optimal,
@@ -102,7 +110,7 @@ public sealed partial class Renderer
                 SubresourceRange = new VkImageSubresourceRange
                 {
                     AspectMask = VkImageAspectFlags.ColorBit,
-                    LevelCount = 1,
+                    LevelCount = levels,
                     LayerCount = 1,
                 },
             },
@@ -110,7 +118,7 @@ public sealed partial class Renderer
         );
 
         // Staging buffer → one-shot copy → shader-read layout.
-        var byteCount = width * height * 4;
+        var byteCount = source.Length;
         _allocator.CreateBuffer(
             new VkBufferCreateInfo { Size = new ByteSize64((ulong)byteCount), Usage = VkBufferUsageFlags.TransferSrcBit },
             new VmaAllocationCreateInfo
@@ -122,7 +130,7 @@ public sealed partial class Renderer
             out var stagingAllocation,
             out var stagingInfo
         );
-        new ReadOnlySpan<byte>(rgba, 0, byteCount).CopyTo(new Span<byte>((void*)stagingInfo.PMappedData, byteCount));
+        source.Slice(0, byteCount).CopyTo(new Span<byte>((void*)stagingInfo.PMappedData, byteCount));
         _allocator.FlushAllocation(stagingAllocation, ByteSize.Zero, new ByteSize64((ulong)byteCount));
 
         var commandBuffer = _device.AllocateCommandBuffer(
@@ -138,21 +146,12 @@ public sealed partial class Renderer
             VkPipelineStageFlags.TopOfPipeBit,
             VkPipelineStageFlags.TransferBit,
             VkAccessFlags.None,
-            VkAccessFlags.TransferWriteBit
+            VkAccessFlags.TransferWriteBit,
+            levelCount: levels
         );
 
-        var region = new VkBufferImageCopy
-        {
-            ImageSubresource = new VkImageSubresourceLayers
-            {
-                AspectMask = VkImageAspectFlags.ColorBit,
-                MipLevel = 0,
-                BaseArrayLayer = 0,
-                LayerCount = 1,
-            },
-            ImageExtent = new VkExtent3D(width, height, 1),
-        };
-        commandBuffer.CopyBufferToImage(stagingBuffer, image, VkImageLayout.TransferDstOptimal, [region]);
+        var regions = BuildCopyRegions(width, height, levels);
+        commandBuffer.CopyBufferToImage(stagingBuffer, image, VkImageLayout.TransferDstOptimal, regions);
 
         TransitionImage(
             commandBuffer,
@@ -162,7 +161,8 @@ public sealed partial class Renderer
             VkPipelineStageFlags.TransferBit,
             VkPipelineStageFlags.FragmentShaderBit,
             VkAccessFlags.TransferWriteBit,
-            VkAccessFlags.ShaderReadBit
+            VkAccessFlags.ShaderReadBit,
+            levelCount: levels
         );
 
         commandBuffer.End();
@@ -190,9 +190,10 @@ public sealed partial class Renderer
         };
         _device.UpdateDescriptorSets([write], []);
 
-        // 2D sprite path: its own clamp-addressed sets (atlas-safe edges), one per filter.
-        texture.Set2DLinear = AllocateTextureSet(texture, _texture2DLinearSampler);
-        texture.Set2DNearest = AllocateTextureSet(texture, _texture2DNearestSampler);
+        // 2D sprite path: one set per (filter, wrap) pair, all preallocated so SetFilter/
+        // SetWrap are free state changes with zero draw-time allocation.
+        for (var i = 0; i < texture.Sets2D.Length; i++)
+            texture.Sets2D[i] = AllocateTextureSet(texture, _texture2DSamplers[i]);
 
         _textures.Add(texture);
         return texture;
@@ -215,9 +216,20 @@ public sealed partial class Renderer
         if (texture is RenderTarget2D)
             throw new ArgumentException("Render targets are written through BeginTarget/EndTarget, not uploads.", nameof(texture));
 
-        var byteCount = texture.Width * texture.Height * 4;
-        if (rgba.Length < byteCount)
+        if (rgba.Length < texture.Width * texture.Height * 4)
             throw new ArgumentException("RGBA8 data is smaller than width * height * 4.", nameof(rgba));
+
+        // Mipmapped textures re-upload the WHOLE chain — level 0 from the caller, the rest
+        // regenerated by the same deterministic box filter creation uses (an update that
+        // touched only level 0 would leave the chain sampling stale pixels).
+        var levels = 1;
+        byte[]? mipChain = null;
+        if (texture.Mipmaps)
+            mipChain = BuildMipChain(rgba, texture.Width, texture.Height, out levels);
+        ReadOnlySpan<byte> source = mipChain;
+        if (mipChain is null)
+            source = rgba.Slice(0, texture.Width * texture.Height * 4);
+        var byteCount = source.Length;
 
         // Staging copy, then the ShaderReadOnly → TransferDst → ShaderReadOnly round-trip
         // (creation starts from Undefined instead of the first transition).
@@ -232,7 +244,7 @@ public sealed partial class Renderer
             out var stagingAllocation,
             out var stagingInfo
         );
-        rgba.Slice(0, byteCount).CopyTo(new Span<byte>((void*)stagingInfo.PMappedData, byteCount));
+        source.Slice(0, byteCount).CopyTo(new Span<byte>((void*)stagingInfo.PMappedData, byteCount));
         _allocator.FlushAllocation(stagingAllocation, ByteSize.Zero, new ByteSize64((ulong)byteCount));
 
         var commandBuffer = _device.AllocateCommandBuffer(
@@ -248,21 +260,12 @@ public sealed partial class Renderer
             VkPipelineStageFlags.FragmentShaderBit,
             VkPipelineStageFlags.TransferBit,
             VkAccessFlags.ShaderReadBit,
-            VkAccessFlags.TransferWriteBit
+            VkAccessFlags.TransferWriteBit,
+            levelCount: levels
         );
 
-        var region = new VkBufferImageCopy
-        {
-            ImageSubresource = new VkImageSubresourceLayers
-            {
-                AspectMask = VkImageAspectFlags.ColorBit,
-                MipLevel = 0,
-                BaseArrayLayer = 0,
-                LayerCount = 1,
-            },
-            ImageExtent = new VkExtent3D(texture.Width, texture.Height, 1),
-        };
-        commandBuffer.CopyBufferToImage(stagingBuffer, texture.Image, VkImageLayout.TransferDstOptimal, [region]);
+        var regions = BuildCopyRegions(texture.Width, texture.Height, levels);
+        commandBuffer.CopyBufferToImage(stagingBuffer, texture.Image, VkImageLayout.TransferDstOptimal, regions);
 
         TransitionImage(
             commandBuffer,
@@ -272,7 +275,8 @@ public sealed partial class Renderer
             VkPipelineStageFlags.TransferBit,
             VkPipelineStageFlags.FragmentShaderBit,
             VkAccessFlags.TransferWriteBit,
-            VkAccessFlags.ShaderReadBit
+            VkAccessFlags.ShaderReadBit,
+            levelCount: levels
         );
 
         commandBuffer.End();
@@ -282,6 +286,101 @@ public sealed partial class Renderer
         _allocator.DestroyBuffer(stagingBuffer, stagingAllocation);
     }
 
+
+    /// <summary>
+    /// Packs a mip chain (level 0 first, each level below the 2×2 box average of the one
+    /// above) with the CPU — deterministic on every implementation, at load cost only.
+    /// Odd sizes clamp at the edge, so every level is exactly ceil(w/2) × ceil(h/2)…
+    /// actually max(1, ⌊/2⌋) per axis, matching the copy regions BuildCopyRegions emits.
+    /// </summary>
+    private static byte[] BuildMipChain(ReadOnlySpan<byte> rgba, int width, int height, out int levels)
+    {
+        levels = 1;
+        long total = (long)width * height * 4;
+        var w = width;
+        var h = height;
+        while (w > 1 || h > 1)
+        {
+            w = Math.Max(1, w / 2);
+            h = Math.Max(1, h / 2);
+            total += (long)w * h * 4;
+            levels++;
+        }
+
+        var packed = new byte[(int)total];
+        rgba.Slice(0, width * height * 4).CopyTo(packed);
+
+        var srcOffset = 0;
+        var dstOffset = width * height * 4;
+        w = width;
+        h = height;
+        while (w > 1 || h > 1)
+        {
+            var nw = Math.Max(1, w / 2);
+            var nh = Math.Max(1, h / 2);
+            for (var y = 0; y < nh; y++)
+            {
+                for (var x = 0; x < nw; x++)
+                {
+                    var r = 0;
+                    var g = 0;
+                    var b = 0;
+                    var a = 0;
+                    for (var dy = 0; dy < 2; dy++)
+                    {
+                        for (var dx = 0; dx < 2; dx++)
+                        {
+                            var sx = Math.Min(x * 2 + dx, w - 1);
+                            var sy = Math.Min(y * 2 + dy, h - 1);
+                            var si = srcOffset + (sy * w + sx) * 4;
+                            r += packed[si];
+                            g += packed[si + 1];
+                            b += packed[si + 2];
+                            a += packed[si + 3];
+                        }
+                    }
+                    var di = dstOffset + (y * nw + x) * 4;
+                    packed[di] = (byte)((r + 2) / 4);
+                    packed[di + 1] = (byte)((g + 2) / 4);
+                    packed[di + 2] = (byte)((b + 2) / 4);
+                    packed[di + 3] = (byte)((a + 2) / 4);
+                }
+            }
+            srcOffset = dstOffset;
+            dstOffset += nw * nh * 4;
+            w = nw;
+            h = nh;
+        }
+        return packed;
+    }
+
+    /// <summary>One tightly packed copy region per mip level, offsets following the packed chain.</summary>
+    private static VkBufferImageCopy[] BuildCopyRegions(int width, int height, int levels)
+    {
+        var regions = new VkBufferImageCopy[levels];
+        long offset = 0;
+        var w = width;
+        var h = height;
+        for (var level = 0; level < levels; level++)
+        {
+            regions[level] = new VkBufferImageCopy
+            {
+                BufferOffset = new ByteSize64((ulong)offset),
+                ImageSubresource = new VkImageSubresourceLayers
+                {
+                    AspectMask = VkImageAspectFlags.ColorBit,
+                    MipLevel = level,
+                    BaseArrayLayer = 0,
+                    LayerCount = 1,
+                },
+                ImageExtent = new VkExtent3D(w, h, 1),
+            };
+            offset += (long)w * h * 4;
+            w = Math.Max(1, w / 2);
+            h = Math.Max(1, h / 2);
+        }
+        return regions;
+    }
 
     /// <summary>
     /// Draws a mesh through the textured pipeline: samples <paramref name="texture"/> with

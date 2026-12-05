@@ -26,7 +26,7 @@ public sealed partial class Renderer
         if (_spriteSkip)
             return;
 
-        _sprites.Add(new SpriteQueued { Texture = texture, Texture2 = null, Material = null, Sprite = sprite, Sequence = _spriteSequence++ });
+        _sprites.Add(new SpriteQueued { Texture = texture, Texture2 = null, Material = null, Sprite = sprite, Sequence = _spriteSequence++, Scissor = _scissor });
         _stats.SpritesSubmitted++;
     }
 
@@ -68,7 +68,7 @@ public sealed partial class Renderer
         if (_spriteSkip)
             return;
 
-        _sprites.Add(new SpriteQueued { Texture = texture, Texture2 = secondTexture, Material = material, Sprite = sprite, Sequence = _spriteSequence++ });
+        _sprites.Add(new SpriteQueued { Texture = texture, Texture2 = secondTexture, Material = material, Sprite = sprite, Sequence = _spriteSequence++, Scissor = _scissor });
         _stats.SpritesSubmitted++;
     }
 
@@ -94,6 +94,7 @@ public sealed partial class Renderer
             Material = null,
             Sprite = new Sprite2D { Color = quad.Color, Layer = quad.Layer, Blend = quad.Blend },
             Sequence = _spriteSequence++,
+            Scissor = _scissor,
             IsQuad = true,
             C0 = quad.TopLeft,
             C1 = quad.TopRight,
@@ -137,6 +138,9 @@ public sealed partial class Renderer
                 FlushChunk(index, chunk);
                 index += chunk;
             }
+
+            // The run loop left the last run's scissor bound — restore the caller's state.
+            RecordScissor(in _scissor);
         }
 
         // Counter seam: the v1 batcher draws everything it queued, so culled is 0 unless
@@ -198,6 +202,7 @@ public sealed partial class Renderer
                 continue;
 
             var run = span[start + runStart];
+            RecordScissor(run.Scissor);
             if (run.Material is { } material)
             {
                 _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, material.Pipeline);
@@ -221,10 +226,10 @@ public sealed partial class Renderer
                 );
             }
 
-            var set0 = run.Texture.Filter == TextureFilter.Nearest ? run.Texture.Set2DNearest : run.Texture.Set2DLinear;
+            var set0 = GetSet2D(run.Texture);
             if (run.Material is not null && run.Texture2 is { } second)
             {
-                var set1 = second.Filter == TextureFilter.Nearest ? second.Set2DNearest : second.Set2DLinear;
+                var set1 = GetSet2D(second);
                 _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _materialPipelineLayout, 0, [set0, set1], []);
             }
             else if (run.Material is not null)
@@ -245,7 +250,7 @@ public sealed partial class Renderer
     private static bool SameRun(in SpriteQueued a, in SpriteQueued b) =>
         ReferenceEquals(a.Texture, b.Texture) && a.Texture.Filter == b.Texture.Filter
         && ReferenceEquals(a.Material, b.Material) && ReferenceEquals(a.Texture2, b.Texture2)
-        && a.Sprite.Blend == b.Sprite.Blend;
+        && a.Sprite.Blend == b.Sprite.Blend && a.Scissor.Equals(b.Scissor);
 
     /// <summary>
     /// Builds the four screen-pixel corners and UV pair for one sprite: world (Y-up) →
@@ -357,7 +362,7 @@ public sealed partial class Renderer
         _allocator.DestroyBuffer(_spriteIndexBuffer, _spriteIndexAllocation);
         foreach (var pipeline in _spritePipelines)
             _device.DestroyPipeline(pipeline, null);
-        _device.DestroySampler(_texture2DLinearSampler, null);
-        _device.DestroySampler(_texture2DNearestSampler, null);
+        foreach (var sampler in _texture2DSamplers)
+            _device.DestroySampler(sampler, null);
     }
 }

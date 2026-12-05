@@ -510,6 +510,7 @@ public sealed partial class Renderer : IDisposable
         );
         _commandBuffer.SetViewport(0, [new VkViewport { Width = _extent.Width, Height = _extent.Height, MaxDepth = 1 }]);
         _commandBuffer.SetScissor(0, [new VkRect2D(_extent)]);
+        ResetScissorState();
 
         // The main (swapchain) rendering block is open from here to EndFrame unless a
         // BeginTarget/EndTarget pair temporarily takes over (RendererTarget.cs).
@@ -716,7 +717,8 @@ public sealed partial class Renderer : IDisposable
         VkPipelineStageFlags srcStage,
         VkPipelineStageFlags dstStage,
         VkAccessFlags srcAccess,
-        VkAccessFlags dstAccess
+        VkAccessFlags dstAccess,
+        int levelCount = 1
     )
     {
         var range = new VkImageSubresourceRange
@@ -724,7 +726,7 @@ public sealed partial class Renderer : IDisposable
             AspectMask = to == VkImageLayout.DepthStencilAttachmentOptimal || from == VkImageLayout.DepthStencilAttachmentOptimal
                 ? VkImageAspectFlags.DepthBit
                 : VkImageAspectFlags.ColorBit,
-            LevelCount = 1,
+            LevelCount = levelCount,
             LayerCount = 1,
         };
         commandBuffer.PipelineBarrier(

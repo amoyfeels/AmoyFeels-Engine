@@ -50,6 +50,7 @@ public sealed partial class Renderer
         public Material2D? Material;
         public Sprite2D Sprite;
         public int Sequence;
+        public ScissorRect Scissor;
         public bool IsQuad;
         public float2 C0;
         public float2 C1;
@@ -66,8 +67,7 @@ public sealed partial class Renderer
     private const int MaxSpritesPerFlush = 2048;
 
     private bool _sprite2DReady;
-    private VkSampler _texture2DLinearSampler;
-    private VkSampler _texture2DNearestSampler;
+    private readonly VkSampler[] _texture2DSamplers = new VkSampler[6];
     private readonly VkPipeline[] _spritePipelines = new VkPipeline[3];
     private VkBuffer _spriteVertexBuffer;
     private VmaAllocation _spriteVertexAllocation;
@@ -98,6 +98,19 @@ public sealed partial class Renderer
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         ArgumentNullException.ThrowIfNull(texture);
         texture.Filter = filter;
+    }
+
+    /// <summary>
+    /// Sets how <paramref name="texture"/> addresses UVs outside 0..1 in the 2D sprite path
+    /// (default <see cref="TextureWrap.ClampToEdge"/> — keep it for atlas textures).
+    /// Immediate and free; call any time outside a draw. Like <see cref="SetFilter"/>, this
+    /// is state only — the matching sampler set was preallocated at texture creation.
+    /// </summary>
+    public void SetWrap(Texture2D texture, TextureWrap wrap)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        ArgumentNullException.ThrowIfNull(texture);
+        texture.Wrap = wrap;
     }
 
     /// <summary>
@@ -160,7 +173,7 @@ public sealed partial class Renderer
                 $"2D projection orientation broken: top maps to NDC y {top.Y}, bottom to {bottom.Y} (expected -1 / +1).");
     }
 
-    /// <summary>Uploads RGBA8 pixels and allocates the two 2D descriptor sets for a texture.</summary>
+    /// <summary>Allocates one combined-image-sampler descriptor set for a texture + sampler pair.</summary>
     private VkDescriptorSet AllocateTextureSet(Texture2D texture, VkSampler sampler)
     {
         unsafe
@@ -186,42 +199,50 @@ public sealed partial class Renderer
         }
     }
 
+    /// <summary>Index of a texture's 2D descriptor set: (int)Wrap * 2 + (Filter == Nearest ? 1 : 0).</summary>
+    internal static int TextureSetIndex(Texture2D texture) =>
+        (int)texture.Wrap * 2 + (texture.Filter == TextureFilter.Nearest ? 1 : 0);
+
+    /// <summary>The preallocated 2D descriptor set for the texture's current filter and wrap.</summary>
+    internal VkDescriptorSet GetSet2D(Texture2D texture) => texture.Sets2D[TextureSetIndex(texture)];
+
+    private VkSampler Create2DSampler(VkFilter filter, VkSamplerAddressMode address) =>
+        _device.CreateSampler(
+            new VkSamplerCreateInfo
+            {
+                MagFilter = filter,
+                MinFilter = filter,
+                MipmapMode = filter == VkFilter.Nearest ? VkSamplerMipmapMode.Nearest : VkSamplerMipmapMode.Linear,
+                AddressModeU = address,
+                AddressModeV = address,
+                AddressModeW = address,
+                MinLod = 0f,
+                MaxLod = 16f,
+            },
+            null
+        );
+
     /// <summary>Creates the 2D samplers, batch buffers and the sprite pipeline. Called from the ctor.</summary>
     private void Init2DSupport()
     {
         unsafe
         {
-            // The 2D path samples with CLAMP addressing (atlas-safe edges): a sprite atlas's
-            // sub-rects must not wrap-bleed into the opposite edge. Two samplers = the two
-            // filters; SetFilter picks between the per-texture sets written for each.
-            _texture2DLinearSampler = _device.CreateSampler(
-                new VkSamplerCreateInfo
+            // The 2D path samples through one sampler per (filter, wrap) pair: CLAMP is the
+            // atlas-safe default (a sprite's sub-rect never wrap-bleeds into the opposite
+            // edge), REPEAT/MIRROR serve tiling. MaxLod is open on every sampler — a
+            // single-level view clamps sampling to level 0 exactly as before, while a
+            // mipmapped texture's view exposes its chain (see Texture2D.Mipmaps).
+            for (var wrap = 0; wrap < 3; wrap++)
+            {
+                var address = (TextureWrap)wrap switch
                 {
-                    MagFilter = VkFilter.Linear,
-                    MinFilter = VkFilter.Linear,
-                    MipmapMode = VkSamplerMipmapMode.Linear,
-                    AddressModeU = VkSamplerAddressMode.ClampToEdge,
-                    AddressModeV = VkSamplerAddressMode.ClampToEdge,
-                    AddressModeW = VkSamplerAddressMode.ClampToEdge,
-                    MinLod = 0f,
-                    MaxLod = 0f,
-                },
-                null
-            );
-            _texture2DNearestSampler = _device.CreateSampler(
-                new VkSamplerCreateInfo
-                {
-                    MagFilter = VkFilter.Nearest,
-                    MinFilter = VkFilter.Nearest,
-                    MipmapMode = VkSamplerMipmapMode.Nearest,
-                    AddressModeU = VkSamplerAddressMode.ClampToEdge,
-                    AddressModeV = VkSamplerAddressMode.ClampToEdge,
-                    AddressModeW = VkSamplerAddressMode.ClampToEdge,
-                    MinLod = 0f,
-                    MaxLod = 0f,
-                },
-                null
-            );
+                    TextureWrap.Repeat => VkSamplerAddressMode.Repeat,
+                    TextureWrap.Mirror => VkSamplerAddressMode.MirroredRepeat,
+                    _ => VkSamplerAddressMode.ClampToEdge,
+                };
+                _texture2DSamplers[wrap * 2 + 0] = Create2DSampler(VkFilter.Linear, address);
+                _texture2DSamplers[wrap * 2 + 1] = Create2DSampler(VkFilter.Nearest, address);
+            }
 
             // One batch chunk: MaxSpritesPerFlush quads (4 verts / 6 indices each), host-visible.
             var vertexBytes = MaxSpritesPerFlush * 4 * SpriteVertexStride;

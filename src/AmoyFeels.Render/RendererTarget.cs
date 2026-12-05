@@ -144,10 +144,11 @@ public sealed partial class Renderer
             null
         );
 
-        // Sampling sets: the 3D path set plus the two 2D filter sets (same as a texture's).
+        // Sampling sets: the 3D path set plus every (filter, wrap) 2D set — a target samples
+        // like any texture (the post-FX chain reads through these).
         target.Set = AllocateTextureSet(target, _textureSampler);
-        target.Set2DLinear = AllocateTextureSet(target, _texture2DLinearSampler);
-        target.Set2DNearest = AllocateTextureSet(target, _texture2DNearestSampler);
+        for (var i = 0; i < target.Sets2D.Length; i++)
+            target.Sets2D[i] = AllocateTextureSet(target, _texture2DSamplers[i]);
 
         _textures.Add(target);
         return target;
@@ -237,6 +238,7 @@ public sealed partial class Renderer
         );
         _commandBuffer.SetViewport(0, [new VkViewport { Width = target.Width, Height = target.Height, MaxDepth = 1 }]);
         _commandBuffer.SetScissor(0, [new VkRect2D(extent)]);
+        ResetScissorState();
 
         _targetOpen = target;
         _renderWidth = target.Width;
@@ -298,6 +300,7 @@ public sealed partial class Renderer
         );
         _commandBuffer.SetViewport(0, [new VkViewport { Width = _extent.Width, Height = _extent.Height, MaxDepth = 1 }]);
         _commandBuffer.SetScissor(0, [new VkRect2D(_extent)]);
+        ResetScissorState();
 
         _mainBlockOpen = true;
         _renderWidth = (int)_extent.Width;
@@ -491,7 +494,7 @@ public sealed partial class Renderer
         if (!_frameOpen) throw new InvalidOperationException("Post-FX passes must run between BeginFrame and EndFrame.");
         if (_frameSkipped) return;
 
-        var set = source.Filter == TextureFilter.Nearest ? source.Set2DNearest : source.Set2DLinear;
+        var set = GetSet2D(source);
         _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, pipeline);
         _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _pipelineLayout, 0, [set], []);
         _commandBuffer.PushConstants(
