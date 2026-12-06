@@ -14,6 +14,14 @@ namespace AmoyFeels.Render;
 /// Descriptors: set 0, binding 0 is one combined image sampler (see the textured shaders).
 /// Each texture owns one descriptor set from the renderer's pool; textures are destroyed
 /// with the renderer (see <see cref="Texture2D"/>).
+///
+/// COLOUR CONTRACT (identical on every conformant driver — KosmicKrisp and MoltenVK
+/// verified byte-identical): CPU pixels are logical RGBA8 and land in R8G8B8A8_UNORM
+/// images byte-for-byte, so an uploaded red draws red everywhere. Attachments use the
+/// surface format (B8G8R8A8_UNORM preferred at init), and readback swizzles per the
+/// target's actual format so captured bytes are always logical RGBA — "what the surface
+/// stores" with the byte order swizzled away, as documented on
+/// <see cref="Renderer.Readback"/>.
 /// </summary>
 public sealed partial class Renderer
 {
