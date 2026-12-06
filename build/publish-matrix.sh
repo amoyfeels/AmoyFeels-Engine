@@ -14,7 +14,7 @@
 # win-arm64 target) works when the arm64 toolset is installed; cross-OS does not.
 # The CI workflow therefore runs this script natively on each runner.
 #
-# Hardening: see Hardening.props + docs/customer/INSTALL.md. On macOS, binary
+# Hardening: see Hardening.props + docs/guides/INSTALL.md. On macOS, binary
 # signing/notarization is applied afterwards by make-app-bundle.sh when the APPLE_*
 # env vars are present (otherwise the artifact is unsigned + a warning is printed).
 set -e

@@ -11,4 +11,4 @@ dotnet run          # needs the .NET 10 SDK + the amoyfeels-sdk NuGet source reg
 Add engine packages as you need them: `dotnet add package AmoyFeels.Tilemaps`,
 `AmoyFeels.Physics2D`, `AmoyFeels.Audio`, … Full guides: <https://engine.amoyfeels.com>
 (or the `docs/` folder next to this one). Shipping hardened builds: see
-`docs/customer/INSTALL.md`.
+`docs/guides/INSTALL.md`.

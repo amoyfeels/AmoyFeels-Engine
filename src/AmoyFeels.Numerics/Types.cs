@@ -1,6 +1,6 @@
 // AmoyFeels.Numerics — the engine's OWN math vocabulary.
 //
-// THE BOUNDARY LAW (docs/customer/NO-BRUTAL.md): customer code speaks
+// THE BOUNDARY LAW (docs/guides/NO-BRUTAL.md): game code speaks
 // AmoyFeels.Numerics and never names Brutal. These types mirror the Brutal
 // layouts exactly (float fields in the same order), so raw byte casts to GPU
 // memory stay valid, and implicit conversions both ways let engine internals

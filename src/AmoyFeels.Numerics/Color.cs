@@ -1,12 +1,12 @@
 namespace AmoyFeels;
 
 /// <summary>
-/// A color in the surface vocabulary — the way customer code names a color
+/// A color in the surface vocabulary — the way game code names a color
 /// (never <c>float4</c> in a color role). Four floats 0..1 (red, green, blue,
 /// alpha), hex parsing and an honest <c>#RRGGBBAA</c> string form.
 /// </summary>
 /// <remarks>
-/// THE NAMING LAW (see docs/customer/ARCHITECTURE.md): <c>float2/float3/float4</c>
+/// THE NAMING LAW (see ARCHITECTURE.md): <c>float2/float3/float4</c>
 /// are math (lowercase names — the deliberate math-notation exception, HLSL and
 /// Unity.Mathematics heritage); <see cref="Color"/> is color. Only three presets
 /// ship (White, Black, Transparent) — games keep their own palettes game-side.

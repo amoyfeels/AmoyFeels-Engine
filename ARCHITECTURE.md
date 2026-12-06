@@ -95,8 +95,7 @@ the main thread exactly like the in-game console's (the marshal in `AmoyFeels.Ga
    *terminates the process* unless `NSMicrophoneUsageDescription`/`NSCameraUsageDescription`
    are in the app's `Info.plist`, and TCC grants follow the **code signature** (unsigned
    = ad-hoc identity; moving/replacing the binary can reset grants). See
-   [`docs/customer/PERMISSIONS.md`](docs/customer/PERMISSIONS.md) — this is customer-
-   facing documentation, not an implementation detail.
+   [`docs/guides/PERMISSIONS.md`](docs/guides/PERMISSIONS.md) — this is game-facing documentation, not an implementation detail.
 4. **Never report a commit hash without reading it back from `git log`.** A lane once
    closed out with a hash copied from inherited history instead of its own commit —
    self-reported, repaired, parent-verified. Verifying your own close-out is the step
@@ -176,7 +175,7 @@ and exists only for Apple silicon).
 
 ## Names — the surface vocabulary law (2026-12-06)
 
-The customer-facing vocabulary is small and deliberate; `build/assemblies.json`
+The game-facing vocabulary is small and deliberate; `build/assemblies.json`
 (assembly definitions) + `smoke/ArchitectureSmoke.cs` enforce it.
 
 - **One surface namespace: `AmoyFeels`.** Every public runtime type lives there —
@@ -188,7 +187,7 @@ The customer-facing vocabulary is small and deliberate; `build/assemblies.json`
   names are a **deliberate math-notation exception** to .NET PascalCase: HLSL and
   Unity.Mathematics heritage, universally read as "vector", and collision-free
   with `System.Numerics` under the flat namespace. Confirmed: never renamed.
-- **`Color`** — color. Never `float4` in customer code for a color; `Color`
+- **`Color`** — color. Never `float4` in game code for a color; `Color`
   converts implicitly both ways (so every `float4` color parameter accepts a
   `Color` with zero churn). Three presets only (White/Black/Transparent) —
   games keep their own palettes game-side.
@@ -312,7 +311,7 @@ slots + UI-driven VN choices, `AmoyFeels.Time` (GameClock/TimeSystem/
 FixedStepAccumulator — pause, slow-mo `time <scale>`, 0.08 s hit-stop on coin pickup),
 `AmoyFeels.CrashLog` (breadcrumbs, panic reports with catch path, unclean-shutdown
 detection), `AmoyFeels.Permissions` (macOS TCC seam: 8 kinds, real
-Accessibility/Screen/InputMonitoring + objc mic/camera query), customer pack
+Accessibility/Screen/InputMonitoring + objc mic/camera query), install pack
 (GETTING-STARTED, LICENSING-AND-ATTRIBUTION, SUPPORT-MATRIX, VERSIONING, PERMISSIONS).
 
 **Done in milestone 4 (the 2D pivot):** style-agnostic sprite renderer (Linear + Nearest

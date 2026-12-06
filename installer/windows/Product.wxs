@@ -8,7 +8,7 @@
   Feed registration is idempotent (feed-register*.cmd in feed/), user-scope for
   per-user installs and machine-wide (%ProgramData%\NuGet\Config) for ALLUSERS=1.
   Uninstall (msiexec /x) removes THIS version's sdk folder; the feed keeps other
-  versions' packages. See docs/customer/INSTALL.md.
+  versions' packages. See docs/guides/INSTALL.md.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="AmoyFeels SDK" Manufacturer="AmoyFeels" Version="$(var.Version)"

@@ -2,9 +2,9 @@
 
 ## Fixed direction (decided)
 
-**Product stack:** customer (game developers) → **AmoyFeels Engine** (our product —
+**Product stack:** game developers → **AmoyFeels Engine** (our product —
 renamed from code name `Anvil`; namespaces `AmoyFeels.*`) → BRUTAL framework (upstream
-`Ahwoo.Brutal.*`). The engine is a product with customers, not an internal tool —
+`Ahwoo.Brutal.*`). The engine is a product for game developers, not an internal tool —
 API stability, docs, licensing clarity and support boundaries all follow from that.
 
 - **Offline single-player games only.** No netcode, no multiplayer architecture,
@@ -63,7 +63,7 @@ API stability, docs, licensing clarity and support boundaries all follow from th
 
 None open on the engine direction. Business decisions (licence terms, package feed,
 support window) are tracked as `TODO(THE BUSINESS DECISION)` blocks in
-`ENGINE_LICENSE.md` and `docs/customer/`.
+`ENGINE_LICENSE.md` and `docs/guides/`.
 
 ## Milestone history
 
@@ -80,7 +80,7 @@ support window) are tracked as `TODO(THE BUSINESS DECISION)` blocks in
 - **M5** — Productised: rebrand to **AmoyFeels Engine**, `AmoyFeels.Save`, `AmoyFeels.UI`,
   menu/pause/save-load demo wiring, `AmoyFeels.Time` (clocks, hit-stop, fixed-step),
   `AmoyFeels.CrashLog` (panic/breadcrumbs/unclean-shutdown), `AmoyFeels.Permissions`
-  (macOS TCC seam), customer pack (getting started, licensing, support matrix,
+  (macOS TCC seam), install pack (getting started, licensing, support matrix,
   versioning, permissions guide).
 - **M6** — Basic engine complete: `AmoyFeels.Tilemaps` (layers, culled draw, run-merged
   collision, CSV/Tiled import), `AmoyFeels.Animate` (flipbooks, `YSort`),

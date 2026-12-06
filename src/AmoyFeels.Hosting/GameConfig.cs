@@ -19,7 +19,7 @@ public enum WindowMode
 /// <summary>
 /// Basic platform configuration for a game: window mode, window size and vsync.
 /// These are the ship defaults written on first run and editable afterwards —
-/// the file is the customer's settings surface, not the C# source.
+/// the file is the player's settings surface, not the C# source.
 /// </summary>
 public sealed class GameConfig
 {
@@ -50,7 +50,7 @@ public static class GameConfigStore
 
     /// <summary>
     /// Loads the config, layering the file over <paramref name="defaults"/>. A
-    /// missing file is written once (the defaults become the customer's file).
+    /// missing file is written once (the defaults become the player's file).
     /// </summary>
     public static GameConfig Load(string appName, GameConfig defaults, string? directory = null)
     {

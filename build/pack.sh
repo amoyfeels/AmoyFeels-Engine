@@ -4,7 +4,7 @@ set -e
 #
 #   ./build/pack.sh [VERSION] [OUT_DIR]
 #
-# VERSION defaults to $VERSION or 0.1.0-local (SemVer per docs/customer/VERSIONING.md;
+# VERSION defaults to $VERSION or 0.1.0-local (SemVer per docs/guides/VERSIONING.md;
 # pre-1.0, MINOR may break — see that file). OUT_DIR defaults to _nupkgs.
 #
 # Pack metadata is passed on the command line (no csproj edits): package ids default

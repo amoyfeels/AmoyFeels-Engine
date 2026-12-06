@@ -1,7 +1,7 @@
 # Versioning and Compatibility — AmoyFeels Engine
 
 > ⚠️ TODO(THE BUSINESS DECISION): this is the **proposed** policy. Confirm or adjust
-> before the first customer-facing release, then treat it as binding.
+> before the first public release, then treat it as binding.
 
 ## Semantic versioning
 
@@ -15,7 +15,7 @@ Every `AmoyFeels.*` package is versioned as `MAJOR.MINOR.PATCH`:
 
 **Pre-1.0 exception (honest):** while the engine is `0.x`, MINOR releases may contain
 breaking changes; the deprecation policy below still applies where practical. The
-first customer contract should target `1.0.0`.
+first public API contract should target `1.0.0`.
 
 ## What counts as public API
 

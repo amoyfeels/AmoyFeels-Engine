@@ -208,7 +208,7 @@ public sealed class UiContext
         _mouseWorld.X >= position.X && _mouseWorld.X <= position.X + size.X &&
         _mouseWorld.Y <= position.Y && _mouseWorld.Y >= position.Y - size.Y;
 
-    // ---- draw helpers: used by the built-in widgets; public so customers can build their own ----
+    // ---- draw helpers: used by the built-in widgets; public so games can build their own ----
 
     /// <summary>Draws a solid quad whose top-left is at <paramref name="position"/>.</summary>
     public void DrawQuad(float2 position, float2 size, float4 color) => _draw.Quad(position, size, color);

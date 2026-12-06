@@ -7,7 +7,7 @@ clients that send `Accept: text/markdown` (Caddy rewrite rule). /API.md is the
 whole public API in one fetch.
 
 Outputs (_site/):
-  index.md, articles/<GUIDE>.md, README.md, ARCHITECTURE.md, ROADMAP.md
+  index.md, guides/<GUIDE>.md, README.md, ARCHITECTURE.md, ROADMAP.md
   api/index.md, api/<Namespace>.md, api/<Type>.md   (1:1 with the HTML pages)
   API.md                                            (all-in-one)
 
@@ -94,18 +94,15 @@ def parse_types() -> tuple[dict, dict]:
 def fix_links(body: str, place: str) -> str:
     """Map repo-relative markdown links onto the published site paths."""
     subs = {
-        "root":     [(r"\]\(docs/customer/", "](articles/"),
-                     (r"\]\(docs/customer/", "](articles/"),
-                     (r"\]\(\.\./docs/customer/", "](articles/"),
+        "root":     [(r"\]\(docs/guides/", "](guides/"),
+                     (r"\]\(\.\./docs/guides/", "](guides/"),
                      (r"\]\(docfx/api/", "](api/"),
-                     (r"\]\(docfx/api/", "](api/"),
-                     (r"\]\(docfx/", "]("),
                      (r"\]\(docfx/", "](")],
-        "articles": [(r"\]\(\.\./docs/customer/", "]("),
-                     (r"\]\(docs/customer/", "]("),
+        "guides":   [(r"\]\(\.\./docs/guides/", "]("),
+                     (r"\]\(docs/guides/", "]("),
                      (r"\]\(\.\./docfx/api/", "](../api/"),
                      (r"\]\(\.\./docfx/", "](../")],
-        "index":    [(r"\]\(\.\./docs/customer/", "](articles/"),
+        "index":    [(r"\]\(\.\./docs/guides/", "](guides/"),
                      (r"\]\(\.\./docfx/api/", "](api/"),
                      (r"\]\(\.\./docfx/", "](")],
     }[place]
@@ -121,7 +118,7 @@ def copy_md(src: pathlib.Path, dest: pathlib.Path, place: str) -> None:
 NAV = ("> **AmoyFeels Engine** — a 2D game engine built on the "
        "[BRUTAL](https://github.com/ahwootech/BRUTAL) framework. "
        "[API index](index.md) · [entire API in one file](../API.md) · "
-       "[Getting Started](../articles/GETTING-STARTED.md)\n")
+       "[Getting Started](../guides/GETTING-STARTED.md)\n")
 
 NS_SET: set[str] = set()
 
@@ -206,7 +203,7 @@ def all_in_one(types: dict) -> str:
            "> entire public API in one fetch** — prefer it to paging. Per-type pages live at",
            "> their HTML twins' paths (`/api/<Type>.md`) and every URL also serves Markdown",
            "> to requests with `Accept: text/markdown`. New here? "
-           "[Getting Started](articles/GETTING-STARTED.md) · "
+           "[Getting Started](guides/GETTING-STARTED.md) · "
            "[API index](api/index.md) · [README](README.md).",
            "> Regenerate with `docfx/md-mirror.sh`.", ""]
     by_ns: dict[str, list[str]] = {}
@@ -239,12 +236,12 @@ def main() -> int:
         print("md-mirror: no XML docs found", file=sys.stderr)
         return 1
     (SITE / "api").mkdir(parents=True, exist_ok=True)
-    (SITE / "articles").mkdir(parents=True, exist_ok=True)
+    (SITE / "guides").mkdir(parents=True, exist_ok=True)
 
     # hand-written pages at the HTML pages' paths
     copy_md(ENGINE / "docfx" / "index.md", SITE / "index.md", "index")
-    for g in (ENGINE / "docs" / "customer").glob("*.md"):
-        copy_md(g, SITE / "articles" / g.name, "articles")
+    for g in (ENGINE / "docs" / "guides").glob("*.md"):
+        copy_md(g, SITE / "guides" / g.name, "guides")
     for name in ("README.md", "ARCHITECTURE.md", "ROADMAP.md"):
         copy_md(ENGINE / name, SITE / name, "root")
 
@@ -263,7 +260,7 @@ def main() -> int:
     index = ["# AmoyFeels Engine — API index", "", NAV, "",
              "All namespaces below. **Agents:** this page and every type page have Markdown",
              "twins at the same paths — append `.md` or send `Accept: text/markdown`.", "",
-             "New to the engine? [Getting Started](../articles/GETTING-STARTED.md) · "
+             "New to the engine? [Getting Started](../guides/GETTING-STARTED.md) · "
              "[README](../README.md) · [entire API in one file](../API.md).", "",
              "Namespaces:", ""]
     by_ns: dict[str, int] = {}
@@ -283,11 +280,11 @@ def main() -> int:
         "> the same path** — append `.md` or send `Accept: text/markdown`. The entire API is",
         "> one fetch: " + base + "/API.md (or /llms-full.txt for guides + API together).", "",
         "## Entry points", "",
-        f"- [Getting Started]({base}/articles/GETTING-STARTED.md) — build and run your first game",
+        f"- [Getting Started]({base}/guides/GETTING-STARTED.md) — build and run your first game",
         f"- [README]({base}/README.md) — what the engine is and its package list",
         f"- [API index]({base}/api/index.md) — every namespace",
         f"- [Entire API in one file]({base}/API.md)",
-        f"- [Support matrix]({base}/articles/SUPPORT-MATRIX.md) — platforms, art styles, limits",
+        f"- [Support matrix]({base}/guides/SUPPORT-MATRIX.md) — platforms, art styles, limits",
         "",
         "## Namespaces", "",
     ]
@@ -299,8 +296,8 @@ def main() -> int:
     llms.append("")
     final["llms.txt"] = "\n".join(llms)
     guides = []
-    for g in sorted((ENGINE / "docs" / "customer").glob("*.md")):
-        guides.append(fix_links(g.read_text(), "articles"))
+    for g in sorted((ENGINE / "docs" / "guides").glob("*.md")):
+        guides.append(fix_links(g.read_text(), "guides"))
     final["llms-full.txt"] = "\n\n".join(
         [fix_links((ENGINE / "README.md").read_text(), "root")] + guides +
         [final["API.md"]])

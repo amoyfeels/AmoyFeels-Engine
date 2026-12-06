@@ -1,6 +1,6 @@
-// AmoyFeels input vocabulary — the customer-facing key/button names.
+// AmoyFeels input vocabulary — the game-facing key/button names.
 //
-// THE BOUNDARY LAW (docs/customer/NO-BRUTAL.md): customer code names AmoyFeels
+// THE BOUNDARY LAW (docs/guides/NO-BRUTAL.md): game code names AmoyFeels
 // types only. The GlfwKey mapping lives here as ENGINE PLUMBING (internal), so
 // the GLFW dependency never appears in a public signature.
 namespace AmoyFeels;
@@ -38,7 +38,7 @@ public enum MouseButton
     Middle,
 }
 
-/// <summary>ENGINE PLUMBING — the GLFW seam. Internal: customers never see GlfwKey.</summary>
+/// <summary>ENGINE PLUMBING — the GLFW seam. Internal: game code never sees GlfwKey.</summary>
 internal static class KeyMap
 {
     internal static Brutal.GlfwApi.GlfwKey ToGlfw(Key key) => key switch

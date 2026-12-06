@@ -1,4 +1,4 @@
-// The customer-facing entry point: one vocabulary for "can my game use this?".
+// The game-facing entry point: one vocabulary for "can my game use this?".
 
 namespace AmoyFeels;
 

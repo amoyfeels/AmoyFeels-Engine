@@ -51,4 +51,4 @@ A mouse works everywhere too.
 `game_config.ini` — plain `key=value`, tolerant reads (a corrupt line keeps the
 default; a missing file is written from the game's ship defaults on first run).
 The game's C# constructor values are the *ship defaults*; the file is the
-customer's settings surface, not the source.
+player's settings surface, not the source.

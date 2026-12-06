@@ -10,6 +10,8 @@
           "AmoyFeels.Assets/**",
           "AmoyFeels.Physics/**",
           "AmoyFeels.Net/**",
+          "AmoyFeels.Generator/**",
+          "AmoyFeels.Generator.Tests/**",
           "**/bin/**",
           "**/obj/**"
         ]
@@ -23,8 +25,8 @@
   ],
   "build": {
     "content": [
-      { "src": "../docs/customer", "files": ["*.md"], "dest": "articles" },
-      { "files": ["articles/toc.yml", "api/**.yml", "api/index.md", "index.md", "toc.yml"] }
+      { "src": "../docs/guides", "files": ["*.md"], "dest": "guides" },
+      { "files": ["guides/toc.yml", "api/**.yml", "api/index.md", "index.md", "toc.yml"] }
     ],
     "dest": "../_site",
     "globalMetadata": {

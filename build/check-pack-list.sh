@@ -4,7 +4,7 @@
 # The PACKAGES allowlist in build/pack.sh has silently missed a new public
 # package TWICE (Pathfinding, GameLink) because docs and allowlist evolved
 # separately. This script makes that impossible to ship: it cross-checks the
-# allowlist against the documented public set in docs/customer/VERSIONING.md
+# allowlist against the documented public set in docs/guides/VERSIONING.md
 # and FAILS on any drift.
 #
 # Usage: ./build/check-pack-list.sh          (exit 0 = in sync, 1 = drift)
@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."   # repo root
 PACK=$(sed -n '/^PACKAGES=(/,/^)/p' build/pack.sh | grep -oE 'AmoyFeels\.[A-Za-z0-9]+' | sort -u)
 
 # 2. The documented public set (VERSIONING.md), minus the documented non-packages
-DOC=$(grep -oE 'AmoyFeels\.[A-Za-z0-9]+' docs/customer/VERSIONING.md | sort -u \
+DOC=$(grep -oE 'AmoyFeels\.[A-Za-z0-9]+' docs/guides/VERSIONING.md | sort -u \
       | grep -vE '^AmoyFeels\.(DemoGame|Panel|VulkanMac)$')
 
 # 3. Compare both ways

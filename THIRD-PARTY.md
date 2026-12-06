@@ -2,10 +2,10 @@
 
 AmoyFeels Engine redistributes third-party components. Their licences pass through
 to every game shipped with the engine and cannot be waived by AmoyFeels. This file
-carries the required attribution; the customer-facing shipping checklist (credits
+carries the required attribution; the shipping checklist (credits
 notice, BRUTAL logo before gameplay, `NOTICE.txt`, third-party `LICENSES/` notices)
 lives in
-[docs/customer/LICENSING-AND-ATTRIBUTION.md](docs/customer/LICENSING-AND-ATTRIBUTION.md).
+[docs/guides/LICENSING-AND-ATTRIBUTION.md](docs/guides/LICENSING-AND-ATTRIBUTION.md).
 
 ## BRUTAL game development framework
 
@@ -76,7 +76,7 @@ of the courts of New Zealand.
 The engine redistributes further third-party native components (FreeType, SDL3_mixer,
 Box2D, RakNet and their dependencies). Their licences continue to apply — see
 `LICENSES/` in shipped packages and the checklist in
-[docs/customer/LICENSING-AND-ATTRIBUTION.md](docs/customer/LICENSING-AND-ATTRIBUTION.md).
+[docs/guides/LICENSING-AND-ATTRIBUTION.md](docs/guides/LICENSING-AND-ATTRIBUTION.md).
 
 Per-library summary (texts in `native/licenses/` and inside the upstream
 `*.native` packages; game binaries carry these libraries beside the executable):

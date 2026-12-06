@@ -1,0 +1,20 @@
+- name: Getting Started
+  href: ../../docs/guides/GETTING-STARTED.md
+- name: Install
+  href: ../../docs/guides/INSTALL.md
+- name: No Program.cs
+  href: ../../docs/guides/NO-PROGRAM-CS.md
+- name: Plain Classes or ECS
+  href: ../../docs/guides/PLAIN-VS-ECS.md
+- name: Settings Screen
+  href: ../../docs/guides/SETTINGS-SCREEN.md
+- name: No Brutal (the boundary)
+  href: ../../docs/guides/NO-BRUTAL.md
+- name: Licensing and Attribution
+  href: ../../docs/guides/LICENSING-AND-ATTRIBUTION.md
+- name: Support Matrix
+  href: ../../docs/guides/SUPPORT-MATRIX.md
+- name: Versioning
+  href: ../../docs/guides/VERSIONING.md
+- name: Permissions
+  href: ../../docs/guides/PERMISSIONS.md

@@ -53,18 +53,18 @@ live stats.
 *Today's honest edges: "new project" = copy the starter (no `dotnet new` template yet); one
 music track at a time; Windows/Linux installer builds are CI-only until the release matrix runs.*
 
-Details: [Install & Ship](../docs/customer/INSTALL.md) · [Getting Started](../docs/customer/GETTING-STARTED.md)
+Details: [Install & Ship](../docs/guides/INSTALL.md) · [Getting Started](../docs/guides/GETTING-STARTED.md)
 
 
 | I want to... | Go to |
 |---|---|
-| Start my first game | [Getting Started](../docs/customer/GETTING-STARTED.md) |
-| Understand my licensing obligations | [Licensing and Attribution](../docs/customer/LICENSING-AND-ATTRIBUTION.md) |
-| Check platform / art-style support | [Support Matrix](../docs/customer/SUPPORT-MATRIX.md) |
-| Know the API stability rules | [Versioning](../docs/customer/VERSIONING.md) |
-| Handle OS permissions (macOS) | [Permissions](../docs/customer/PERMISSIONS.md) |
+| Start my first game | [Getting Started](../docs/guides/GETTING-STARTED.md) |
+| Understand my licensing obligations | [Licensing and Attribution](../docs/guides/LICENSING-AND-ATTRIBUTION.md) |
+| Check platform / art-style support | [Support Matrix](../docs/guides/SUPPORT-MATRIX.md) |
+| Know the API stability rules | [Versioning](../docs/guides/VERSIONING.md) |
+| Handle OS permissions (macOS) | [Permissions](../docs/guides/PERMISSIONS.md) |
 | Browse the API | [API Reference](api/index.md) |
 
-**Stack:** customer games → AmoyFeels Engine → BRUTAL framework. The engine absorbs the
+**Stack:** your games → AmoyFeels Engine → BRUTAL framework. The engine absorbs the
 framework's rough edges; your game ships with clear, documented attribution obligations
 (see the licensing guide).

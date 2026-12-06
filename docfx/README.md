@@ -1,7 +1,7 @@
 # AmoyFeels Engine — docs site (DocFX)
 
-Generates the static customer-facing site: **API reference from the `AmoyFeels.*` packages'
-XML doc comments** + the guides in `docs/customer/`, with client-side **lunr
+Generates the static developer-facing site: **API reference from the `AmoyFeels.*` packages'
+XML doc comments** + the guides in `docs/guides/`, with client-side **lunr
 full-text search**. The output is pure static files — deploy `_site/` anywhere.
 
 ## Build
@@ -23,9 +23,9 @@ python3 -m http.server -d ../_site 8080
 | Path | What |
 |---|---|
 | `dotnet-tools.json` | pinned docfx version (project-local tool manifest) |
-| `docfx.json` | metadata (18 public packages → `api/`) + build (customer guides → `articles/`) |
+| `docfx.json` | metadata (18 public packages → `api/`) + build (guides → `guides/`) |
 | `index.md` | site home |
-| `toc.yml`, `articles/toc.yml` | navigation (`api/toc.yml` is **generated** by `docfx metadata`) |
+| `toc.yml`, `guides/toc.yml` | navigation (`api/toc.yml` is **generated** by `docfx metadata`) |
 | `api/` | generated YAML metadata — gitignored, rebuilt every build |
 | `../_site/` | build output — gitignored |
 

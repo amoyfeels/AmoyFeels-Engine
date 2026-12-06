@@ -74,8 +74,8 @@ public sealed class AppWindow : IDisposable
     /// <summary>Content size in pixels.</summary>
     public int2 Size => _window.Size;
 
-    /// <summary>The underlying Brutal.Glfw window — ENGINE PLUMBING (internal): customers
-    /// never see the GLFW type (boundary law, docs/customer/NO-BRUTAL.md). Engine
+    /// <summary>The underlying Brutal.Glfw window — ENGINE PLUMBING (internal): game code
+    /// never sees the GLFW type (boundary law, docs/guides/NO-BRUTAL.md). Engine
     /// assemblies unwrap it via InternalsVisibleTo.</summary>
     internal GlfwWindow Native => _window;
 

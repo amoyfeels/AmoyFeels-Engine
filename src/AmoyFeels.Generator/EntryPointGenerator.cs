@@ -16,7 +16,7 @@ namespace AmoyFeels.Generator;
 ///
 /// Escape hatch: the moment the compilation has its own entry point (a hand-written
 /// <c>Program.cs</c>, top-level statements, or an explicit <c>/main</c>), generation
-/// stands down silently — the customer owns the entry.
+/// stands down silently — the game author owns the entry.
 ///
 /// Quiet by default: if the compilation does not even reference <c>AmoyFeels.Game</c>,
 /// the generator does nothing and says nothing. Deterministic: the same compilation

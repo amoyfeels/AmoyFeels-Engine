@@ -1,6 +1,6 @@
 # AmoyFeels SDK installers — platform-native packages
 
-Builders for the customer-facing SDK installers (what this is: a **developer kit** —
+Builders for the SDK installers (what this is: a **developer kit** —
 engine packages + starter + docs. Players install nothing; they run the game's
 hardened binary).
 
@@ -35,4 +35,4 @@ All of them call `stage-payload.sh` first — the single payload contract:
 - uninstall is **per-version** and ends with source-cleanup instructions when the
   last version goes away (`dotnet nuget remove source amoyfeels-local`).
 
-Full customer story (incl. multiple-projects policy): `docs/customer/INSTALL.md`.
+Full install story (incl. multiple-projects policy): `docs/guides/INSTALL.md`.

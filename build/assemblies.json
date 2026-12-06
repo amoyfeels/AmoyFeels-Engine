@@ -1,13 +1,13 @@
 {
   "_doc": "AmoyFeels assembly definitions (the asmdef analog). ONE source of truth for: family, shipping, and public namespaces. ENFORCED by smoke/ArchitectureSmoke.cs; the 'what ships' docs and build/pack.sh must agree with this file. LESS IS BETTER: families are few, rules are checkable.",
   "_families": {
-    "runtime": "the customer's world — ships inside games",
+    "runtime": "the game's world — ships inside games",
     "editor": "dev tooling — never ships; games may reference only as a dev-dependency (PrivateAssets)",
     "analyzer": "build-time codegen — never appears in runtime output",
     "example": "demos/proofs — never ships",
     "test": "verification — never ships"
   },
-  "_surface_rule": "PUBLIC types live in ONE namespace: AmoyFeels. Exactly two declared exceptions: AmoyFeels.UI (widgets) and AmoyFeels.Editor.* (dev tooling). AmoyFeels.Generator keeps its own analyzer namespace; examples/tests keep their own. INTERNAL types may use any namespace. ENFORCED by smoke/ArchitectureSmoke.cs (PHASE2_STRICT). The float2/float3/float4 lowercase names are the deliberate math-notation exception (HLSL/Unity.Mathematics heritage; collision-free with System.Numerics); Color is the color type — never float4 in customer code for colors.",
+  "_surface_rule": "PUBLIC types live in ONE namespace: AmoyFeels. Exactly two declared exceptions: AmoyFeels.UI (widgets) and AmoyFeels.Editor.* (dev tooling). AmoyFeels.Generator keeps its own analyzer namespace; examples/tests keep their own. INTERNAL types may use any namespace. ENFORCED by smoke/ArchitectureSmoke.cs (PHASE2_STRICT). The float2/float3/float4 lowercase names are the deliberate math-notation exception (HLSL/Unity.Mathematics heritage; collision-free with System.Numerics); Color is the color type — never float4 in game code for colors.",
   "projects": {
     "AmoyFeels.Core": {
       "family": "runtime",

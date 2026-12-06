@@ -4,7 +4,7 @@
     AmoyFeels.Generator — compile-time entry-point generation ("a game is a class,
     no Program.cs"). A Roslyn analyzer: netstandard2.0 by tooling contract, never
     referenced as a normal library (consumers wire it with OutputItemType="Analyzer",
-    see docs/customer/NO-PROGRAM-CS.md).
+    see docs/guides/NO-PROGRAM-CS.md).
   -->
   <PropertyGroup>
     <!-- analyzer projects are NEVER publish/AOT targets: the publish knobs are LOCAL

@@ -10,7 +10,7 @@
     (build/publish-matrix.sh wraps exactly this.) Normal dev builds are
     untouched — the gate below strips every property and item.
 
-    HONEST "applied vs not applicable" notes live in docs/customer/INSTALL.md.
+    HONEST "applied vs not applicable" notes live in docs/guides/INSTALL.md.
     Only claim a flag here if it actually reaches the toolchain; anything that
     would silently do nothing is left out on purpose.
 

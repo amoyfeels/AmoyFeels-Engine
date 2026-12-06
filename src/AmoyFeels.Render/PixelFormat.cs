@@ -1,7 +1,7 @@
 namespace AmoyFeels;
 
 /// <summary>
-/// Pixel formats the engine exposes to customers (the boundary vocabulary —
+/// Pixel formats the engine exposes to games (the boundary vocabulary —
 /// the underlying Vulkan format is engine plumbing and never appears in a
 /// public signature).
 /// </summary>

@@ -3,7 +3,7 @@
 #
 #   ./installer/stage-payload.sh <stage-dir> [version]
 #
-# CONTRACT (documented in docs/customer/INSTALL.md) — <stage-dir> receives:
+# CONTRACT (documented in docs/guides/INSTALL.md) — <stage-dir> receives:
 #   feed/*.nupkg   the local NuGet feed slice for THIS version (all 20 public
 #                  AmoyFeels.* packages). Installers MERGE these into the shared
 #                  feed/ folder additively — never deleting other versions' packages.
@@ -62,7 +62,7 @@ if [ -f _site/index.html ]; then
   cp -R _site/. "$DEST/sdk/docs/"
   rm -rf "$DEST/sdk/docs/.well-known"
 else
-  cp docs/customer/*.md README.md "$DEST/sdk/docs/"
+  cp docs/guides/*.md README.md "$DEST/sdk/docs/"
 fi
 [ -f "$DEST/sdk/docs/llms.txt" ] && echo "staged docs: full site incl. llms.txt" || echo "staged docs: markdown fallback"
 

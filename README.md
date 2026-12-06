@@ -6,12 +6,12 @@ visual novels (painted high-resolution art, text-heavy), top-down adventures, pi
 the [BRUTAL](../README.md) framework (`Ahwoo.Brutal.*` NuGet packages). (Code name: `Anvil`.)
 
 See `ROADMAP.md` for the decided direction, `ARCHITECTURE.md` for the design and the
-hard-won engineering lessons, and [`docs/customer/`](docs/customer/) for the
-customer-facing guides (start with
-[GETTING-STARTED](docs/customer/GETTING-STARTED.md), and read
-[LICENSING-AND-ATTRIBUTION](docs/customer/LICENSING-AND-ATTRIBUTION.md) before shipping).
+hard-won engineering lessons, and [`docs/guides/`](docs/guides/) for the
+guides for game developers (start with
+[GETTING-STARTED](docs/guides/GETTING-STARTED.md), and read
+[LICENSING-AND-ATTRIBUTION](docs/guides/LICENSING-AND-ATTRIBUTION.md) before shipping).
 **Install & ship** — prereqs, source/NuGet install, and hardened release builds for
-macOS arm64 · Windows x64/arm64 · Linux x64/arm64: [INSTALL](docs/customer/INSTALL.md).
+macOS arm64 · Windows x64/arm64 · Linux x64/arm64: [INSTALL](docs/guides/INSTALL.md).
 
 📚 **Documentation site:** <https://engine.amoyfeels.com> — guides and the full API
 reference. **Agents:** every page has a Markdown twin at the same path — append `.md`
@@ -147,15 +147,15 @@ Everything else (Stb, MeshOptimizer, Box2D, Jolt, Vulkan, GLFW, RakNet) is AOT-c
 BRUTAL's licence (MIT-based + attribution) applies to your shipped game: credits notice,
 BRUTAL logo before gameplay, ship `NOTICE.txt` (waivers available). The obligations are
 explained in plain language — with a shipping checklist — in
-[docs/customer/LICENSING-AND-ATTRIBUTION.md](docs/customer/LICENSING-AND-ATTRIBUTION.md).
-On macOS, also read [docs/customer/PERMISSIONS.md](docs/customer/PERMISSIONS.md) before
+[docs/guides/LICENSING-AND-ATTRIBUTION.md](docs/guides/LICENSING-AND-ATTRIBUTION.md).
+On macOS, also read [docs/guides/PERMISSIONS.md](docs/guides/PERMISSIONS.md) before
 you touch microphone/camera/user files.
 
 ## Layout
 
     
       README.md ARCHITECTURE.md ROADMAP.md ENGINE_LICENSE.md
-      docs/customer/       customer guides (getting started, licensing, support matrix,
+      docs/guides/       guides (getting started, licensing, support matrix,
                            versioning, permissions)
       src/AmoyFeels.*/     one package per folder (own .csproj, own NuGet pins)
       tools/AmoyFeels.Panel/  the panel host tool (REST/SSE, serves the UI)

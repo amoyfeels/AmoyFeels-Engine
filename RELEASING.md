@@ -10,7 +10,7 @@ human decision.**
 - Clean-ish tree on the release branch (`git status --porcelain` — untracked
   build outputs under `_publish _installer _nupkgs _release` are fine)
 - Version decided (pre-1.0 policy: `0.x` — public API may still change;
-  see `docs/customer/VERSIONING.md`)
+  see `docs/guides/VERSIONING.md`)
 - Today's release builds natively per OS (NativeAOT has no cross-OS
   compilation) — see step 4
 
@@ -125,7 +125,7 @@ RELRO/PIE. This raises the cost of reverse engineering substantially — it is
 3. Upload the `.nupkgs` to the NuGet feed (or keep the SDK installers as the
    distribution channel — the installers carry the feed)
 4. Verify from a clean machine: install the SDK package → copy starter →
-   `dotnet run` (the customer journey in `docs/customer/INSTALL.md`)
+   `dotnet run` (the game-author journey in `docs/guides/INSTALL.md`)
 
 ## Known CI-only items (tracked, not forgotten)
 

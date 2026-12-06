@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The customer-facing math vocabulary (boundary types). -->
+    <!-- The game-facing math vocabulary (boundary types). -->
     <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
   </ItemGroup>
 
