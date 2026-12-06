@@ -343,6 +343,157 @@ static Vel V(int id) => new() { X = id };
     Check(live, "span writes reach the world (Get<T> sees 2*id)");
 }
 
+// ---- 12) SoA spans: field-level pairing across mixed groups ----
+{
+    var w = new World();
+    w.UseSoa<SoaPos>(p => p.X, p => p.Y, (x, y) => new SoaPos { X = x, Y = y });
+    w.UseSoa<SoaVel>(v => v.X, v => v.Y, (x, y) => new SoaVel { X = x, Y = y });
+    Span<Entity> buf = stackalloc Entity[50];
+    w.CreateBulk(50, buf);
+    var both = 0;
+    for (var i = 0; i < 50; i++)
+    {
+        switch (i % 3)
+        {
+            case 0: // {SoaPos, SoaVel}
+                w.Add(buf[i], new SoaPos { X = buf[i].Id, Y = buf[i].Id * 2f });
+                w.Add(buf[i], new SoaVel { X = buf[i].Id, Y = buf[i].Id * 2f });
+                both++;
+                break;
+            case 1: // {SoaPos, SoaVel, Tag} — extra AoS component in the same group
+                w.Add(buf[i], new SoaPos { X = buf[i].Id, Y = buf[i].Id * 2f });
+                w.Add(buf[i], new SoaVel { X = buf[i].Id, Y = buf[i].Id * 2f });
+                w.Add(buf[i], new Tag { X = buf[i].Id });
+                both++;
+                break;
+            default: // {SoaPos} only
+                w.Add(buf[i], new SoaPos { X = buf[i].Id, Y = buf[i].Id * 2f });
+                break;
+        }
+    }
+
+    var seen = 0;
+    var identity = true;
+    foreach (var g in w.QuerySoa<SoaPos, SoaVel>())
+    {
+        var entities = g.First.Entities;
+        var px = g.First.X;
+        var py = g.First.Y;
+        var vx = g.Second.X;
+        var vy = g.Second.Y;
+        for (var i = 0; i < px.Length; i++)
+        {
+            seen++;
+            // field-level mis-pairing detector: X = id, Y = id*2 in EVERY field of BOTH
+            identity &= px[i] == entities[i].Id && py[i] == entities[i].Id * 2f
+                     && vx[i] == entities[i].Id && vy[i] == entities[i].Id * 2f;
+        }
+    }
+
+    Check(seen == both, $"SoA spans cover exactly the both-holders ({seen} == {both}, mixed AoS/SoA groups)");
+    Check(identity, "SoA field rows: X and Y always one entity (field-level lockstep)");
+}
+
+// ---- 13) SoA removal mid-iteration: fields move together under swap-remove ----
+{
+    var w = new World();
+    w.UseSoa<SoaPos>(p => p.X, p => p.Y, (x, y) => new SoaPos { X = x, Y = y });
+    w.UseSoa<SoaVel>(v => v.X, v => v.Y, (x, y) => new SoaVel { X = x, Y = y });
+    Span<Entity> buf = stackalloc Entity[30];
+    w.CreateBulk(30, buf);
+    for (var i = 0; i < 30; i++)
+    {
+        w.Add(buf[i], new SoaPos { X = buf[i].Id, Y = buf[i].Id * 2f });
+        w.Add(buf[i], new SoaVel { X = buf[i].Id, Y = buf[i].Id * 2f });
+    }
+
+    var seen = 0;
+    var identity = true;
+    foreach (var g in w.QuerySoa<SoaPos, SoaVel>())
+    {
+        var entities = g.First.Entities;
+        var px = g.First.X;
+        var py = g.First.Y;
+        var vx = g.Second.X;
+        var vy = g.Second.Y;
+        for (var i = 0; i < px.Length; i++)
+        {
+            seen++;
+            identity &= px[i] == entities[i].Id && py[i] == entities[i].Id * 2f
+                     && vx[i] == entities[i].Id && vy[i] == entities[i].Id * 2f;
+            if (seen == 3)
+                w.Remove<SoaVel>(buf[20]); // swap-remove moves BOTH field rows together
+        }
+    }
+
+    Check(identity, "SoA removal mid-walk: X/Y rows never split (lockstep swap-remove)");
+    Check(seen is >= 28 and <= 30, $"SoA removal mid-walk: sane visit count ({seen})");
+}
+
+// ---- 14) SoA migration mid-iteration + map-through Set/TryGet + Get refusal ----
+{
+    var w = new World();
+    w.UseSoa<SoaPos>(p => p.X, p => p.Y, (x, y) => new SoaPos { X = x, Y = y });
+    w.UseSoa<SoaVel>(v => v.X, v => v.Y, (x, y) => new SoaVel { X = x, Y = y });
+    Span<Entity> buf = stackalloc Entity[24];
+    w.CreateBulk(24, buf);
+    for (var i = 0; i < 24; i++)
+    {
+        w.Add(buf[i], new SoaPos { X = buf[i].Id, Y = buf[i].Id * 2f });
+        w.Add(buf[i], new SoaVel { X = buf[i].Id, Y = buf[i].Id * 2f });
+    }
+
+    var seen = 0;
+    var identity = true;
+    foreach (var g in w.QuerySoa<SoaPos, SoaVel>())
+    {
+        var entities = g.First.Entities;
+        var px = g.First.X;
+        var py = g.First.Y;
+        for (var i = 0; i < px.Length; i++)
+        {
+            seen++;
+            identity &= px[i] == entities[i].Id && py[i] == entities[i].Id * 2f;
+            if (seen == 2)
+                w.Add(buf[10], new Tag { X = buf[10].Id }); // migrate mid-walk
+        }
+    }
+
+    Check(identity, "SoA migration mid-walk: field rows stay single-entity");
+    Check(seen is >= 23 and <= 25, $"SoA migration mid-walk: visit wobble in range ({seen})");
+
+    // map-through: Set writes fields, TryGet materializes them
+    w.Set(buf[0], new SoaPos { X = 7f, Y = 9f });
+    var got = w.TryGet<SoaPos>(buf[0], out var mapped);
+    Check(got && mapped.X == 7f && mapped.Y == 9f, "SoA Set/TryGet map through the accessors");
+
+    // Get<T> refuses loudly (a ref needs contiguous bytes — split storage has none)
+    var refused = false;
+    try
+    {
+        _ = w.Get<SoaPos>(buf[0]);
+    }
+    catch (InvalidOperationException)
+    {
+        refused = true;
+    }
+
+    Check(refused, "SoA Get<T> refuses loudly (guides to TryGet/QuerySoa — no silent trap)");
+
+    // query guards: wrong query shape for the storage kind
+    var guarded = false;
+    try
+    {
+        _ = w.Query<SoaPos, SoaVel>();
+    }
+    catch (InvalidOperationException)
+    {
+        guarded = true;
+    }
+
+    Check(guarded, "Query<T1,T2> refuses SoA-split types (guides to QuerySoa)");
+}
+
 if (failures > 0)
 {
     Console.WriteLine($"EcsQuerySmoke FAIL ({failures} checks)");
@@ -355,3 +506,5 @@ Console.WriteLine("EcsQuerySmoke OK");
 struct Pos { public float X; }
 struct Vel { public float X; }
 struct Tag { public float X; }
+struct SoaPos { public float X; public float Y; }
+struct SoaVel { public float X; public float Y; }

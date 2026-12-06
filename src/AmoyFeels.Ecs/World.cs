@@ -29,6 +29,9 @@ public sealed class World
     /// <summary>Largest component-type key seen + 1 — sizes group column maps.</summary>
     private int _keyCap = 16;
 
+    // SoA configurations indexed by component-type key (null = plain AoS column).
+    private object?[] _soaConfigs = new object?[16];
+
     public World()
     {
         _empty = new Group([], _keyCap);
@@ -86,21 +89,40 @@ public sealed class World
             return;
         }
 
+        if (group.Columns[key] is SoaColumn<T> soaOverwrite)
+        {
+            soaOverwrite.Scatter(row, value); // Set semantics on split storage
+            return;
+        }
+
         // signature grows: migrate the row into the wider group
         var target = FindOrCreateGroup(group, key, add: true);
         EnsureColumn<T>(target, key); // before AddRow: the row machinery clears/ensures it
         var newRow = target.AddRow(entity);
         CopyRow(group, row, target, newRow, skipKey: -1);
-        ((GroupColumn<T>)target.Columns[key]!).Items[newRow] = value;
+        if (target.Columns[key] is SoaColumn<T> soa)
+            soa.Scatter(newRow, value);
+        else
+            ((GroupColumn<T>)target.Columns[key]!).Items[newRow] = value;
         FinishMigration(entity.Id, group, row, target, newRow);
     }
 
     /// <summary>Ref to the live component. Throws if the entity lacks the component.</summary>
+    /// <summary>
+    /// Ref to the live component. Throws if the entity lacks the component. For
+    /// SoA-split components (<see cref="UseSoa{T}"/>) a live ref does not exist —
+    /// split storage keeps X/Y in separate arrays, so there are no contiguous bytes
+    /// to reference; use <see cref="TryGet{T}"/> (maps through) or the spans from
+    /// <see cref="QuerySoa{T1, T2}"/>.
+    /// </summary>
     public ref T Get<T>(Entity entity) where T : struct
     {
         RequireAlive(entity);
         var group = GroupOf(entity.Id);
         var key = KeyOf<T>();
+        if (group.Columns[key] is SoaColumn<T>)
+            throw new InvalidOperationException(
+                $"{typeof(T).Name} is SoA-split — no single ref exists; use TryGet (maps through) or QuerySoa<T1,T2> spans.");
         if (group.Columns[key] is not GroupColumn<T> column)
             throw new InvalidOperationException("Entity does not have this component.");
         return ref column.Items[_row[entity.Id] - 1];
@@ -111,10 +133,19 @@ public sealed class World
         value = default;
         if (!IsAlive(entity))
             return false;
-        if (GroupOf(entity.Id).Columns[KeyOf<T>()] is not GroupColumn<T> column)
-            return false;
-        value = column.Items[_row[entity.Id] - 1];
-        return true;
+        if (GroupOf(entity.Id).Columns[KeyOf<T>()] is GroupColumn<T> column)
+        {
+            value = column.Items[_row[entity.Id] - 1];
+            return true;
+        }
+
+        if (GroupOf(entity.Id).Columns[KeyOf<T>()] is SoaColumn<T> soa)
+        {
+            value = soa.Materialize(_row[entity.Id] - 1); // maps through the accessors
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Adds the component, or overwrites it if present.</summary>
@@ -161,6 +192,39 @@ public sealed class World
     }
 
     /// <summary>
+    /// Splits component <typeparamref name="T"/> into field-level SoA storage (X[] and
+    /// Y[] in separate contiguous arrays — SIMD-ready). Call ONCE per type, before the
+    /// first component of that type is added. The accessors compile per type at the
+    /// call site (zero reflection, zero boxing, NativeAOT-safe):
+    /// <code>
+    /// world.UseSoa&lt;Position&gt;(p =&gt; p.X, p =&gt; p.Y, (x, y) =&gt; new Position { X = x, Y = y });
+    /// </code>
+    /// Reads and writes map through (<see cref="TryGet{T}"/>/<see cref="Set{T}"/>);
+    /// <see cref="Get{T}"/> refuses (a ref needs the value's contiguous bytes — split
+    /// storage has none); hot loops use <see cref="QuerySoa{T1, T2}"/>.
+    /// </summary>
+    public void UseSoa<T>(Func<T, float> getX, Func<T, float> getY, Func<float, float, T> make)
+        where T : struct
+    {
+        ArgumentNullException.ThrowIfNull(getX);
+        ArgumentNullException.ThrowIfNull(getY);
+        ArgumentNullException.ThrowIfNull(make);
+        var key = KeyOf<T>();
+        if (_soaConfigs[key] is not null)
+            throw new InvalidOperationException($"SoA accessors for {typeof(T).Name} are already configured.");
+        for (var g = 0; g < _groups.Count; g++)
+        {
+            if (_groups[g].HasKey(key))
+                throw new InvalidOperationException(
+                    $"UseSoa must run before any component of {typeof(T).Name} exists.");
+        }
+
+        if (key >= _soaConfigs.Length)
+            Array.Resize(ref _soaConfigs, Math.Max(key + 1, _soaConfigs.Length * 2));
+        _soaConfigs[key] = new SoaConfig<T>(getX, getY, make);
+    }
+
+    /// <summary>
     /// Pair query: every entity holding BOTH <typeparamref name="T1"/> and
     /// <typeparamref name="T2"/>, as live component pairs. Zero allocation. Within
     /// each group the two columns are row-aligned by construction (lockstep dense
@@ -173,7 +237,43 @@ public sealed class World
     public QueryPairs<T1, T2> Query<T1, T2>()
         where T1 : struct
         where T2 : struct
-        => new(this, KeyOf<T1>(), KeyOf<T2>());
+    {
+        var key1 = KeyOf<T1>();
+        var key2 = KeyOf<T2>();
+        if (_soaConfigs[key1] is not null || _soaConfigs[key2] is not null)
+            throw new InvalidOperationException(
+                $"Query<T1,T2> cannot pair SoA-split components — use QuerySoa<T1,T2>() for field spans.");
+        return new QueryPairs<T1, T2>(this, key1, key2);
+    }
+
+    /// <summary>
+    /// SoA span query: the deepest DOD hot loop — per-FIELD contiguous arrays
+    /// (X[] and Y[] separately, SIMD-friendly) for every group holding both
+    /// components. Both types must be split first via <see cref="UseSoa{T}"/>.
+    /// <code>
+    /// foreach (var g in world.QuerySoa&lt;Position, Velocity&gt;())
+    /// {
+    ///     var px = g.First.X;  var py = g.First.Y;
+    ///     var vx = g.Second.X; var vy = g.Second.Y;
+    ///     for (var i = 0; i &lt; px.Length; i++)
+    ///     {
+    ///         px[i] += vx[i] * dt;
+    ///         py[i] += vy[i] * dt;
+    ///     }
+    /// }
+    /// </code>
+    /// </summary>
+    public SoaQuery<T1, T2> QuerySoa<T1, T2>()
+        where T1 : struct
+        where T2 : struct
+    {
+        var key1 = KeyOf<T1>();
+        var key2 = KeyOf<T2>();
+        if (_soaConfigs[key1] is null || _soaConfigs[key2] is null)
+            throw new InvalidOperationException(
+                $"QuerySoa<T1,T2> needs both components SoA-split first — call UseSoa<T>(...) for each.");
+        return new SoaQuery<T1, T2>(this, key1, key2);
+    }
 
     /// <summary>
     /// Span query: the hot-loop shape — every group holding BOTH components, as
@@ -246,8 +346,11 @@ public sealed class World
 
     private void EnsureColumn<T>(Group group, int key) where T : struct
     {
-        if (group.Columns[key] is null)
-            group.Columns[key] = new GroupColumn<T>();
+        if (group.Columns[key] is not null)
+            return;
+        group.Columns[key] = _soaConfigs[key] is SoaConfig<T> soa
+            ? new SoaColumn<T>(soa)
+            : new GroupColumn<T>();
     }
 
     /// <summary>

@@ -30,6 +30,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using AmoyFeels;
 
 var failures = 0;
@@ -188,6 +189,97 @@ for (var li = 0; li < ladder.Length; li++)
     Require(visitsD == framesTimesN,
         $"aligned spans {n:N0}: visited {framesTimesN:N0} entity-updates ({n:N0} x {Frames})");
 
+    // ---------- Model E: field-level SoA (x[]/y[] split — the deepest DOD form) ----------
+    GC.Collect();
+    var swE = Stopwatch.StartNew();
+    var worldE = new World();
+    worldE.UseSoa<SoaPos>(p => p.X, p => p.Y, (x, y) => new SoaPos { X = x, Y = y });
+    worldE.UseSoa<SoaVel>(v => v.X, v => v.Y, (x, y) => new SoaVel { X = x, Y = y });
+    var entitiesE = new Entity[n];
+    worldE.CreateBulk(n, entitiesE);
+    var soaPosBulk = new SoaPos[n];
+    var soaVelBulk = new SoaVel[n];
+    for (var i = 0; i < n; i++)
+    {
+        soaPosBulk[i] = new SoaPos { X = Px(i), Y = Py(i) };
+        soaVelBulk[i] = new SoaVel { X = Vx(i), Y = Vy(i) };
+    }
+
+    worldE.AddBulk(new ReadOnlySpan<Entity>(entitiesE), soaPosBulk);
+    worldE.AddBulk(new ReadOnlySpan<Entity>(entitiesE), soaVelBulk);
+    swE.Stop();
+    var setupE = swE.Elapsed.TotalMilliseconds;
+
+    long visitsE = 0;
+    var gameE = new BenchGame("BenchSoa", () =>
+    {
+        foreach (var g in worldE.QuerySoa<SoaPos, SoaVel>())
+        {
+            var px = g.First.X;
+            var py = g.First.Y;
+            var vx = g.Second.X;
+            var vy = g.Second.Y;
+            for (var i = 0; i < px.Length; i++)
+            {
+                px[i] += vx[i] * Dt;
+                py[i] += vy[i] * Dt;
+            }
+
+            visitsE += px.Length;
+        }
+    });
+    gameE.RunFrames(Frames, Dt);
+    Require(gameE.Ticks == Frames, $"SoA spans {n:N0}: ran exactly {Frames} Update frames");
+    Require(visitsE == framesTimesN,
+        $"SoA spans {n:N0}: visited {framesTimesN:N0} entity-updates ({n:N0} x {Frames})");
+
+    // ---------- Model E2: the same SoA loop in SIMD lanes (Vector<float>) ----------
+    GC.Collect();
+    var swE2 = Stopwatch.StartNew();
+    var worldE2 = new World();
+    worldE2.UseSoa<SoaPos>(p => p.X, p => p.Y, (x, y) => new SoaPos { X = x, Y = y });
+    worldE2.UseSoa<SoaVel>(v => v.X, v => v.Y, (x, y) => new SoaVel { X = x, Y = y });
+    var entitiesE2 = new Entity[n];
+    worldE2.CreateBulk(n, entitiesE2);
+    worldE2.AddBulk(new ReadOnlySpan<Entity>(entitiesE2), soaPosBulk);
+    worldE2.AddBulk(new ReadOnlySpan<Entity>(entitiesE2), soaVelBulk);
+    swE2.Stop();
+    var setupE2 = swE2.Elapsed.TotalMilliseconds;
+
+    long visitsE2 = 0;
+    var gameE2 = new BenchGame("BenchSoaSimd", () =>
+    {
+        var lanes = Vector<float>.Count;
+        var vdt = new Vector<float>(Dt);
+        foreach (var g in worldE2.QuerySoa<SoaPos, SoaVel>())
+        {
+            var px = g.First.X;
+            var py = g.First.Y;
+            var vx = g.Second.X;
+            var vy = g.Second.Y;
+            var i = 0;
+            for (; i + lanes <= px.Length; i += lanes)
+            {
+                var p = new Vector<float>(px.Slice(i, lanes)) + new Vector<float>(vx.Slice(i, lanes)) * vdt;
+                p.CopyTo(px.Slice(i, lanes));
+                var q = new Vector<float>(py.Slice(i, lanes)) + new Vector<float>(vy.Slice(i, lanes)) * vdt;
+                q.CopyTo(py.Slice(i, lanes));
+            }
+
+            for (; i < px.Length; i++)
+            {
+                px[i] += vx[i] * Dt;
+                py[i] += vy[i] * Dt;
+            }
+
+            visitsE2 += px.Length;
+        }
+    });
+    gameE2.RunFrames(Frames, Dt);
+    Require(gameE2.Ticks == Frames, $"SoA SIMD {n:N0}: ran exactly {Frames} Update frames");
+    Require(visitsE2 == framesTimesN,
+        $"SoA SIMD {n:N0}: visited {framesTimesN:N0} entity-updates ({n:N0} x {Frames})");
+
     // ---------- correctness: identical math, identical results ----------
     var samples = n >= 3 ? new[] { 0, n / 2, n - 1 } : new[] { 0 };
     double worstRel = 0;
@@ -206,6 +298,15 @@ for (var li = 0; li < ladder.Length; li++)
         ref var pd = ref worldD.Get<Pos>(entitiesD[s]);
         Require(pa.X == pd.X && pa.Y == pd.Y,
             $"sample {s:N0}: plain and aligned final positions are bit-identical ({pa.X}, {pa.Y})");
+        var pe = worldE.TryGet<SoaPos>(entitiesE[s], out var soaPos);
+        Require(pe && pa.X == soaPos.X && pa.Y == soaPos.Y,
+            $"sample {s:N0}: plain and SoA final positions are bit-identical ({pa.X}, {pa.Y})");
+        worldE2.TryGet<SoaPos>(entitiesE2[s], out var soaPos2);
+        // SIMD lanes may fuse multiply-add (1-ulp drift vs scalar) — documented tolerance
+        var simdRel = Math.Max(Math.Abs(pa.X - soaPos2.X), Math.Abs(pa.Y - soaPos2.Y))
+                    / Math.Max(1.0f, Math.Max(MathF.Abs(pa.X), MathF.Abs(pa.Y)));
+        Require(simdRel < 1e-5,
+            $"sample {s:N0}: SIMD final positions agree with plain within 1e-5 (rel {simdRel:e2} — FMA tolerance)");
         var rel = Math.Max(Math.Abs(pa.X - ex), Math.Abs(pa.Y - ey))
                 / Math.Max(1.0f, Math.Max(MathF.Abs(ex), MathF.Abs(ey)));
         worstRel = Math.Max(worstRel, rel);
@@ -221,6 +322,10 @@ for (var li = 0; li < ladder.Length; li++)
     rows.Add(("C Query", n, setupC, msC, msC > 0 ? 1000.0 / msC : 0, msC > 0 ? n * 1000.0 / msC : 0));
     var msD = gameD.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
     rows.Add(("D aligned", n, setupD, msD, msD > 0 ? 1000.0 / msD : 0, msD > 0 ? n * 1000.0 / msD : 0));
+    var msE = gameE.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
+    rows.Add(("E SoA", n, setupE, msE, msE > 0 ? 1000.0 / msE : 0, msE > 0 ? n * 1000.0 / msE : 0));
+    var msE2 = gameE2.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
+    rows.Add(("E2 SIMD", n, setupE2, msE2, msE2 > 0 ? 1000.0 / msE2 : 0, msE2 > 0 ? n * 1000.0 / msE2 : 0));
 }
 
 // ---- determinism: the smallest N twice, positions must be identical -------
@@ -350,7 +455,7 @@ for (var li = 0; li < ladder.Length; li++)
 // ---- the scorecard --------------------------------------------------------
 
 Console.WriteLine();
-Console.WriteLine("=== SCORECARD: plain (A) vs ECS Get (B) vs ECS Query (C) vs ECS aligned (D) — model tick only, 60 frames ===");
+Console.WriteLine("=== SCORECARD: plain (A) vs ECS Get (B) vs ECS Query (C) vs ECS aligned (D) vs SoA (E) vs SoA SIMD (E2) — model tick only, 60 frames ===");
 Console.WriteLine(Inv($"{"model",-8} {"entities",10} {"setup ms",10} {"ms/frame",10} {"FPS",10} {"updates/s",14}"));
 foreach (var r in rows)
     Console.WriteLine(Inv($"{r.Model,-8} {r.N,10:N0} {r.SetupMs,10:F2} {r.MsPerFrame,10:F3} {r.Fps,10:F0} {r.UpdatesPerSec,14:N0}"));
@@ -370,7 +475,7 @@ static (int N60, int N120) Sustained(
 }
 
 Console.WriteLine();
-foreach (var model in new[] { "A plain", "B ECS", "C Query", "D aligned" })
+foreach (var model in new[] { "A plain", "B ECS", "C Query", "D aligned", "E SoA", "E2 SIMD" })
 {
     var (n60, n120) = Sustained(rows, model);
     var peak = rows.Where(r => r.Model == model).Max(r => r.UpdatesPerSec);
@@ -385,6 +490,20 @@ foreach (var n in ladder)
     var d = rows.First(r => r.Model == "D aligned" && r.N == n);
     var ratio = d.UpdatesPerSec / a.UpdatesPerSec;
     Console.WriteLine(Inv($"  {n,8:N0}:  D/A = {ratio:F2}  {(ratio >= 1.0 ? "WIN" : $"SHORTFALL x{1.0 / ratio:F2}")}"));
+}
+
+Console.WriteLine();
+Console.WriteLine("verdict — E SoA vs D aligned, and vs A plain:");
+foreach (var n in ladder)
+{
+    var a = rows.First(r => r.Model == "A plain" && r.N == n);
+    var d = rows.First(r => r.Model == "D aligned" && r.N == n);
+    var e = rows.First(r => r.Model == "E SoA" && r.N == n);
+    var e2 = rows.First(r => r.Model == "E2 SIMD" && r.N == n);
+    var ed = e.UpdatesPerSec / d.UpdatesPerSec;
+    var ea = e.UpdatesPerSec / a.UpdatesPerSec;
+    var e2a = e2.UpdatesPerSec / a.UpdatesPerSec;
+    Console.WriteLine(Inv($"  {n,8:N0}:  E/D = {ed:F2} {(ed >= 1.0 ? "WIN" : $"x{1.0 / ed:F2} behind")} | E/A = {ea:F2} {(ea >= 1.0 ? "WIN" : $"x{1.0 / ea:F2} behind")} | E2/A = {e2a:F2} {(e2a >= 1.0 ? "WIN" : $"x{1.0 / e2a:F2} behind")}"));
 }
 
 Console.WriteLine();
@@ -410,6 +529,10 @@ sealed class Mover
 // Model B: component bags for the ECS.
 struct Pos { public float X; public float Y; }
 struct Vel { public float X; public float Y; }
+
+// Model E/E2: field-split SoA components (X[] and Y[] live in separate arrays).
+struct SoaPos { public float X; public float Y; }
+struct SoaVel { public float X; public float Y; }
 
 // The ECS mover: same arithmetic as the plain loop, one field at a time.
 sealed class MoveSystem(float dt, int capacity) : ISystem
