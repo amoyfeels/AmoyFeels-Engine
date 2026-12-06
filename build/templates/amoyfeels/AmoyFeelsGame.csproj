@@ -14,6 +14,10 @@
     <!-- The entry point is GENERATED from the single Game subclass — no Program.cs.
          Ships as an analyzer package (analyzers/dotnet/cs) — plain reference is enough. -->
     <PackageReference Include="AmoyFeels.Generator" Version="__VERSION__" PrivateAssets="all" />
+    <!-- The macOS Vulkan runtime (loader + KosmicKrisp) ships with the game so
+         plain `dotnet run` works — loaded by the engine's boot. Other platforms
+         have native Vulkan and need nothing. -->
+    <PackageReference Include="AmoyFeels.VulkanMac" Version="__VERSION__" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
   </ItemGroup>
 
 </Project>

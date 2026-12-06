@@ -79,6 +79,11 @@ public abstract class Game : IDisposable
                 Vsync = true,
             });
 
+            // The Vulkan runtime must exist before any window/surface: find the
+            // shipped KosmicKrisp runtime and preload the loader (dotnet run works
+            // out of the box — no env recipe). No-op off macOS / when overridden.
+            VulkanBootstrap.EnsureLoaded();
+
             game._window = new AppWindow(
                 game._title,
                 new int2(game._config.Width, game._config.Height),
