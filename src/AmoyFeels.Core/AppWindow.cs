@@ -155,6 +155,16 @@ public sealed class AppWindow : IDisposable
         _isFullscreen = enable;
     }
 
+    /// <summary>Sets the window content size in pixels (windowed mode; a no-op while
+    /// borderless-fullscreen). GLFW rule: main thread only. The saved windowed size
+    /// follows, so leaving fullscreen restores to this size.</summary>
+    public void SetSize(int2 size)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _window.Size = size;
+        _windowedSize = size;
+    }
+
     /// <summary>Sets the mouse cursor shape (cached; the default shape restores the
     /// system cursor). Call when hover state over interactive regions changes.</summary>
     public void SetCursor(CursorShape shape)

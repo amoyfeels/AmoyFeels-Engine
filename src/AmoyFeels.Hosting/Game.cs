@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using AmoyFeels.Numerics;
 using AmoyFeels.Render;
+using AmoyFeels.Text;
 using AmoyFeels.Time;
+using AmoyFeels.UI;
 
 namespace AmoyFeels;
 
@@ -34,6 +36,8 @@ public abstract class Game : IDisposable
     private AppWindow? _window;
     private Renderer? _renderer;
     private GameConfig _config = new();
+    private SettingsScreen? _settings;
+    private FontAtlas? _font;
     private bool _initialized;
     private int _frame;
 
@@ -142,6 +146,16 @@ public abstract class Game : IDisposable
     /// <summary>The active platform config (window mode, size, vsync).</summary>
     protected GameConfig Config => _config;
 
+    /// <summary>
+    /// The engine's player settings screen — the whole integration is one line:
+    /// <code>if (Input.Pressed(Key.P)) Settings.Toggle();</code>
+    /// The loop drives it (update + draw as an overlay over the game's Draw output)
+    /// whenever <see cref="SettingsScreen.Visible"/>; while it is open the game's
+    /// Update keeps running — check <see cref="SettingsScreen.Visible"/> to pause
+    /// gameplay. Created on first access (safe at Update time; never mid-frame).
+    /// </summary>
+    public SettingsScreen Settings => _settings ??= CreateSettingsScreen();
+
     /// <summary>Called once, after the window, renderer and settings are ready.</summary>
     protected virtual void Initialize()
     {
@@ -163,6 +177,15 @@ public abstract class Game : IDisposable
     {
     }
 
+    /// <summary>
+    /// Called once per frame AFTER the game's <see cref="Draw"/> and the settings
+    /// overlay — the frame's last word: debug HUDs, capture triggers, anything that
+    /// must sit over everything else.
+    /// </summary>
+    protected virtual void DrawOverlay()
+    {
+    }
+
     /// <summary>Game teardown, called on the way out.</summary>
     public virtual void Dispose()
     {
@@ -178,6 +201,37 @@ public abstract class Game : IDisposable
             return;
         _initialized = true;
         Initialize();
+    }
+
+    private SettingsScreen CreateSettingsScreen()
+    {
+        // Headless runs have no renderer: a no-op draw keeps the API uniform.
+        if (_renderer is not { } renderer)
+            return new SettingsScreen(new UiContext(NullDraw.Instance), _title, _config);
+
+        // Textures may not be created inside an open frame — this runs before any.
+        _font ??= new FontAtlas(SystemFont.FindSystemFont() ?? string.Empty, 16);
+        return new SettingsScreen(new UiContext(renderer, _font), _title, _config, ApplySettings);
+    }
+
+    private void ApplySettings(GameConfig config)
+    {
+        if (_window is not { } window)
+            return;
+        window.SetFullscreen(config.WindowMode == WindowMode.BorderlessFullscreen);
+        if (config.WindowMode == WindowMode.Windowed)
+            window.SetSize(new int2(config.Width, config.Height));
+        _renderer?.SetVsync(config.Vsync);
+    }
+
+    /// <summary>No-op UI backend for headless runs (the screen stays toggleable).</summary>
+    private sealed class NullDraw : IUiDraw
+    {
+        public static readonly NullDraw Instance = new();
+        public void Quad(float2 position, float2 size, float4 color) { }
+        public void Text(string text, float2 topLeft, float maxWidth, float4 color) { }
+        public void Textured(Texture2D texture, float2 position, float2 size, float4 color, float2 uvMin, float2 uvMax) { }
+        public float2 MeasureText(string text, float maxWidth) => new(0f, 0f);
     }
 
     private void Frame(float realDelta)
@@ -198,6 +252,22 @@ public abstract class Game : IDisposable
         {
             renderer.BeginFrame(float4x4.Identity, float4x4.Identity); // 2D default
             Draw();
+            if (_settings is { Visible: true } screen && _window is { } win)
+            {
+                // The overlay lives in its own 2D block AFTER the game's draw — the
+                // game's output sits under it (the settings-screen contract).
+                var fb = win.FramebufferSize;
+                var cam = new OrthoCamera2D
+                {
+                    Position = new float2(fb.X * 0.5f, fb.Y * 0.5f),
+                    ViewSize = new float2(fb.X, fb.Y),
+                    Zoom = 1f,
+                };
+                renderer.Begin2D(cam);
+                screen.Frame(cam, Input.Hub, fb);
+                renderer.End2D();
+            }
+            DrawOverlay();
             renderer.EndFrame();
         }
         else
