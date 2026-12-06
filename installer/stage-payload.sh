@@ -36,7 +36,7 @@ echo "staged feed slice: $(ls "$DEST/feed"/*.nupkg | wc -l | tr -d ' ') packages
 
 # (b) starter project, versions substituted
 mkdir -p "$DEST/sdk/starter"
-cp installer/starter/AmoyFeelsStarter.csproj installer/starter/Program.cs \
+cp installer/starter/AmoyFeelsStarter.csproj installer/starter/AmoyFeelsStarterGame.cs \
    installer/starter/README.md "$DEST/sdk/starter/"
 sed "s/__VERSION__/$VERSION/g" installer/starter/AmoyFeelsStarter.csproj > "$DEST/sdk/starter/.csproj.tmp"
 mv "$DEST/sdk/starter/.csproj.tmp" "$DEST/sdk/starter/AmoyFeelsStarter.csproj"
