@@ -7,6 +7,7 @@
     <ProjectReference Include="../AmoyFeels.Core/AmoyFeels.Core.csproj" />
     <ProjectReference Include="../AmoyFeels.Time/AmoyFeels.Time.csproj" />
     <ProjectReference Include="../AmoyFeels.Input/AmoyFeels.Input.csproj" />
+    <ProjectReference Include="../AmoyFeels.Audio/AmoyFeels.Audio.csproj" />
     <ProjectReference Include="../AmoyFeels.Render/AmoyFeels.Render.csproj" />
     <ProjectReference Include="../AmoyFeels.UI/AmoyFeels.UI.csproj" />
     <ProjectReference Include="../AmoyFeels.Text/AmoyFeels.Text.csproj" />

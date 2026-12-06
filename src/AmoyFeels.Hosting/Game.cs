@@ -110,6 +110,7 @@ public abstract class Game : IDisposable
         finally
         {
             game.Dispose();
+            game._audio?.Dispose();
             game._renderer?.Dispose();
             game._window?.Dispose();
         }
@@ -144,6 +145,17 @@ public abstract class Game : IDisposable
 
     /// <summary>Input: held state and one-press-one-action edges.</summary>
     protected GameInput Input { get; } = new();
+
+    Audio? _audio;
+
+    /// <summary>
+    /// The mixer — the gain authority for this game's audio: <see cref="Audio.Master"/>
+    /// is the base, <see cref="Audio.CreateBus"/> hangs the game's own buses under it,
+    /// and every <see cref="Audio.Play"/> lands on one of them. Created on first access;
+    /// a machine without an output device runs silently (the tree still behaves exactly
+    /// the same — headless-friendly).
+    /// </summary>
+    protected Audio Audio => _audio ??= new Audio();
 
     /// <summary>The active platform config (window mode, size, vsync).</summary>
     protected GameConfig Config => _config;
@@ -241,6 +253,7 @@ public abstract class Game : IDisposable
         _window?.PollEvents();
         Input.Poll();
         Housekeeping?.Invoke();
+        _audio?.Update(realDelta);   // duck rules follow playback (harmless when silent)
         Time.Tick(realDelta);
         _fixed.Advance(Gameplay, FixedUpdate);
         Update(new TimeInfo

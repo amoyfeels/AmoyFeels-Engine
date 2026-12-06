@@ -5,41 +5,38 @@
  * (intended to be audible on the speakers), positions the listener, round-trips a
  * synthesised 16-bit mono PCM WAV through LoadWav, stops everything and disposes.
  * If no audio device exists, prints the message and exits 0 with SKIPPED.
- * (M7-2: regression target for the bus-system changes in AudioPlayer.)
+ * (The bus system lives in MixerSmoke — this is the voice channel.)
  */
 #:project ../src/AmoyFeels.Audio/AmoyFeels.Audio.csproj
 
 using System.Buffers.Binary;
 using AmoyFeels;
 
-AudioPlayer player;
-try
+var mixer = new Audio();
+if (mixer.Silent)
 {
-    player = new AudioPlayer();
-}
-catch (InvalidOperationException ex)
-{
-    Console.WriteLine(ex.Message);
     Console.WriteLine("AudioSmoke SKIPPED (no device)");
     return;
 }
 
-using (player)
+using (mixer)
 {
+    var player = mixer.Voices!;
+    var sfx = mixer.CreateBus("sfx");
     var beep = player.LoadTone(440, 0.4f);
     player.SetListener(new float3(0, 0, 0), new float3(0, 0, -1));
-    player.Play(beep);
+    player.Play(beep, 1f, sfx);
     Console.WriteLine("Playing 440 Hz beep (0.4 s)...");
     Thread.Sleep(700);
 
     var wavSound = player.LoadWav(MakeWav(880, 0.2f));
-    player.Play(wavSound, 0.8f);
+    player.Play(wavSound, 0.8f, sfx);
     Console.WriteLine("Playing 880 Hz WAV beep (0.2 s)...");
     Thread.Sleep(500);
 
     player.StopAll();
     var third = player.LoadTone(220, 0.1f);
-    player.Play(third);
+    player.Play(third, 1f, sfx);
     Thread.Sleep(250);
 }
 

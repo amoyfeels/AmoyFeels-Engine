@@ -47,8 +47,8 @@ sealed class Game : IDisposable
     ConsoleWindow? _console;
     InputHub? _hub;
     ActionMap? _map;
+    AmoyFeels.Audio? _mixer;
     AmoyFeels.AudioPlayer? _audio;
-    AmoyFeels.AudioBusses? _busses;
     AmoyFeels.MusicPlayer? _music;
     string? _musicDir;
     string? _currentMusic;
@@ -137,17 +137,22 @@ sealed class Game : IDisposable
 
         _renderer = new Renderer(_window);
 
-        // Audio is optional: a machine without an output device still runs the game.
-        try
+        // Audio is optional: a machine without an output device still runs the game
+        // (the mixer's tree behaves identically — playback is simply silent).
+        _mixer = new AmoyFeels.Audio();
+        var musicBus = _mixer.CreateBus("music");
+        _mixer.CreateBus("sfx");
+        _mixer.CreateBus("ui");
+        _audio = _mixer.Voices;
+        _audio?.SetListener(new float3(0, 0, 0), new float3(0, 0, -1));
+        _music = _mixer.Music;
+        if (_music is not null)
         {
-            _busses = new AmoyFeels.AudioBusses();
-            _audio = new AmoyFeels.AudioPlayer(_busses);
-            _audio.SetListener(new float3(0, 0, 0), new float3(0, 0, -1));
             try
             {
-                // M7-2: music shares the SFX player's bus table. Two procedural 2 s loops
+                // M7-2: music rides the mixer's "music" bus. Two procedural 2 s loops
                 // are generated once at startup (./music/*.wav).
-                _music = new AmoyFeels.MusicPlayer(_busses);
+                _music.Target = musicBus;
                 _musicDir = Path.Combine(Environment.CurrentDirectory, "music");
                 Directory.CreateDirectory(_musicDir);
                 File.WriteAllBytes(Path.Combine(_musicDir, "calm.wav"), Art.MusicWav("calm"));
@@ -160,9 +165,9 @@ sealed class Game : IDisposable
                 Log.Warn($"music disabled: {me.Message}");
             }
         }
-        catch (Exception e)
+        else
         {
-            Log.Warn($"audio disabled: {e.Message}");
+            Log.Warn("music disabled: no SDL_mixer device");
         }
 
         // The overlay owns the ImGui context + Vulkan backend; the console draws through it.
@@ -183,8 +188,8 @@ sealed class Game : IDisposable
         // Scenes share hub/map/audio. Both prove opposite ends of the style spectrum.
         var fontPath = SystemFont.FindSystemFont()
             ?? throw new InvalidOperationException("No system font found for AmoyFeels.");
-        _vn = new SceneVn(_renderer, _hub, _map, _audio, fontPath);
-        _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, fontPath, _gameplay!, _ui!);
+        _vn = new SceneVn(_renderer, _hub, _map, _audio, fontPath, _mixer?.FindBus("ui"));
+        _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, _mixer?.FindBus("sfx"), fontPath, _gameplay!, _ui!);
         _stress = new SceneStress(_renderer, _hub, _map, _time!.Real);
 
         // Save games: ./saves/slot-N.asav. Registry keys are registration ORDER —
@@ -1034,8 +1039,9 @@ sealed class Game : IDisposable
     /// <summary>Volume verb body (console + GameLink share it). Returns the printed line.</summary>
     string VolumeCore(string bus, string value)
     {
-        if (!TryParseBus(bus, out var b))
-            return "volume: unknown bus (use master, music, sfx or ui)";
+        var b = _mixer?.FindBus(bus);
+        if (b is null)
+            return "volume: unknown bus (the demo ships master, music, sfx, ui)";
 
         // Culture-safe parse (the terminal's own float parsing is culture-sensitive upstream).
         if (!float.TryParse(value, System.Globalization.NumberStyles.Float,
@@ -1043,8 +1049,7 @@ sealed class Game : IDisposable
             return $"volume: cannot parse '{value}' (use e.g. volume music 0.5)";
 
         v = Math.Clamp(v, 0f, 1f);
-        _audio?.SetBusVolume(b, v);
-        _music?.SetBusVolume(b, v);
+        b.Gain = v;   // the tree reaches every live voice and the music channel
         return string.Create(CultureInfo.InvariantCulture, $"volume: {bus.ToLowerInvariant()} = {v:F1}");
     }
 
@@ -1110,18 +1115,6 @@ sealed class Game : IDisposable
     static float ParseFloatArg(string[] args, int index, float fallback) =>
         args.Length > index && float.TryParse(args[index], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
-    static bool TryParseBus(string name, out AmoyFeels.AudioBus bus)
-    {
-        switch (name.ToLowerInvariant())
-        {
-            case "master": bus = AmoyFeels.AudioBus.Master; return true;
-            case "music": bus = AmoyFeels.AudioBus.Music; return true;
-            case "sfx": bus = AmoyFeels.AudioBus.Sfx; return true;
-            case "ui": bus = AmoyFeels.AudioBus.Ui; return true;
-            default: bus = default; return false;
-        }
-    }
-
     void PlayMusicTrack(string kind, float fadeSeconds)
     {
         if (_music is null || _musicDir is null)
@@ -1149,10 +1142,10 @@ sealed class Game : IDisposable
         Console.WriteLine("audio: probe start");
         _console!.Submit("volume sfx 0.5");
         _console.Submit("music calm");
-        var sfxBus = _audio?.GetBusVolume(AmoyFeels.AudioBus.Sfx) ?? -1f;
-        var musicBus = _music?.GetBusVolume(AmoyFeels.AudioBus.Music) ?? -1f;
+        var sfxBus = _mixer?.FindBus("sfx")?.Gain ?? -1f;
+        var musicBus = _mixer?.FindBus("music")?.Gain ?? -1f;
         var playing = _music?.IsPlaying ?? false;
-        var effective = _audio?.EffectiveGain(1f, AmoyFeels.AudioBus.Sfx) ?? -1f;
+        var effective = _mixer?.FindBus("sfx") is { } sb ? _audio?.EffectiveGain(1f, sb) ?? -1f : -1f;
         Console.WriteLine($"audio: music {(playing ? "playing (loop)" : "NOT playing")}, sfx bus {sfxBus:F1}, music bus {musicBus:F1}");
         var ok = playing
             && Math.Abs(sfxBus - 0.5f) < 1e-4

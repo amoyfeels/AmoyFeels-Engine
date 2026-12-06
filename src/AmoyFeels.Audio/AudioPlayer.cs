@@ -6,6 +6,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Brutal.OpenAlApi;
+using Brutal.OpenAlApi.Params;
 
 using AmoyFeels;
 namespace AmoyFeels;
@@ -30,17 +31,14 @@ public sealed class AudioPlayer : IDisposable
     readonly List<AlBuffer> _buffers = [];
     readonly AlSource[] _sources = new AlSource[SourcePoolSize];
     int _nextSource;
-    readonly AudioBusses _busses;
     readonly float[] _sourceBase = new float[SourcePoolSize];
-    readonly AudioBus[] _sourceBus = new AudioBus[SourcePoolSize];
+    readonly Bus[] _sourceBus = new Bus[SourcePoolSize];
     bool _disposed;
 
     /// <summary>Opens the default output device and makes its context current.</summary>
-    /// <param name="busses">Shared volume table; pass the same instance to <see cref="MusicPlayer"/>.</param>
     /// <exception cref="InvalidOperationException">No audio device is available.</exception>
-    public AudioPlayer(AudioBusses? busses = null)
+    public AudioPlayer()
     {
-        _busses = busses ?? new AudioBusses();
         try
         {
             _device = Alc.OpenDevice();
@@ -134,11 +132,13 @@ public sealed class AudioPlayer : IDisposable
         return Upload(alFormat, data, sampleRate);
     }
 
-    /// <summary>Fire-and-forget playback on the next pooled source (steals the slot if busy).</summary>
+    /// <summary>Fire-and-forget playback on the next pooled source (the pool steals the
+    /// oldest slot when busy).</summary>
     /// <param name="sound">The loaded sound.</param>
     /// <param name="volume">Per-play volume 0..1 (clamped).</param>
-    /// <param name="bus">Mixing bus; effective gain = volume × bus × master.</param>
-    public void Play(SoundHandle sound, float volume = 1f, AudioBus bus = AudioBus.Sfx)
+    /// <param name="bus">Mixing bus; effective gain = volume × the bus's chain to master.</param>
+    /// <param name="pitch">Playback pitch multiplier (clamped 0.01..4).</param>
+    public void Play(SoundHandle sound, float volume = 1f, Bus? bus = null, float pitch = 1f)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -147,13 +147,14 @@ public sealed class AudioPlayer : IDisposable
         _nextSource = (_nextSource + 1) % _sources.Length;
 
         _sourceBase[slot] = Math.Clamp(volume, 0f, 1f);
-        _sourceBus[slot] = bus;
+        _sourceBus[slot] = bus ?? throw new ArgumentNullException(nameof(bus), "AmoyFeels.Audio: Play needs a bus (the mixer's tree is the gain authority).");
 
         if (source.State == AlSourceState.Playing)
             source.Stop();
 
         source.Buffer = GetBuffer(sound);
-        source.Gain = _busses.Effective(_sourceBase[slot], bus);
+        source.Gain = EffectiveGain(_sourceBase[slot], _sourceBus[slot]);
+        source.Set(AlSourcef.Pitch, Math.Clamp(pitch, 0.01f, 4f));
         source.Play();
     }
 
@@ -184,31 +185,48 @@ public sealed class AudioPlayer : IDisposable
                 source.Stop();
     }
 
-    /// <summary>
-    /// Sets a shared bus volume (clamped 0..1) and re-applies gains to sources that are
-    /// currently playing — a running sound ducks live when a bus turns down.
-    /// </summary>
-    public void SetBusVolume(AudioBus bus, float volume)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        _busses.SetVolume(bus, volume);
-        RefreshSourceGains();
-    }
+    /// <summary>The exact gain <see cref="Play"/> applies: baseVolume × the bus's
+    /// effective gain (chain to master; mute/solo/duck honoured). Verification seam.</summary>
+    public float EffectiveGain(float baseVolume, Bus bus) => Math.Clamp(baseVolume, 0f, 1f) * bus.EffectiveGain;
 
-    /// <summary>Gets a bus volume (0..1).</summary>
-    public float GetBusVolume(AudioBus bus) => _busses.GetVolume(bus);
-
-    /// <summary>The exact gain <see cref="Play"/> applies: baseVolume × bus × master (verification seam).</summary>
-    public float EffectiveGain(float baseVolume, AudioBus bus) => _busses.Effective(baseVolume, bus);
-
-    /// <summary>The shared volume table — pass the same instance to <see cref="MusicPlayer"/>.</summary>
-    public AudioBusses Busses => _busses;
-
-    void RefreshSourceGains()
+    /// <summary>Re-applies gains to playing voices — the mixer calls this when the tree
+    /// changes; a running sound ducks live when a bus turns down.</summary>
+    public void RefreshSourceGains()
     {
         for (var i = 0; i < _sources.Length; i++)
             if (_sources[i].State == AlSourceState.Playing)
-                _sources[i].Gain = _busses.Effective(_sourceBase[i], _sourceBus[i]);
+                _sources[i].Gain = EffectiveGain(_sourceBase[i], _sourceBus[i]);
+    }
+
+    /// <summary>True when any playing voice sits on <paramref name="bus"/> or under it —
+    /// the duck rules' activity probe.</summary>
+    public bool AnyPlayingUnder(Bus bus)
+    {
+        for (var i = 0; i < _sources.Length; i++)
+            if (_sources[i].State == AlSourceState.Playing && _sourceBus[i].IsUnder(bus))
+                return true;
+        return false;
+    }
+
+    /// <summary>The live backend gain of a pooled voice slot — the verification seam:
+    /// what the hardware actually received (asserts that tree changes reach playing
+    /// voices, not just the cached numbers).</summary>
+    public float SourceGain(int slot) => _sources[Math.Clamp(slot, 0, _sources.Length - 1)].Gain;
+
+    /// <summary>Uploads already-decoded linear PCM as a playable sound. The packed
+    /// format follows the engine convention (channels &lt;&lt; 8) | bits — see Sound.</summary>
+    public SoundHandle UploadDecoded(byte[] pcm, int packedFormat, int sampleRate)
+    {
+        ArgumentNullException.ThrowIfNull(pcm);
+        var alFormat = packedFormat switch
+        {
+            0x108 => AlFormat.Mono8,
+            0x110 => AlFormat.Mono16,
+            0x208 => AlFormat.Stereo8,
+            0x210 => AlFormat.Stereo16,
+            _ => throw new NotSupportedException($"AmoyFeels.Audio: unsupported PCM layout (packed format {packedFormat})."),
+        };
+        return Upload(alFormat, pcm, sampleRate);
     }
 
     public void Dispose()

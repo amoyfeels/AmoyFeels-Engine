@@ -27,6 +27,13 @@ sealed class SceneVn : IDemoScene
     readonly UiList _choiceList;
     readonly AmoyFeels.AudioPlayer? _audio;
     readonly AmoyFeels.SoundHandle _blip;
+    readonly AmoyFeels.Bus? _bus;
+
+    void PlayBlip()
+    {
+        if (_audio is not null && _bus is not null)
+            _audio.Play(_blip, 1f, _bus);
+    }
 
     readonly OrthoCamera2D _camera = new()
     {
@@ -50,12 +57,13 @@ sealed class SceneVn : IDemoScene
     string _ending = "";
     int _shownChoiceCount;
 
-    public SceneVn(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.AudioPlayer? audio, string fontPath)
+    public SceneVn(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.AudioPlayer? audio, string fontPath, AmoyFeels.Bus? bus = null)
     {
         _renderer = renderer;
         _hub = hub;
         _map = map;
         _audio = audio;
+        _bus = bus;
         _blip = audio is null ? default : audio.LoadTone(880, 0.06f, 0.3f);
 
         // Large, smooth text: Linear filtering is the whole point of this scene.
@@ -102,7 +110,7 @@ sealed class SceneVn : IDemoScene
         _choiceList.OnActivated += index =>
         {
             SelectChoice(index);
-            _audio?.Play(_blip);
+            PlayBlip();
         };
     }
 
@@ -136,7 +144,7 @@ sealed class SceneVn : IDemoScene
             if (_map.IsPressed("ui_accept"))
             {
                 Enter();
-                _audio?.Play(_blip);
+                PlayBlip();
             }
 
             return;
@@ -242,7 +250,7 @@ sealed class SceneVn : IDemoScene
     {
         if (_runner.Advance() && _graph.TryGet(_currentNodeId, out var node) && node.NextNodeId is { } next)
             _currentNodeId = next;
-        _audio?.Play(_blip);
+        PlayBlip();
     }
 
     void SelectChoice(int index)

@@ -2,7 +2,7 @@
  * MusicSmoke
  *
  * Smoke test for the M7-2 audio upgrade: volume busses + music playback (loops, fades).
- * Part 1 (pure, always runs): AudioBusses math and the MusicPlayer.FadeGain seam.
+ * Part 1 (pure, always runs): mixer tree math and the MusicPlayer.FadeGain seam.
  * Part 2 (device): loops a short synthesised WAV through MusicPlayer, drives the fade
  * state machine from Update deltas (seconds), and checks pause/resume, bus gains,
  * looping past the clip length, fade-out stop and the fade-out-then-play transition.
@@ -34,18 +34,19 @@ void Check(bool ok, string name)
 
 // ---- Part 1: bus math + fade seam (no device needed) ----
 
-var busses = new AudioBusses();
-Check(Math.Abs(busses.Effective(1f, AudioBus.Sfx) - 1f) < 1e-6, "bus: default effective gain is 1.0");
-busses.SetVolume(AudioBus.Sfx, 0.5f);
-Check(Math.Abs(busses.Effective(1f, AudioBus.Sfx) - 0.5f) < 1e-6, "bus: sfx 0.5 -> effective 0.5");
-busses.SetVolume(AudioBus.Master, 0.5f);
-Check(Math.Abs(busses.Effective(1f, AudioBus.Sfx) - 0.25f) < 1e-6, "bus: sfx 0.5 x master 0.5 -> 0.25");
-busses.SetVolume(AudioBus.Sfx, 2f);
-Check(Math.Abs(busses.GetVolume(AudioBus.Sfx) - 1f) < 1e-6, "bus: volume clamps at 1");
-busses.SetVolume(AudioBus.Sfx, -1f);
-Check(Math.Abs(busses.GetVolume(AudioBus.Sfx) - 0f) < 1e-6, "bus: volume clamps at 0");
-busses.SetVolume(AudioBus.Sfx, 0.5f);
-busses.SetVolume(AudioBus.Master, 1f);
+var mixer = new Audio();
+var sfx = mixer.CreateBus("sfx");
+Check(Math.Abs(sfx.EffectiveGain - 1f) < 1e-6, "bus: default effective gain is 1.0");
+sfx.Gain = 0.5f;
+Check(Math.Abs(sfx.EffectiveGain - 0.5f) < 1e-6, "bus: sfx 0.5 -> effective 0.5");
+mixer.Master.Gain = 0.5f;
+Check(Math.Abs(sfx.EffectiveGain - 0.25f) < 1e-6, "bus: sfx 0.5 x master 0.5 -> 0.25");
+sfx.Gain = 2f;
+Check(Math.Abs(sfx.Gain - 1f) < 1e-6, "bus: volume clamps at 1");
+sfx.Gain = -1f;
+Check(Math.Abs(sfx.Gain - 0f) < 1e-6, "bus: volume clamps at 0");
+sfx.Gain = 0.5f;
+mixer.Master.Gain = 1f;
 
 Check(Math.Abs(MusicPlayer.FadeGain(0f, 1f, 0.5f, 1f) - 0.5f) < 1e-6, "fade: in at half = 0.5");
 Check(Math.Abs(MusicPlayer.FadeGain(1f, 0f, 0.25f, 1f) - 0.75f) < 1e-6, "fade: out at quarter = 0.75");
@@ -72,17 +73,13 @@ var wavPath = Path.Combine(Path.GetTempPath(), $"amoyfeels-music-smoke-{Guid.New
 File.WriteAllBytes(wavPath, MakeWav(440f, 0.5f));
 
 MusicPlayer music;
-try
+if (mixer.Music is null)
 {
-    music = new MusicPlayer(busses);
-}
-catch (InvalidOperationException ex)
-{
-    Console.WriteLine(ex.Message);
     Console.WriteLine("MusicSmoke SKIPPED (no device)");
     File.Delete(wavPath);
     return;
 }
+music = mixer.Music;
 
 using (music)
 {
@@ -95,11 +92,11 @@ using (music)
     music.Update(0.2f);
     Check(Math.Abs(music.EffectiveGain() - 1f) < 1e-6, "music: fade-in complete, gain 1.0");
 
-    // Bus gains reach music through the shared table.
-    music.SetBusVolume(AudioBus.Music, 0.5f);
-    Check(Math.Abs(music.EffectiveGain() - 0.5f) < 1e-6, "music: music bus 0.5 -> gain 0.5");
-    Check(Math.Abs(music.GetBusVolume(AudioBus.Music) - 0.5f) < 1e-6, "music: GetBusVolume round-trips");
-    music.SetBusVolume(AudioBus.Music, 1f);
+    // Bus gains reach music through the shared tree.
+    music.Target.Gain = 0.5f;
+    Check(Math.Abs(music.EffectiveGain() - 0.5f) < 1e-6, "music: target bus 0.5 -> gain 0.5");
+    Check(Math.Abs(music.Target.Gain - 0.5f) < 1e-6, "music: target bus gain round-trips");
+    music.Target.Gain = 1f;
 
     // Looping: the clip is 0.5 s; after 1.0 s of updates it must still be playing (looped).
     music.Update(1.0f);
@@ -142,7 +139,7 @@ using (music)
 
     // ---- Crossfade (v1.1): explicit duration, gains sum ~1, bus-aware ----
     music.Volume = 1f;
-    music.SetBusVolume(AudioBus.Music, 1f);
+    music.Target.Gain = 1f;
     music.Stop(0f);
     music.Play(wavPath, loop: true);
     music.Update(0.05f);
@@ -153,7 +150,7 @@ using (music)
     var overlap = 0.15f; // the voices overlapped through the step above
     Check(Math.Abs(music.EffectiveGain() + music.OutgoingGain() - 1f) < 0.06,
         "crossfade: linear gains sum to ~1 mid-fade");
-    music.SetBusVolume(AudioBus.Music, 0.5f);
+    music.Target.Gain = 0.5f;
     Check(Math.Abs(music.EffectiveGain() + music.OutgoingGain() - 0.5f) < 0.06,
         "crossfade: music bus halves both voices mid-fade");
     while (music.ActiveTrackCount == 2 && overlap < 1f)
@@ -166,7 +163,7 @@ using (music)
     Check(overlap is >= 0.2f and <= 0.6f,
         string.Create(CultureInfo.InvariantCulture, $"crossfade: overlap {overlap:F2}s in [0.2, 0.6]"));
     Check(Math.Abs(music.EffectiveGain() - 0.5f) < 1e-6, "crossfade: ends at the music-bus level (0.5)");
-    music.SetBusVolume(AudioBus.Music, 1f);
+    music.Target.Gain = 1f;
 
     // ---- Queue (v1.1): auto-advance needs the REAL clip to end — bounded real waits ----
     music.Stop(0f);

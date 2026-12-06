@@ -38,6 +38,13 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
     readonly ActionMap _map;
     readonly AmoyFeels.AudioPlayer? _audio;
     readonly AmoyFeels.SoundHandle _blip;
+    readonly AmoyFeels.Bus? _bus;
+
+    void PlayBlip()
+    {
+        if (_audio is not null && _bus is not null)
+            _audio.Play(_blip, 1f, _bus);
+    }
     readonly GameClock _gameplay;
     readonly GameClock _ui; // pop tweens tick here so they finish inside the hit-stop
     readonly FixedStepAccumulator _fixed = new(1f / 60f, 8);
@@ -114,13 +121,14 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
     float _playerFlash;
     int _flashCount;
 
-    public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.AudioPlayer? audio,
+    public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.AudioPlayer? audio, AmoyFeels.Bus? bus,
         string fontPath, GameClock gameplay, GameClock ui)
     {
         _renderer = renderer;
         _hub = hub;
         _map = map;
         _audio = audio;
+        _bus = bus;
         _gameplay = gameplay;
         _ui = ui;
         _blip = audio is null ? default : audio.LoadTone(1320, 0.07f, 0.35f);
@@ -563,7 +571,7 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
                     continue;
                 _coins[i] = (_coins[i].Handle, _coins[i].Pos, true);
                 Score++;
-                _audio?.Play(_blip);
+                PlayBlip();
                 Log.Info($"coin collected: score {Score}/{_coins.Count}");
                 Juice(_coins[i].Pos);
             }

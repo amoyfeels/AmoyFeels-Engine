@@ -14,9 +14,9 @@ namespace AmoyFeels;
 
 /// <summary>
 /// Plays music with crossfades, a queue/playlist (<see cref="MusicLoopMode"/>), fades,
-/// pause/resume and bus volume. Create one per process; pass the same
-/// <see cref="AudioBusses"/> as the <see cref="AudioPlayer"/> so
-/// <c>SetBusVolume(AudioBus.Music/Master, …)</c> reaches both. Call
+/// pause/resume — the streaming channel of the mixer. The gain authority is the bus
+/// tree: everything this player sounds is scaled by <see cref="Target"/>/<see
+/// cref="Bus.EffectiveGain"/> (its chain to master; mute/solo/duck honoured). Call
 /// <see cref="Update"/> once per frame with a delta in seconds (any clock — the class is
 /// clock-agnostic). Track switches are CROSSFADES: the outgoing and incoming tracks are
 /// both audible while their gains ramp (two mixer voices). Track end is detected by
@@ -45,7 +45,6 @@ public sealed class MusicPlayer : IDisposable
         Paused,
     }
 
-    readonly AudioBusses _busses;
     readonly Dictionary<string, MixAudio> _cache = [];
     readonly List<string> _playlist = [];
     MixMixer _mixer;
@@ -70,10 +69,11 @@ public sealed class MusicPlayer : IDisposable
     /// Opens the default audio device through SDL3_mixer. Shares the machine's audio
     /// output with the OpenAL-based <see cref="AudioPlayer"/> (both may be open at once).
     /// </summary>
+    /// <param name="target">The bus this player sounds on (its chain to master is the gain).</param>
     /// <exception cref="InvalidOperationException">No audio device is available.</exception>
-    public MusicPlayer(AudioBusses? busses = null)
+    public MusicPlayer(Bus target)
     {
-        _busses = busses ?? new AudioBusses();
+        Target = target ?? throw new ArgumentNullException(nameof(target), "AmoyFeels.Audio: MusicPlayer needs a target bus.");
         Sdl.Init.Initialize(SdlInitFlags.Audio);
         SdlMixer.Init();
         try
@@ -201,7 +201,7 @@ public sealed class MusicPlayer : IDisposable
         {
             _outFadeElapsed += delta;
             var outFactor = FadeGain(_outFadeFrom, 0f, _outFadeElapsed, _outFadeDuration);
-            outTrack.SetGain(_busses.Effective(_volume * outFactor, AudioBus.Music));
+            outTrack.SetGain(GainFor(_volume * outFactor));
             if (_outFadeElapsed >= _outFadeDuration)
                 RetireOutgoing();
         }
@@ -238,18 +238,25 @@ public sealed class MusicPlayer : IDisposable
     }
 
 
-    /// <summary>Sets a bus volume on the shared table (clamped 0..1) and re-applies the gain.</summary>
-    public void SetBusVolume(AudioBus bus, float volume)
+    /// <summary>The bus this player sounds on. Live: the tree's gains reach the
+    /// playing track immediately (fades multiply on top).</summary>
+    public Bus Target { get; set; }
+
+    /// <summary>Per-voice gain: base × the target bus's effective gain.</summary>
+    float GainFor(float baseGain) => Math.Clamp(baseGain, 0f, 1f) * Target.EffectiveGain;
+
+    /// <summary>Re-applies gains now (the mixer calls this when the tree changes;
+    /// <see cref="Update"/> also reapplies every frame).</summary>
+    public void RefreshGain()
     {
-        _busses.SetVolume(bus, volume);
         ApplyGain();
+        if (_outgoing is { } o)
+            o.SetGain(GainFor(_volume * FadeGain(_outFadeFrom, 0f, _outFadeElapsed, _outFadeDuration)));
     }
 
-    /// <summary>Gets a bus volume from the shared table (0..1).</summary>
-    public float GetBusVolume(AudioBus bus) => _busses.GetVolume(bus);
-
-    /// <summary>The exact gain applied to the current track: Volume × fade × Music × Master.</summary>
-    public float EffectiveGain() => _busses.Effective(_volume * _fadeFactor, AudioBus.Music);
+    /// <summary>The exact gain applied to the current track: Volume × fade × the target
+    /// bus's chain to master.</summary>
+    public float EffectiveGain() => GainFor(_volume * _fadeFactor);
 
     /// <summary>Playlist behaviour (Single/Queue/Once). Setting it does not restart anything.</summary>
     public MusicLoopMode Mode
@@ -277,9 +284,9 @@ public sealed class MusicPlayer : IDisposable
         (_track is { } t && t.Playing() ? 1 : 0) + (_outgoing is { } o && o.Playing() ? 1 : 0);
 
     /// <summary>The exact gain of the crossfade tail voice (0 when none) — Volume × fade ×
-    /// Music × Master, same formula as <see cref="EffectiveGain"/>.</summary>
+    /// the target bus's chain, same formula as <see cref="EffectiveGain"/>.</summary>
     public float OutgoingGain() =>
-        _outgoing is null ? 0f : _busses.Effective(_volume * FadeGain(_outFadeFrom, 0f, _outFadeElapsed, _outFadeDuration), AudioBus.Music);
+        _outgoing is null ? 0f : GainFor(_volume * FadeGain(_outFadeFrom, 0f, _outFadeElapsed, _outFadeDuration));
 
     /// <summary>
     /// Appends <paramref name="path"/> to the playlist. If the player is idle this starts it
@@ -486,7 +493,7 @@ public sealed class MusicPlayer : IDisposable
     void ApplyGain()
     {
         if (_track is { } t)
-            t.SetGain(_busses.Effective(_volume * _fadeFactor, AudioBus.Music));
+            t.SetGain(GainFor(_volume * _fadeFactor));
     }
 
     MixAudio GetOrLoad(string path)
