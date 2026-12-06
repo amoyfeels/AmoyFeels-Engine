@@ -1,12 +1,25 @@
 #!/usr/bin/env bash
-# BRUTAL Vulkan launcher for macOS on Apple silicon.
+# with-vulkan.sh — run a command with the AmoyFeels Vulkan runtime resolved
+# (macOS). KosmicKrisp-only: MoltenVK is deprecated (Khronos 2026-11-25) and is
+# neither bundled nor scripted. Official Mac requirement: Apple silicon +
+# macOS 26+ (Intel Macs / macOS < 26 unsupported — see ARCHITECTURE.md).
 #
-# GLFW internally dlopen()s "libvulkan.1.dylib" using dyld's default search
-# paths, which do not include Homebrew's /opt/homebrew/lib on arm64 Macs.
-# Without this hint GLFW concludes there is no Vulkan and surface creation
-# fails with VK_ERROR_INITIALIZATION_FAILED. BRUTAL's own Vulkan loader has
-# /opt/homebrew/lib as a fallback, which is why HelloVulkan works bare.
+# Resolves the driver via build/vk-driver.sh (bundled native/vulkan-osx-arm64 →
+# scoped installs → system loader; AMOYFEELS_VK_DRIVER=<icd.json> overrides,
+# AMOYFEELS_VK_DRIVER=system opts out). Then:
+#   - puts the runtime's lib dir FIRST on DYLD_FALLBACK_LIBRARY_PATH so GLFW's
+#     dlopen("libvulkan.1.dylib") finds OUR loader (this shim is needed at all
+#     because dyld's default search misses non-/usr/local locations on arm64);
+#   - exports VK_DRIVER_FILES/VK_ICD_FILENAMES pointing at the chosen ICD.
 #
-# Usage: ./with-vulkan.sh dotnet run smoke/Render2DSmoke.cs
-export DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+# Usage: ./build/with-vulkan.sh dotnet run smoke/Render2DSmoke.cs
+set -e
+. "$(dirname "$0")/vk-driver.sh"
+amoyfeels_resolve_vk_driver
+
+if [ -n "${AMOYFEELS_KK_LIB:-}" ]; then
+  export DYLD_FALLBACK_LIBRARY_PATH="$AMOYFEELS_KK_LIB:/opt/homebrew/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+else
+  export DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+fi
 exec "$@"

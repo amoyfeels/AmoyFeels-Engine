@@ -241,3 +241,11 @@ trade-offs and are not part of v1.
 See also: [GETTING-STARTED.md](GETTING-STARTED.md) ·
 [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md) · [PERMISSIONS.md](PERMISSIONS.md) ·
 [VERSIONING.md](VERSIONING.md)
+
+## Vulkan runtime (macOS)
+
+The macOS `.pkg` ships the KosmicKrisp Vulkan runtime under `sdk/vulkan-runtime/`
+(also inside the `AmoyFeels.VulkanMac` nupkg in `feed/`). The Windows `.msi` and
+the Linux `.deb`/`.rpm` installers bundle **nothing** Vulkan-related — those
+platforms have native Vulkan drivers. Per-component licenses: `NOTICE.txt` +
+`LICENSES/` (Apache-2.0 for the Vulkan loader, MIT for KosmicKrisp/Mesa).

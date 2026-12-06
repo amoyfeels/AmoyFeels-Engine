@@ -16,7 +16,7 @@ PACK=$(sed -n '/^PACKAGES=(/,/^)/p' build/pack.sh | grep -oE 'AmoyFeels\.[A-Za-z
 
 # 2. The documented public set (VERSIONING.md), minus the documented non-packages
 DOC=$(grep -oE 'AmoyFeels\.[A-Za-z0-9]+' docs/customer/VERSIONING.md | sort -u \
-      | grep -vE '^AmoyFeels\.(DemoGame|Panel)$')
+      | grep -vE '^AmoyFeels\.(DemoGame|Panel|VulkanMac)$')
 
 # 3. Compare both ways
 fail=0

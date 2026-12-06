@@ -66,6 +66,13 @@ try
     using var renderer = new Renderer(window);
     window.Visible = false; // surface exists now — hide it again (headless run)
 
+    // Surface-format preference guard: both shipping macOS drivers (KosmicKrisp, MoltenVK)
+    // offer B8G8R8A8_UNORM; the renderer must pick it (sRGB surfaces gamma-encode writes and
+    // break exact-value readback). If this fires on new hardware, the fallback contract in
+    // RendererCapture.SwizzleReadback needs revisiting — don't just delete the assert.
+    Check(renderer.SurfaceFormat == Brutal.VulkanApi.VkFormat.B8G8R8A8UNorm,
+        $"surface format prefers B8G8R8A8_UNORM when offered (got {renderer.SurfaceFormat})");
+
     // Phase 1 — clear-only target. Clear values chosen at exact 8-bit UNORM midpoints
     // (51, 102, 153) so the float→byte conversion is identical on every implementation.
     var rtA = renderer.CreateRenderTarget(64, 64);

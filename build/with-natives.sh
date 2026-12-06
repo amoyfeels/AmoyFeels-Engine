@@ -15,6 +15,12 @@
 # Linux: LD_LIBRARY_PATH.
 set -e
 
+# Vulkan runtime resolution (macOS, KosmicKrisp-only): exports VK_DRIVER_FILES
+# (ICD manifest) and AMOYFEELS_KK_LIB (dylib dir — placed FIRST in DIRS below so
+# the bundled loader wins the dlopen). Precedence + override: see vk-driver.sh.
+. "$(dirname "$0")/vk-driver.sh"
+amoyfeels_resolve_vk_driver
+
 case "$(uname -s)" in
   Darwin)
     RID="osx-arm64"   # engine targets Apple silicon only (user-confirmed matrix)
@@ -44,6 +50,12 @@ shopt -s nullglob
 
 # 1) repo-vendored natives (see RELEASING.md §4) — take precedence.
 DIRS=( "native/$RID" "native/$RID/native" )
+
+# 0) bundled Vulkan runtime FIRST on macOS — libvulkan + KosmicKrisp must win
+#    the dlopen over Homebrew/NuGet copies (games run out of the box).
+if [ -n "${AMOYFEELS_KK_LIB:-}" ]; then
+  DIRS=( "$AMOYFEELS_KK_LIB" "${DIRS[@]}" )
+fi
 
 # 2) macOS: Homebrew's lib dir first-class, so GLFW's dlopen finds libvulkan on Apple
 #    silicon (the with-vulkan.sh fix). It must live HERE, not only in a wrapper:

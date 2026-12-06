@@ -36,7 +36,29 @@ APP="$OUT/$NAME.app"
 echo "assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp "$BIN" "$APP/Contents/MacOS/$NAME"
+cp "$BIN" "$APP/Contents/MacOS/$NAME-bin"
+chmod +x "$APP/Contents/MacOS/$NAME-bin"
+
+# Bundle the KosmicKrisp Vulkan runtime (Apple silicon + macOS 26+; MoltenVK is
+# deprecated by Khronos and is NOT bundled — see ARCHITECTURE.md 'Vulkan on
+# macOS') and a launcher that pins it. VK_DRIVER_FILES survives the hardened
+# runtime; the rpath covers dylib lookup when DYLD_* env vars are stripped.
+mkdir -p "$APP/Contents/Resources"
+cp -R native/vulkan-osx-arm64 "$APP/Contents/Resources/vulkan-runtime"
+cp NOTICE.txt "$APP/Contents/Resources/"
+cp -R LICENSES "$APP/Contents/Resources/LICENSES"
+install_name_tool -add_rpath @executable_path/../Resources/vulkan-runtime \
+  "$APP/Contents/MacOS/$NAME-bin" 2>/dev/null || true
+
+cat > "$APP/Contents/MacOS/$NAME" <<LAUNCH
+#!/usr/bin/env bash
+# AmoyFeels launcher — pins the bundled KosmicKrisp Vulkan runtime.
+HERE="\$(cd "\$(dirname "\$0")" && pwd)"
+export VK_DRIVER_FILES="\$HERE/../Resources/vulkan-runtime/vulkan/icd.d/libkosmickrisp_icd.json"
+export VK_ICD_FILENAMES="\$VK_DRIVER_FILES"
+export DYLD_FALLBACK_LIBRARY_PATH="\$HERE/../Resources/vulkan-runtime\${DYLD_FALLBACK_LIBRARY_PATH:+:\$DYLD_FALLBACK_LIBRARY_PATH}"
+exec "\$HERE/$NAME-bin" "\$@"
+LAUNCH
 chmod +x "$APP/Contents/MacOS/$NAME"
 
 # Info.plist: build/Info.plist is the template; fill the two names.
@@ -51,6 +73,9 @@ if [ -z "$APPLE_SIGNING_IDENTITY" ]; then
 fi
 
 echo "codesign (hardened runtime + minimal entitlements)"
+for dylib in "$APP/Contents/Resources/vulkan-runtime/"*.dylib; do
+  [ -f "$dylib" ] && codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$dylib"
+done
 codesign --force --options runtime --timestamp \
   --entitlements build/entitlements.plist \
   --sign "$APPLE_SIGNING_IDENTITY" "$APP"

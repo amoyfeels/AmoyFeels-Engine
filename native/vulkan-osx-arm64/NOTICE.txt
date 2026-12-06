@@ -1,0 +1,24 @@
+AmoyFeels Engine — third-party notices
+=======================================
+
+This product bundles a Vulkan runtime for macOS (Apple silicon) so games run
+out of the box. The bundled components and their licenses:
+
+* KosmicKrisp — Vulkan-on-Metal driver (Mesa-based), MIT license.
+  Copyright (C) 2010-2026 Mesa contributors; KosmicKrisp by LunarG
+  (sponsored by Google). Source: https://gitlab.freedesktop.org/mesa/mesa
+  Full text: LICENSES/Mesa-MIT.txt
+
+* Vulkan Loader — libvulkan.1.dylib, Apache License 2.0.
+  Copyright (c) 2014-2026 The Khronos Group Inc.
+  Source: https://github.com/KhronosGroup/Vulkan-Loader
+  Full text: LICENSES/Apache-2.0.txt
+
+Bundled layout (native/vulkan-osx-arm64/, also shipped in .app bundles under
+Contents/Resources/vulkan-runtime/ and in the AmoyFeels.VulkanMac package):
+  libvulkan.1.dylib              (Vulkan loader, Apache-2.0)
+  libvulkan_kosmickrisp.dylib    (KosmicKrisp driver, MIT — Mesa)
+  vulkan/icd.d/libkosmickrisp_icd.json
+
+Redistribution of either component must retain this notice and the license
+texts above (Apache-2.0 §4; MIT permission notice).
