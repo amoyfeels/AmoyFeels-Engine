@@ -46,6 +46,13 @@ dotnet publish src/AmoyFeels.DemoGame -c Release -r osx-arm64 -p:PublishAot=true
 
 Shortcut: `./build/release.sh <version> --smoke` runs the headless set.
 
+> **Stale-build footgun (dotnet file-apps):** `dotnet run <file>.cs` caches its build
+> per file name and does NOT track changes in the referenced project — after editing
+> engine sources, a smoke can silently run an OLD engine build (seen: KosmicKrisp-only
+> pixel failures that no reproducer could find — the code was already fixed, the smoke
+> binary was not). If a smoke fails unexpectedly, `touch smoke/*.cs` (or that one file)
+> and re-run before believing it.
+
 ## 3. Tag
 
 ```sh

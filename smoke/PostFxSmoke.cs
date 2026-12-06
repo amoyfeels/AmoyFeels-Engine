@@ -93,6 +93,46 @@ try
     CheckBand(pxC, 64, 32, 32, 161, 170, "chain centre ≈ graded brightness (order kept)");
     CheckBand(pxC, 64, 2, 2, 0, 82, "chain corner is dark (vignette over the grade)");
 
+    // Phase 4 — the colour contract through the WHOLE chain: an uploaded orange texture
+    // (255, 64, 0 — R/B-swap AND sRGB-encode both fingerprint this value) drawn through
+    // the 2D path into the scene, then through a neutral grade. Every stage must keep the
+    // channels and values (regression for the driver-divergent colour-path class).
+    var orange = new byte[2 * 2 * 4];
+    for (var i = 0; i < orange.Length; i += 4)
+    {
+        orange[i] = 255;
+        orange[i + 1] = 64;
+        orange[i + 3] = 255;
+    }
+    var orangeTex = renderer.CreateTexture2D(2, 2, orange);
+    renderer.SetFilter(orangeTex, TextureFilter.Nearest);
+    renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
+    renderer.BeginTarget(fx.Scene, clearColor: new float4(0, 0, 0, 1));
+    renderer.Begin2D(new OrthoCamera2D { Position = new float2(0, 0), Zoom = 1, ViewSize = new float2(64, 64) });
+    renderer.DrawSprite(orangeTex, new Sprite2D
+    {
+        Position = new float2(0, 0),
+        Size = new float2(64, 64),
+        Color = new float4(1, 1, 1, 1),
+        Origin = new float2(0.5f, 0.5f),
+        Layer = 0,
+    });
+    renderer.End2D();
+    renderer.EndTarget();
+    renderer.EndFrame();
+    var rtR = renderer.CreateRenderTarget(64, 64);
+    renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
+    fx.Apply(PostFxKind.ColorGrade, PostFxParams.ColorGrade(0f, 1f, 1f), rtR);
+    renderer.EndFrame();
+    var pxR = renderer.Readback(rtR);
+    var iR = (32 * 64 + 32) * 4;
+    var okR = pxR[iR] >= 253 && pxR[iR + 1] is >= 61 and <= 67 && pxR[iR + 2] <= 3 && pxR[iR + 3] == 255;
+    if (!okR)
+        throw new Exception(
+            $"CHECK FAILED: orange survives upload → 2D → postfx — expected (255±2, 64±3, 0±3, 255), got ({pxR[iR]}, {pxR[iR + 1]}, {pxR[iR + 2]}, {pxR[iR + 3]})");
+    checks++;
+    Console.WriteLine("  ok: orange survives upload → 2D → postfx (channel contract)");
+
     Console.WriteLine($"PostFxSmoke OK ({checks} checks)");
 }
 finally
