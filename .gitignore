@@ -23,5 +23,6 @@ music/
 tasks.csv
 .DS_Store
 assets/
+dist/
 
 crash-reports/*.running
