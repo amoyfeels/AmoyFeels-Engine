@@ -109,7 +109,11 @@ public sealed partial class Renderer
     {
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         _device.WaitIdle();
-        return SwizzleReadback(_colorFormat, byteCount);
+        var pixels = SwizzleReadback(_colorFormat, byteCount);
+        // Swapchain alpha is undefined (compositors ignore it) — screenshots are opaque by
+        // definition, so pin it to 255 or every viewer composites the image onto white.
+        for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        return pixels;
     }
 
     /// <summary>Grows the pooled readback buffer to <paramref name="byteCount"/> bytes
