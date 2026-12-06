@@ -36,11 +36,25 @@ var fontPath = SystemFont.FindSystemFont();
 if (fontPath is null)
 {
     Console.WriteLine("font read part SKIPPED (no system font)");
-    Console.WriteLine("TextAbiSmoke OK");
+    // 3) Tiny sizes: several faces (macOS Helvetica.ttc among them) refuse the HINTER below
+// 8px (FT_Load_Char error 133 while FT_Set_Pixel_Sizes reported success). FontAtlas must
+// fall back to unhinted rendering there — pixelHeight >= 4 is the documented contract.
+foreach (var h in new[] { 4, 7, 8, 12 })
+{
+    using var tiny = new FontAtlas(fontPath, h);
+    Require(tiny.Width > 0 && tiny.Height > 0, $"tiny atlas ({h}px) should have area, got {tiny.Width}x{tiny.Height}");
+    var any = false;
+    for (var i = 3; i < tiny.Rgba.Length; i += 4)
+        if (tiny.Rgba[i] > 0) { any = true; break; }
+    Require(any, $"tiny atlas ({h}px) should rasterise coverage (regression: FT error 133 hinter refusal)");
+}
+Console.WriteLine("tiny-size atlases OK: 4, 7, 8, 12 px");
+
+Console.WriteLine("TextAbiSmoke OK");
     return;
 }
 
-using (var atlas = new FontAtlas(fontPath, 24))
+using (var atlas = new FontAtlas(fontPath!, 24))
 {
     Require(atlas.LineHeight > 0, $"LineHeight should be positive (FT_FaceRec metric), got {atlas.LineHeight}");
     Require(atlas.Width > 0 && atlas.Height > 0, $"atlas should have area, got {atlas.Width}x{atlas.Height}");
@@ -58,5 +72,19 @@ using (var atlas = new FontAtlas(fontPath, 24))
     Console.WriteLine($"font: {fontPath}  lineHeight={atlas.LineHeight:F2}  " +
                       $"atlas={atlas.Width}x{atlas.Height}  coveredPixels={covered}");
 }
+
+// 3) Tiny sizes: several faces (macOS Helvetica.ttc among them) refuse the HINTER below
+// 8px (FT_Load_Char error 133 while FT_Set_Pixel_Sizes reported success). FontAtlas must
+// fall back to unhinted rendering there — pixelHeight >= 4 is the documented contract.
+foreach (var h in new[] { 4, 7, 8, 12 })
+{
+    using var tiny = new FontAtlas(fontPath, h);
+    Require(tiny.Width > 0 && tiny.Height > 0, $"tiny atlas ({h}px) should have area, got {tiny.Width}x{tiny.Height}");
+    var any = false;
+    for (var i = 3; i < tiny.Rgba.Length; i += 4)
+        if (tiny.Rgba[i] > 0) { any = true; break; }
+    Require(any, $"tiny atlas ({h}px) should rasterise coverage (regression: FT error 133 hinter refusal)");
+}
+Console.WriteLine("tiny-size atlases OK: 4, 7, 8, 12 px");
 
 Console.WriteLine("TextAbiSmoke OK");

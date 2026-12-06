@@ -136,18 +136,16 @@ sealed class Game : IDisposable
 
     public void Run()
     {
-        // Crash reporting first: Install() hooks process-wide faults; Startup() detects an
-        // unclean shutdown of the previous run (leftover heartbeat marker).
-        _crash = new CrashReporter("AmoyFeels DemoGame", Path.Combine(Environment.CurrentDirectory, "crash-reports"))
-        {
-            Version = "0.1.0",
-        };
-        _crash.Install();
-        _crash.Startup();
-        _crash.SetLogTail(() => string.Join('\n', _logTail));
+        // Crash diagnostics are AUTO-ATTACHED by the AppWindow ctor (opt out:
+        // AMOYFEELS_CRASHLOG=0) — reports in ./crash-reports with unclean-shutdown
+        // detection and the heartbeat marker lifecycle. Only game-specific
+        // configuration lives here: the log tail (the version rides the ctor args).
+        _window = new AppWindow("AmoyFeels DemoGame — 2D", new int2(1280, 720), resizable: true,
+            appName: "AmoyFeels DemoGame", appVersion: "0.1.0");
+        _crash = CrashReporter.Current;
+        _crash?.SetLogTail(() => string.Join('\n', _logTail));
         Trace("startup");
 
-        _window = new AppWindow("AmoyFeels DemoGame — 2D", new int2(1280, 720), resizable: true);
         _renderer = new Renderer(_window.Native);
 
         // Audio is optional: a machine without an output device still runs the game.
@@ -1364,7 +1362,7 @@ sealed class Game : IDisposable
         _hub?.Dispose();
         _music?.Dispose();
         _audio?.Dispose();
-        _crash?.Shutdown(); // removes the heartbeat marker: this run exits cleanly
-        _crash?.Dispose();
+        // Marker lifecycle: the auto-attached reporter's ProcessExit hook removes the
+        // heartbeat marker on this clean exit (a crashed run keeps it — by design).
     }
 }

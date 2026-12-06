@@ -27,8 +27,14 @@ public sealed class CrashReporter : IDisposable
     private bool _installed;
     private bool _disposed;
 
+    private static readonly object s_autoLock = new();
+
     /// <summary>The process-wide installed reporter, set by <see cref="Install"/>.</summary>
     public static CrashReporter? Current { get; private set; }
+
+    /// <summary>True once an unhandled exception was reported by this reporter: the run
+    /// crashed, so the heartbeat marker survives process exit.</summary>
+    public bool HasCrashed { get; private set; }
 
     /// <summary>Application/game version string written into reports and the marker. Default "0.0.0".</summary>
     public string Version { get; set; } = "0.0.0";
@@ -67,6 +73,53 @@ public sealed class CrashReporter : IDisposable
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         Current = this;
         _installed = true;
+    }
+
+    /// <summary>
+    /// Installs process-wide crash diagnostics automatically — the engine's window
+    /// bootstrap calls this so every game gets crash reports, breadcrumbs and
+    /// unclean-shutdown detection without wiring anything. Idempotent and thread-safe:
+    /// the first call creates the default reporter (reports in <c>./crash-reports</c>,
+    /// app name = process name unless <paramref name="appName"/> is given); a manually
+    /// installed reporter (created and installed before this call) always wins; later
+    /// calls return whatever is active. Opt out with the environment variable
+    /// <c>AMOYFEELS_CRASHLOG=0</c> (also accepts <c>false</c>/<c>off</c>/<c>no</c>) —
+    /// for shipping builds that install their own handlers. Returns null when opted out.
+    /// The active reporter is also available as <see cref="Current"/>.
+    /// </summary>
+    public static CrashReporter? AutoAttach(string? appName = null, string? directory = null, string? version = null)
+    {
+        lock (s_autoLock)
+        {
+            if (Current is { } existing)
+                return existing;
+
+            // Opt-out is re-read on every call — the environment variable is the game's
+            // launch-time choice, no sticky state (so a host can flip it before boot).
+            if (IsOptOutSet())
+                return null;
+
+            appName ??= Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? "amoyfeels-game";
+            directory ??= Path.Combine(Environment.CurrentDirectory, "crash-reports");
+            var reporter = new CrashReporter(appName, directory) { Version = version ?? "0.0.0" };
+            reporter.Install();
+            reporter.Startup();
+
+            // Clean process exits remove the heartbeat marker (Shutdown); a crashed run
+            // keeps it — that leftover IS the unclean-shutdown evidence for the next run.
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => reporter.NotifyCleanExit();
+            return reporter;
+        }
+    }
+
+    private static bool IsOptOutSet()
+    {
+        var value = Environment.GetEnvironmentVariable("AMOYFEELS_CRASHLOG");
+        return value is not null
+            && (value.Equals("0", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("false", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("off", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("no", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -162,6 +215,30 @@ public sealed class CrashReporter : IDisposable
         throw new PanicException(message);
     }
 
+    /// <summary>
+    /// The clean-exit half of the heartbeat-marker lifecycle: removes the marker unless
+    /// this run crashed (<see cref="HasCrashed"/>) — then the leftover marker is exactly
+    /// the unclean-shutdown evidence <see cref="Startup"/> reports next run.
+    /// <see cref="AutoAttach"/> wires this as the process-exit hook; hosts with custom
+    /// exit paths and tests can call it deterministically.
+    /// </summary>
+    public void NotifyCleanExit()
+    {
+        if (!HasCrashed && !_disposed)
+            Shutdown();
+    }
+
+    /// <summary>
+    /// Documented TEST SEAM (CrashLogSmoke): runs the unhandled-exception hook's exact
+    /// code path — marks the run crashed and writes the report — without terminating the
+    /// process. Pair with <see cref="NotifyCleanExit"/> to assert the marker lifecycle.
+    /// </summary>
+    public void SimulateCrashForTests(Exception ex)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        OnUnhandledException(this, new UnhandledExceptionEventArgs(ex, isTerminating: true));
+    }
+
     /// <summary>Unhooks the handlers and removes the marker.</summary>
     public void Dispose()
     {
@@ -183,8 +260,13 @@ public sealed class CrashReporter : IDisposable
 
     private string MarkerPath => Path.Combine(_directory, _appName + ".running");
 
-    private void OnUnhandledException(object? sender, UnhandledExceptionEventArgs e) =>
+    private void OnUnhandledException(object? sender, UnhandledExceptionEventArgs e)
+    {
+        // A crash exit must leave the heartbeat marker behind (the next Startup() then
+        // reports the unclean shutdown) — AutoAttach's ProcessExit net consults this.
+        HasCrashed = true;
         TryWrite("unhandled exception", e.ExceptionObject as Exception);
+    }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e) =>
         TryWrite("unobserved task exception", e.Exception);

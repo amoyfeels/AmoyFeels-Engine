@@ -32,6 +32,11 @@ internal static unsafe partial class FreeTypeNative
     /// <summary>FT_LOAD_RENDER (freetype.h FT_LOAD_ enum): render the glyph to a bitmap on load.</summary>
     internal const int LoadRender = 1 << 2;
 
+    /// <summary>FT_LOAD_NO_HINTING (freetype.h FT_LOAD_ enum): load the glyph outline without
+    /// hinting. Required at tiny sizes — several faces (e.g. macOS Helvetica.ttc) refuse to
+    /// hint below 8px and FT_Load_Char fails with error 133 while FT_Set_Pixel_Sizes lied OK.</summary>
+    internal const int LoadNoHinting = 1 << 1;
+
     /// <summary>FT_PIXEL_MODE_GRAY (ftimage.h): 8-bit coverage bitmap, one byte per pixel.</summary>
     internal const int PixelModeGray = 2;
 

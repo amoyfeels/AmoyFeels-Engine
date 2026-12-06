@@ -1,3 +1,4 @@
+using AmoyFeels.CrashLog;
 using Brutal.GlfwApi;
 using Brutal.Numerics;
 
@@ -21,8 +22,17 @@ public sealed class AppWindow : IDisposable
     /// <param name="size">Initial content size in pixels.</param>
     /// <param name="resizable">True to let the user resize the window (the renderer then
     /// rebuilds its swapchain when the framebuffer size changes).</param>
-    public AppWindow(string title, int2 size, bool resizable = false)
+    /// <param name="appName">App name for the auto-attached crash reports (defaults to the
+    /// process name). See <see cref="CrashReporter.AutoAttach"/>.</param>
+    /// <param name="appVersion">App version written into crash reports and the heartbeat
+    /// marker.</param>
+    public AppWindow(string title, int2 size, bool resizable = false, string? appName = null, string? appVersion = null)
     {
+        // Auto-attached diagnostics (opt out: AMOYFEELS_CRASHLOG=0): crash reports,
+        // breadcrumbs and unclean-shutdown detection with zero game-side wiring. A
+        // manually installed CrashReporter created before this ctor always wins.
+        CrashReporter.AutoAttach(appName, version: appVersion);
+
         if (Interlocked.Increment(ref s_liveWindows) == 1 && !Glfw.Init())
         {
             var errorCode = Glfw.GetError(out var errorMessage);
@@ -73,6 +83,106 @@ public sealed class AppWindow : IDisposable
         InputState.Refresh(_window);
     }
 
+    /// <summary>Standard mouse-cursor shapes for interactive feedback (GLFW standard
+    /// cursors) — e.g. the hand over clickable game regions.</summary>
+    public enum CursorShape
+    {
+        /// <summary>The system default arrow (also restores the default cursor).</summary>
+        Default,
+        /// <summary>Text insertion beam.</summary>
+        Text,
+        /// <summary>Crosshair for precise targeting.</summary>
+        Crosshair,
+        /// <summary>Pointing hand over clickable regions.</summary>
+        Hand,
+        /// <summary>Move/pan cursor.</summary>
+        Move,
+        /// <summary>Horizontal resize.</summary>
+        ResizeHorizontal,
+        /// <summary>Vertical resize.</summary>
+        ResizeVertical,
+        /// <summary>Diagonal resize (north-west / south-east).</summary>
+        ResizeDiagonal,
+        /// <summary>Action-not-allowed feedback.</summary>
+        NotAllowed,
+    }
+
+    private readonly Dictionary<CursorShape, GlfwCursor> _cursors = new();
+    private CursorShape _cursorShape = CursorShape.Default;
+    private int2 _windowedPos;
+    private int2 _windowedSize;
+    private bool _isFullscreen;
+
+    /// <summary>True while the window is borderless-fullscreen on its monitor.</summary>
+    public bool IsFullscreen => _isFullscreen;
+
+    /// <summary>
+    /// Borderless-fullscreen toggle on the primary monitor (or back to windowed at the
+    /// saved position/size). GLFW rule: main thread only. Windowed state is captured
+    /// before entering fullscreen and restored on the way out.
+    /// </summary>
+    public unsafe void SetFullscreen(bool enable, int2? size = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (enable == _isFullscreen)
+            return;
+
+        if (enable)
+        {
+            _windowedPos = _window.Position;
+            _windowedSize = Size;
+            var monitor = Glfw.PInvoke.GetPrimaryMonitor();
+            var mode = Glfw.PInvoke.GetVideoMode(monitor);
+            var refreshRate = mode == null ? 60 : mode->RefreshRate;
+            _window.SetFullscreen(monitor, size ?? _windowedSize, refreshRate);
+        }
+        else
+        {
+            _window.SetWindowed(_windowedPos, _windowedSize);
+        }
+
+        _isFullscreen = enable;
+    }
+
+    /// <summary>Sets the mouse cursor shape (cached; the default shape restores the
+    /// system cursor). Call when hover state over interactive regions changes.</summary>
+    public void SetCursor(CursorShape shape)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (shape == _cursorShape)
+            return;
+
+        if (shape == CursorShape.Default)
+        {
+            Glfw.PInvoke.SetCursor(_window, default);
+        }
+        else
+        {
+            if (!_cursors.TryGetValue(shape, out var cursor))
+            {
+                cursor = Glfw.CreateCursor(ToStandard(shape));
+                _cursors[shape] = cursor;
+            }
+
+            Glfw.PInvoke.SetCursor(_window, cursor);
+        }
+
+        _cursorShape = shape;
+    }
+
+    private static GlfwStandardCursor ToStandard(CursorShape shape) => shape switch
+    {
+        CursorShape.Text => GlfwStandardCursor.IBeam,
+        CursorShape.Crosshair => GlfwStandardCursor.Crosshair,
+        CursorShape.Hand => GlfwStandardCursor.PointingHand,
+        CursorShape.Move => GlfwStandardCursor.ResizeAll,
+        CursorShape.ResizeHorizontal => GlfwStandardCursor.ResizeEw,
+        CursorShape.ResizeVertical => GlfwStandardCursor.ResizeNs,
+        CursorShape.ResizeDiagonal => GlfwStandardCursor.ResizeNwse,
+        CursorShape.NotAllowed => GlfwStandardCursor.NotAllowed,
+        _ => GlfwStandardCursor.Arrow,
+    };
+
     private void HandleKey(GlfwWindow window, GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods)
         => OnKey?.Invoke(key, scancode, (int)action, (int)mods, _index);
 
@@ -82,6 +192,9 @@ public sealed class AppWindow : IDisposable
             return;
 
         _disposed = true;
+        foreach (var cursor in _cursors.Values)
+            Glfw.PInvoke.DestroyCursor(cursor);
+        _cursors.Clear();
         _window.Dispose();
         if (Interlocked.Decrement(ref s_liveWindows) == 0)
             Glfw.Terminate();

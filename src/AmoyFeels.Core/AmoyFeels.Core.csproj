@@ -15,6 +15,8 @@
     <PackageReference Include="Ahwoo.Brutal.Glfw" Version="2026.10.5" />
     <PackageReference Include="Ahwoo.Brutal.Logging" Version="2026.10.3" />
     <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
+    <!-- Crash diagnostics auto-attach at window bootstrap (zero game-side wiring). -->
+    <ProjectReference Include="../AmoyFeels.CrashLog/AmoyFeels.CrashLog.csproj" />
   </ItemGroup>
 
 </Project>

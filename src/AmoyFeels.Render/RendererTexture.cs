@@ -57,7 +57,15 @@ public sealed partial class Renderer
     /// <summary>
     /// Uploads RGBA8 pixel data (<paramref name="rgba"/>, tightly packed, row-major) as a
     /// sampled texture and returns its handle. Owned by this renderer: call before
-    /// <c>Dispose</c>, not after. Not thread-safe; call outside an open frame.
+    /// <c>Dispose</c>, not after. Not thread-safe.
+    /// <para>
+    /// TIMING RULE: creation is ILLEGAL inside an open frame (between BeginFrame/EndFrame
+    /// or BeginTarget/EndTarget) — the upload commands would interleave with the frame's
+    /// own. Pre-warm every texture (font atlases, UI skins, placeholder art) BEFORE the
+    /// first frame, or between frames; live updates of an existing texture use
+    /// <c>UpdateTexture2D</c> instead. Calling this inside a frame throws
+    /// <see cref="InvalidOperationException"/>.
+    /// </para>
     /// </summary>
     public unsafe Texture2D CreateTexture2D(int width, int height, byte[] rgba, bool mipmaps = false)
     {

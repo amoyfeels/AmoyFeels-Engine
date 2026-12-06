@@ -54,6 +54,7 @@ public sealed unsafe class FontAtlas : IDisposable
 
     private nint _library;
     private nint _face;
+    private readonly int _loadFlags;
     private bool _disposed;
 
     /// <summary>Atlas width in pixels (512 for v1).</summary>
@@ -97,6 +98,13 @@ public sealed unsafe class FontAtlas : IDisposable
         VerifyLayoutsOnce();
 
         PixelHeight = pixelHeight;
+
+        // Several faces (macOS Helvetica.ttc among them) refuse to HINT glyphs below 8px:
+        // FT_Load_Char fails with error 133 although FT_Set_Pixel_Sizes reported success.
+        // Tiny atlases are therefore rendered unhinted — the right call at that size anyway.
+        _loadFlags = pixelHeight < 8
+            ? FreeTypeNative.LoadRender | FreeTypeNative.LoadNoHinting
+            : FreeTypeNative.LoadRender;
         nint library = 0;
         Check(FreeTypeNative.FT_Init_FreeType(&library), "FT_Init_FreeType");
         _library = library;
@@ -199,8 +207,18 @@ public sealed unsafe class FontAtlas : IDisposable
         }
     }
 
-    private void LoadChar(int c) =>
-        Check(FreeTypeNative.FT_Load_Char(_face, c, FreeTypeNative.LoadRender), $"FT_Load_Char('{(char)c}')");
+    private void LoadChar(int c)
+    {
+        var error = FreeTypeNative.FT_Load_Char(_face, c, _loadFlags);
+        if (error != 0 && (_loadFlags & FreeTypeNative.LoadNoHinting) == 0)
+        {
+            // Defensive retry without hinting: some face/size pairs refuse the hinter
+            // (error 133) and rendering unhinted beats failing the whole atlas.
+            error = FreeTypeNative.FT_Load_Char(_face, c, _loadFlags | FreeTypeNative.LoadNoHinting);
+        }
+
+        Check(error, $"FT_Load_Char('{(char)c}')");
+    }
 
     private void Blit(in FreeTypeNative.GlyphBitmap slot, int dx, int dy, int w, int h)
     {

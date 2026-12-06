@@ -106,6 +106,55 @@ using (var reporter = new CrashReporter("unobserved-app", dir3))
         : "  note: unobserved event did not fire this run (GC timing) — hook is installed and covered by the write path");
 }
 
+// ---- 5) auto-attach: opt-out, idempotence, manual-wins, marker fields ----
+var optoutDir = Path.Combine(root, "optout");
+Environment.SetEnvironmentVariable("AMOYFEELS_CRASHLOG", "0");
+Require(CrashReporter.AutoAttach("opted-out", optoutDir) == null, "AMOYFEELS_CRASHLOG=0 opts out (returns null)");
+Require(!Directory.Exists(optoutDir), "opt-out leaves no directory behind");
+Environment.SetEnvironmentVariable("AMOYFEELS_CRASHLOG", null);
+
+var dir5 = Path.Combine(root, "auto");
+var auto = CrashReporter.AutoAttach("smoke-auto", dir5, "7.7.7");
+Require(auto != null, "AutoAttach creates the default reporter");
+Require(ReferenceEquals(auto, CrashReporter.AutoAttach("ignored", "ignored")), "AutoAttach is idempotent (same instance back)");
+var markerPath = Path.Combine(dir5, "smoke-auto.running");
+Require(File.Exists(markerPath), "AutoAttach writes the heartbeat marker (Startup)");
+var markerText = File.ReadAllText(markerPath);
+Require(markerText.Contains("app=smoke-auto") && markerText.Contains("version=7.7.7"), "marker carries app + version");
+Require(CrashReporter.Current != null, "AutoAttach publishes Current for Panic + breadcrumbs");
+auto!.Dispose();
+
+var manualDir = Path.Combine(root, "manual");
+var manual = new CrashReporter("manual-app", manualDir);
+manual.Install();
+Require(ReferenceEquals(manual, CrashReporter.AutoAttach("auto-loses", Path.Combine(root, "loses"))),
+    "manually installed reporter wins over AutoAttach");
+manual.Dispose();
+
+// ---- 6) marker lifecycle: clean exit removes the marker, crash KEEPS it ----
+// The clean run comes first: the crash run below intentionally leaves its reporter
+// un-disposed (a crashed process never disposes), so AutoAttach would rightly return
+// that same reporter to any later call — by design (manual-wins / idempotent).
+var dir7 = Path.Combine(root, "clean");
+var clean = CrashReporter.AutoAttach("clean-app", dir7);
+Require(File.Exists(Path.Combine(dir7, "clean-app.running")), "marker present during a clean run");
+clean!.NotifyCleanExit();
+Require(!File.Exists(Path.Combine(dir7, "clean-app.running")), "clean exit REMOVES the marker");
+clean.Dispose();
+
+var dir6 = Path.Combine(root, "lifecycle");
+var life = CrashReporter.AutoAttach("life-app", dir6);
+life!.Breadcrumb("boot");
+life.Breadcrumb("level:store");
+life.SimulateCrashForTests(new InvalidOperationException("simulated crash")); // documented test seam: the real hook path
+var lifeReport = ReadNewest(dir6);
+Require(lifeReport.Contains("reason: unhandled exception"), "crash seam writes the unhandled-exception report");
+Require(lifeReport.Contains("simulated crash") && lifeReport.Contains("InvalidOperationException"), "report carries the exception stack");
+Require(lifeReport.Contains("boot") && lifeReport.Contains("level:store"), "breadcrumbs included in the crash report");
+life.NotifyCleanExit(); // the ProcessExit hook's own entry point
+Require(File.Exists(Path.Combine(dir6, "life-app.running")), "crashed run KEEPS the marker (next Startup reports unclean shutdown)");
+// (life stays un-disposed on purpose — see the note above.)
+
 // ---- cleanup ----
 try
 {
