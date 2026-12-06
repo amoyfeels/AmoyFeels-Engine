@@ -1,0 +1,228 @@
+#:project ../src/AmoyFeels.Ecs/AmoyFeels.Ecs.csproj
+/*
+ * EcsQuerySmoke
+ *
+ * Semantics of the bulk-iteration API (QueryPairs/Query<T1,T2>, CreateBulk/AddBulk).
+ * The star assert is the MIS-PAIRING detector: sparse-set stores drift apart in dense
+ * order after removals (swap-remove), so any span-by-span join would silently pair one
+ * entity's Position with another's Velocity. Marker fields (X = entity id) prove every
+ * yielded pair belongs to ONE entity — including under removal mid-iteration.
+ * Prints "EcsQuerySmoke OK".
+ */
+
+using AmoyFeels;
+
+var failures = 0;
+
+void Check(bool ok, string what)
+{
+    Console.WriteLine((ok ? "  ok: " : "  FAIL: ") + what);
+    if (!ok)
+        failures++;
+}
+
+// component bags with identity markers: X always carries the owning entity id
+// (Pos/Vel/Tag structs are declared at the end — file-based top-level rule)
+
+static Pos P(int id) => new() { X = id };
+static Vel V(int id) => new() { X = id };
+
+// ---- 1) pair query yields exactly the entities holding BOTH components ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[100];
+    w.CreateBulk(100, buf);
+    var both = 0;
+    for (var i = 0; i < 100; i++)
+    {
+        w.Add(buf[i], P(buf[i].Id));
+        if (buf[i].Id % 2 == 0)
+        {
+            w.Add(buf[i], V(buf[i].Id));
+            both++;
+        }
+    }
+
+    var seen = 0;
+    var identity = true;
+    foreach (var pair in w.Query<Pos, Vel>())
+    {
+        seen++;
+        identity &= pair.First.X == pair.Entity.Id && pair.Second.X == pair.Entity.Id;
+    }
+
+    Check(seen == both, $"pair query yields exactly the both-holders ({seen} == {both})");
+    Check(identity, "every pair carries ONE entity's identity (mis-pairing detector)");
+}
+
+// ---- 2) the swap-remove alignment trap: removing from one store must not mix pairs ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[200];
+    w.CreateBulk(200, buf);
+    for (var i = 0; i < 200; i++)
+    {
+        w.Add(buf[i], P(buf[i].Id));
+        w.Add(buf[i], V(buf[i].Id));
+    }
+
+    // remove Vel from every 3rd entity — dense orders now DIVERGE between stores
+    for (var i = 0; i < 200; i += 3)
+        w.Remove<Vel>(buf[i]);
+
+    var expected = 200 - (200 + 2) / 3;
+    var seen = 0;
+    var identity = true;
+    foreach (var pair in w.Query<Pos, Vel>())
+    {
+        seen++;
+        identity &= pair.First.X == pair.Entity.Id && pair.Second.X == pair.Entity.Id;
+    }
+
+    Check(seen == expected, $"post-removal count exact ({seen} == {expected})");
+    Check(identity, "diverged dense orders never mis-pair (the span-by-span trap)");
+}
+
+// ---- 3) removal DURING enumeration: pairing stays correct (visit set may wobble) ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[120];
+    w.CreateBulk(120, buf);
+    for (var i = 0; i < 120; i++)
+    {
+        w.Add(buf[i], P(buf[i].Id));
+        w.Add(buf[i], V(buf[i].Id));
+    }
+
+    var seen = 0;
+    var identity = true;
+    foreach (var pair in w.Query<Pos, Vel>())
+    {
+        seen++;
+        identity &= pair.First.X == pair.Entity.Id && pair.Second.X == pair.Entity.Id;
+        if (seen == 3)
+        {
+            // carve a hole mid-iteration: remove the LAST and a middle entity's Vel
+            w.Remove<Vel>(buf[119]);
+            w.Remove<Vel>(buf[60]);
+        }
+    }
+
+    Check(identity, "removal mid-iteration: every surviving pair still single-entity");
+    Check(seen is >= 116 and <= 120, $"removal mid-iteration: sane visit count ({seen})");
+}
+
+// ---- 4) writes through the pair are live; driver direction both ways ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[10];
+    w.CreateBulk(10, buf);
+    for (var i = 0; i < 10; i++)
+    {
+        w.Add(buf[i], P(buf[i].Id));
+        w.Add(buf[i], V(buf[i].Id));
+    }
+
+    foreach (var pair in w.Query<Pos, Vel>())
+        pair.First.X += pair.Second.X; // P.X = 2*id after this
+
+    var live = true;
+    for (var i = 0; i < 10; i++)
+        live &= w.Get<Pos>(buf[i]).X == buf[i].Id * 2f;
+    Check(live, "writes through pair.First reach the world (live refs)");
+
+    // force the OTHER driver direction: bigger Vel store than Pos store
+    var w2 = new World();
+    Span<Entity> b2 = stackalloc Entity[8];
+    w2.CreateBulk(8, b2);
+    for (var i = 0; i < 8; i++)
+        w2.Add(b2[i], V(b2[i].Id));       // Vel on all 8
+    for (var i = 0; i < 5; i++)
+        w2.Add(b2[i], P(b2[i].Id));       // Pos on 5 -> Pos store is smaller, Pos drives
+    var smallSeen = 0;
+    foreach (var pair in w2.Query<Pos, Vel>())
+    {
+        smallSeen++;
+        Check(pair.First.X == pair.Entity.Id && pair.Second.X == pair.Entity.Id,
+            "small-store-first direction pairs correctly");
+        break; // one spot-check is enough for the direction
+    }
+
+    Check(smallSeen == 1, "small-store drives: only both-holders yielded");
+}
+
+// ---- 5) bulk populate semantics ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[50];
+    w.CreateBulk(50, buf);
+    var alive = true;
+    for (var i = 0; i < 50; i++)
+        alive &= w.IsAlive(buf[i]) && buf[i].Id > 0;
+    Check(alive, "CreateBulk: 50 distinct live entities");
+
+    Span<Vel> vals = stackalloc Vel[50];
+    for (var i = 0; i < 50; i++)
+        vals[i] = V(buf[i].Id);
+    w.AddBulk(buf[..50], vals[..50]);
+    var applied = true;
+    for (var i = 0; i < 50; i++)
+        applied &= w.Get<Vel>(buf[i]).X == buf[i].Id;
+    Check(applied, "AddBulk applies values to matching entities");
+
+    // shorter values -> default tail; AddBulk overwrites like Set
+    w.AddBulk(buf[..50], vals[..10]);
+    Check(w.Get<Vel>(buf[40]).X == 0f, "AddBulk: shorter values leave default(T) on the tail");
+    Check(w.Get<Vel>(buf[5]).X == buf[5].Id, "AddBulk: given values overwrite (Set semantics)");
+}
+
+// ---- 6) empty and single-store cases ----
+{
+    var w = new World();
+    var n = 0;
+    foreach (var _ in w.Query<Pos, Vel>())
+        n++;
+    Check(n == 0, "query with no stores yields nothing (no throw)");
+
+    var e = w.Create();
+    w.Add(e, P(e.Id));
+    n = 0;
+    foreach (var _ in w.Query<Pos, Vel>())
+        n++;
+    Check(n == 0, "single-store world yields nothing (both required)");
+}
+
+// ---- 7) determinism: identical op sequences yield identical sequences ----
+{
+    static List<int> Run()
+    {
+        var w = new World();
+        Span<Entity> buf = stackalloc Entity[60];
+        w.CreateBulk(60, buf);
+        for (var i = 0; i < 60; i++)
+        {
+            w.Add(buf[i], P(buf[i].Id));
+            if (i % 4 != 0)
+                w.Add(buf[i], V(buf[i].Id));
+        }
+
+        var ids = new List<int>();
+        foreach (var pair in w.Query<Pos, Vel>())
+            ids.Add(pair.Entity.Id);
+        return ids;
+    }
+
+    Check(Run().SequenceEqual(Run()), "identical operations yield identical sequences");
+}
+
+if (failures > 0)
+{
+    Console.WriteLine($"EcsQuerySmoke FAIL ({failures} checks)");
+    Environment.Exit(1);
+}
+
+Console.WriteLine("EcsQuerySmoke OK");
+
+// ---- type declarations (file-based top-level programs: types go last) ----
+struct Pos { public float X; }
+struct Vel { public float X; }

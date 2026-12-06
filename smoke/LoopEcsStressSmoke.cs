@@ -11,6 +11,9 @@
  *   Model B "ECS loop"    — a World of Pos+Vel component bags, one MoveSystem
  *                           (ISystem) run via SystemScheduler INSIDE the same
  *                           Game.Update (the composition law of LoopEcsSmoke).
+ *   Model C "ECS query"   — the bulk-iteration API: Query<Pos,Vel>() pairs over
+ *                           the stores (no per-entity lookups), populated with
+ *                           CreateBulk/AddBulk.
  *
  * Measured per model per N: setup (populate) time, then 60 timed frames of the
  * MODEL TICK ONLY (loop overhead excluded equally from both), reported as
@@ -118,6 +121,41 @@ for (var li = 0; li < ladder.Length; li++)
     world.Query<Pos>(new Entity[n], out var aliveCount);
     Require(aliveCount == n, $"ECS world holds exactly {n:N0} entities after the run");
 
+    // ---------- Model C: ECS query (bulk iteration — QueryPairs + bulk add) ----------
+    GC.Collect();
+    var swC = Stopwatch.StartNew();
+    var worldC = new World();
+    var entitiesC = new Entity[n];
+    worldC.CreateBulk(n, entitiesC);
+    var posBulk = new Pos[n];
+    var velBulk = new Vel[n];
+    for (var i = 0; i < n; i++)
+    {
+        posBulk[i] = new Pos { X = Px(i), Y = Py(i) };
+        velBulk[i] = new Vel { X = Vx(i), Y = Vy(i) };
+    }
+
+    worldC.AddBulk(new ReadOnlySpan<Entity>(entitiesC), posBulk);
+    worldC.AddBulk(new ReadOnlySpan<Entity>(entitiesC), velBulk);
+    swC.Stop();
+    var setupC = swC.Elapsed.TotalMilliseconds;
+
+    long visitsC = 0;
+    var gameC = new BenchGame("BenchEcsQuery", () =>
+    {
+        foreach (var pair in worldC.Query<Pos, Vel>())
+        {
+            pair.First.X += pair.Second.X * Dt;
+            pair.First.Y += pair.Second.Y * Dt;
+        }
+
+        visitsC += n;
+    });
+    gameC.RunFrames(Frames, Dt);
+    Require(gameC.Ticks == Frames, $"ECS query {n:N0}: ran exactly {Frames} Update frames");
+    Require(visitsC == framesTimesN,
+        $"ECS query {n:N0}: visited {framesTimesN:N0} entity-updates ({n:N0} x {Frames})");
+
     // ---------- correctness: identical math, identical results ----------
     var samples = n >= 3 ? new[] { 0, n / 2, n - 1 } : new[] { 0 };
     double worstRel = 0;
@@ -130,6 +168,9 @@ for (var li = 0; li < ladder.Length; li++)
         ref var pb = ref world.Get<Pos>(entities[s]);
         Require(pa.X == pb.X && pa.Y == pb.Y,
             $"sample {s:N0}: plain and ECS final positions are bit-identical ({pa.X}, {pa.Y})");
+        ref var pc = ref worldC.Get<Pos>(entitiesC[s]);
+        Require(pa.X == pc.X && pa.Y == pc.Y,
+            $"sample {s:N0}: plain and ECS-query final positions are bit-identical ({pa.X}, {pa.Y})");
         var rel = Math.Max(Math.Abs(pa.X - ex), Math.Abs(pa.Y - ey))
                 / Math.Max(1.0f, Math.Max(MathF.Abs(ex), MathF.Abs(ey)));
         worstRel = Math.Max(worstRel, rel);
@@ -141,6 +182,8 @@ for (var li = 0; li < ladder.Length; li++)
     var msB = gameB.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
     rows.Add(("A plain", n, setupA, msA, msA > 0 ? 1000.0 / msA : 0, msA > 0 ? n * 1000.0 / msA : 0));
     rows.Add(("B ECS", n, setupB, msB, msB > 0 ? 1000.0 / msB : 0, msB > 0 ? n * 1000.0 / msB : 0));
+    var msC = gameC.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
+    rows.Add(("C Query", n, setupC, msC, msC > 0 ? 1000.0 / msC : 0, msC > 0 ? n * 1000.0 / msC : 0));
 }
 
 // ---- determinism: the smallest N twice, positions must be identical -------
@@ -194,12 +237,45 @@ for (var li = 0; li < ladder.Length; li++)
     var e2 = RunEcs(n, Dt);
     Require(e1 == e2, $"determinism: two ECS runs at {n:N0} land the last entity at the exact same float pair");
     Require(e1 == p1, $"determinism: ECS and plain land the same final position ({e1.X}, {e1.Y})");
+
+    var q1 = RunQuery(n, Dt);
+    var q2 = RunQuery(n, Dt);
+    Require(q1 == q2, $"determinism: two ECS-query runs at {n:N0} land the last entity at the exact same float pair");
+    Require(q1 == p1, $"determinism: ECS-query and plain land the same final position ({q1.X}, {q1.Y})");
+
+    static (float X, float Y) RunQuery(int n, float dt)
+    {
+        var world = new World();
+        var es = new Entity[n];
+        world.CreateBulk(n, es);
+        var ps = new Pos[n];
+        var vs = new Vel[n];
+        for (var i = 0; i < n; i++)
+        {
+            ps[i] = new Pos { X = Px(i), Y = Py(i) };
+            vs[i] = new Vel { X = Vx(i), Y = Vy(i) };
+        }
+
+        world.AddBulk(new ReadOnlySpan<Entity>(es), ps);
+        world.AddBulk(new ReadOnlySpan<Entity>(es), vs);
+        var game = new BenchGame("BenchQueryDet", () =>
+        {
+            foreach (var pair in world.Query<Pos, Vel>())
+            {
+                pair.First.X += pair.Second.X * dt;
+                pair.First.Y += pair.Second.Y * dt;
+            }
+        });
+        game.RunFrames(Frames, dt);
+        var p = world.Get<Pos>(es[n - 1]);
+        return (p.X, p.Y);
+    }
 }
 
 // ---- the scorecard --------------------------------------------------------
 
 Console.WriteLine();
-Console.WriteLine("=== SCORECARD: plain loop (A) vs ECS loop (B) — model tick only, 60 frames ===");
+Console.WriteLine("=== SCORECARD: plain (A) vs ECS Get (B) vs ECS Query (C) — model tick only, 60 frames ===");
 Console.WriteLine(Inv($"{"model",-8} {"entities",10} {"setup ms",10} {"ms/frame",10} {"FPS",10} {"updates/s",14}"));
 foreach (var r in rows)
     Console.WriteLine(Inv($"{r.Model,-8} {r.N,10:N0} {r.SetupMs,10:F2} {r.MsPerFrame,10:F3} {r.Fps,10:F0} {r.UpdatesPerSec,14:N0}"));
@@ -219,7 +295,7 @@ static (int N60, int N120) Sustained(
 }
 
 Console.WriteLine();
-foreach (var model in new[] { "A plain", "B ECS" })
+foreach (var model in new[] { "A plain", "B ECS", "C Query" })
 {
     var (n60, n120) = Sustained(rows, model);
     var peak = rows.Where(r => r.Model == model).Max(r => r.UpdatesPerSec);

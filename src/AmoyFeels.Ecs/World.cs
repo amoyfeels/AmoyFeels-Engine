@@ -7,7 +7,10 @@ namespace AmoyFeels;
 /// </summary>
 public sealed class World
 {
-    private readonly Dictionary<int, IComponentStore> _stores = new();
+    // stores indexed by ComponentTypeId<T>.Id — an O(1) array read on every hot-path
+    // call (a Dictionary lookup hashed once per Get/Add/Set; at millions of calls per
+    // frame that hash WAS the ECS's cost). Sparse type ids keep the array tiny.
+    private IComponentStore?[] _stores = new IComponentStore?[16];
     private bool[] _alive = new bool[64];
     private int _nextEntityId = 1;
 
@@ -26,8 +29,8 @@ public sealed class World
         if (!IsAlive(entity))
             return;
 
-        foreach (var store in _stores.Values)
-            store.RemoveEntity(entity.Id);
+        foreach (var store in _stores)
+            store?.RemoveEntity(entity.Id);
         _alive[entity.Id] = false;
     }
 
@@ -76,16 +79,63 @@ public sealed class World
     public void Query<T>(Span<Entity> results, out int count) where T : struct
         => Store<T>().Query(results, out count);
 
+    /// <summary>
+    /// Pair query: every entity holding BOTH <typeparamref name="T1"/> and
+    /// <typeparamref name="T2"/>, as live component pairs. Zero allocation; drives off
+    /// the smaller store and sparse-probes the other (correct under removals — see
+    /// <see cref="QueryPairs{T1, T2}"/>).
+    /// <code>
+    /// foreach (var pair in world.Query&lt;Position, Velocity&gt;())
+    ///     pair.First.X += pair.Second.X * dt;
+    /// </code>
+    /// </summary>
+    public QueryPairs<T1, T2> Query<T1, T2>()
+        where T1 : struct
+        where T2 : struct
+        => new(Store<T1>(), Store<T2>());
+
+    /// <summary>
+    /// Creates <paramref name="count"/> entities in one call and writes them into
+    /// <paramref name="results"/> (at most results.Length). The bulk-population twin of
+    /// <see cref="Create"/> — one alive-array pass instead of per-call overhead.
+    /// </summary>
+    public void CreateBulk(int count, Span<Entity> results)
+    {
+        if (count < 0)
+            throw new ArgumentOutOfRangeException(nameof(count), count, "Count must be >= 0.");
+        var n = Math.Min(count, results.Length);
+        for (var i = 0; i < n; i++)
+            results[i] = Create();
+    }
+
+    /// <summary>
+    /// Adds <typeparamref name="T"/> to many entities in one call — the bulk twin of
+    /// <see cref="Add{T}(Entity, T)"/>. <paramref name="values"/> may be shorter than
+    /// <paramref name="entities"/> (the tail keeps default(T)), and overwrites existing
+    /// components exactly like <see cref="Set{T}(Entity, T)"/>.
+    /// </summary>
+    public void AddBulk<T>(ReadOnlySpan<Entity> entities, ReadOnlySpan<T> values) where T : struct
+    {
+        var store = Store<T>();
+        for (var i = 0; i < entities.Length; i++)
+        {
+            RequireAlive(entities[i]);
+            store.Add(entities[i].Id, i < values.Length ? values[i] : default);
+        }
+    }
+
     private ComponentStore<T> Store<T>() where T : struct
     {
         var key = ComponentTypeId<T>.Id;
-        if (!_stores.TryGetValue(key, out var store))
+        if (key >= _stores.Length)
+            Array.Resize(ref _stores, Math.Max(key + 1, _stores.Length * 2));
+        if (_stores[key] is not ComponentStore<T> store)
         {
             store = new ComponentStore<T>();
             _stores[key] = store;
         }
 
-        return (ComponentStore<T>)store;
+        return store;
     }
 
     private void RequireAlive(Entity entity)

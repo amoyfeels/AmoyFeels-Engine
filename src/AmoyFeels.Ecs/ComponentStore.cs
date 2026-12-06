@@ -98,6 +98,19 @@ internal sealed class ComponentStore<T> : IComponentStore where T : struct
             results[i] = new Entity(_entities[i]);
     }
 
+    // ---- internals for the pair query (QueryPairs.cs): the dense columns and the
+    // sparse probe, exposed to sibling code only — the public surface stays tiny.
+    internal int Count => _count;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal int EntityAt(int denseIndex) => _entities[denseIndex];
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal ref T ItemRefAt(int denseIndex) => ref _items[denseIndex];
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal int SparseSlot(int entityId) => SlotOf(entityId);
+
     private int SlotOf(int entityId) => (uint)entityId < (uint)_sparse.Length ? _sparse[entityId] : 0;
 
     private void EnsureSparse(int entityId)
