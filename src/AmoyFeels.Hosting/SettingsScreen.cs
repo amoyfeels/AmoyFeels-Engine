@@ -55,7 +55,7 @@ public sealed class SettingsScreen
     private WindowMode _pendingMode;
     private int _pendingWidth;
     private int _pendingHeight;
-    private bool _pendingVsync;
+    private readonly Value<bool> _pendingVsync = new(false);
 
     /// <summary>
     /// Creates the screen over any UI backend. Games use <c>Game.Settings</c> instead of
@@ -92,7 +92,9 @@ public sealed class SettingsScreen
             _pendingWidth = ResolutionPresets[i].W;
             _pendingHeight = ResolutionPresets[i].H;
         };
-        _vsyncButton.OnActivated += () => _pendingVsync = !_pendingVsync;
+        _vsyncButton.BindToggle(_pendingVsync);
+        _pendingVsync.Changed(v => _vsyncButton.Text = v ? "Vsync: On" : "Vsync: Off");
+        _vsyncButton.Text = _pendingVsync.Current ? "Vsync: On" : "Vsync: Off";
         _applyButton.OnActivated += Apply;
         _doneButton.OnActivated += Hide;
 
@@ -107,7 +109,7 @@ public sealed class SettingsScreen
 
     /// <summary>The pending (not yet applied) choices — read-only view for tests and tooling.</summary>
     public (WindowMode Mode, int Width, int Height, bool Vsync) Pending =>
-        (_pendingMode, _pendingWidth, _pendingHeight, _pendingVsync);
+        (_pendingMode, _pendingWidth, _pendingHeight, _pendingVsync.Current);
 
     /// <summary>Opens the screen, re-reading the saved config (unapplied changes are gone).</summary>
     public void Show()
@@ -202,14 +204,14 @@ public sealed class SettingsScreen
 
         _modeList.Draw(_ui);
         _resolutionList.Draw(_ui);
-        _vsyncButton.Text = _pendingVsync ? "Vsync: On" : "Vsync: Off";
+        // (the vsync caption binds to _pendingVsync — no hand-refresh in the draw path)
         _vsyncButton.Draw(_ui);
         _applyButton.Draw(_ui);
         _doneButton.Draw(_ui);
 
         _summary.Text = "current: " + (_pendingMode == WindowMode.BorderlessFullscreen ? "borderless" : "windowed")
             + " - " + _pendingWidth + " x " + _pendingHeight
-            + " - vsync " + (_pendingVsync ? "on" : "off");
+            + " - vsync " + (_pendingVsync.Current ? "on" : "off");
         _summary.Draw(_ui);
     }
 
@@ -218,7 +220,7 @@ public sealed class SettingsScreen
         _pendingMode = _config.WindowMode;
         _pendingWidth = _config.Width;
         _pendingHeight = _config.Height;
-        _pendingVsync = _config.Vsync;
+        _pendingVsync.Current = _config.Vsync;
     }
 
     /// <summary>Applies the pending choices live and persists them (the Apply button).</summary>
@@ -227,7 +229,7 @@ public sealed class SettingsScreen
         _config.WindowMode = _pendingMode;
         _config.Width = _pendingWidth;
         _config.Height = _pendingHeight;
-        _config.Vsync = _pendingVsync;
+        _config.Vsync = _pendingVsync.Current;
         _applyChanges?.Invoke(_config);
         GameConfigStore.Save(_appName, _config, _directory);
     }

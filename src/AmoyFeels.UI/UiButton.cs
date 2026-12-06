@@ -31,6 +31,42 @@ public sealed class UiButton
         Size = size;
     }
 
+    /// <summary>
+    /// Makes the button a toggle: every activation flips the bound value, and the value
+    /// notifies its own listeners — the button needs no refresh code.
+    /// </summary>
+    public IDisposable BindToggle(Value<bool> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Action flip = () => value.Current = !value.Current;
+        OnActivated += flip;
+        return new EventSubscription(() => OnActivated -= flip);
+    }
+
+    /// <summary>
+    /// Binds the caption to a <see cref="Value{T}"/>: pulls the current text once, then
+    /// updates itself on every change.
+    /// </summary>
+    public IDisposable BindText(Value<string> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Text = value.Current;
+        return value.Changed(v => Text = v);
+    }
+
+    sealed class EventSubscription(Action onDispose) : IDisposable
+    {
+        bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            onDispose();
+        }
+    }
+
     /// <summary>Processes input for this frame: fires <see cref="OnActivated"/> when activated.</summary>
     public void Update(UiContext ui)
     {

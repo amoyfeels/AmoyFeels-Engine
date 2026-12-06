@@ -16,8 +16,23 @@ public sealed class UiSlider
     /// <summary>World-space size (the track spans the full width).</summary>
     public float2 Size;
 
-    /// <summary>Current value, clamped to [<see cref="Min"/>, <see cref="Max"/>].</summary>
-    public float Value;
+    /// <summary>Current value, clamped to [<see cref="Min"/>, <see cref="Max"/>]; setting a NEW value fires <see cref="OnValueChanged"/>.</summary>
+    float _value;
+    public float Value
+    {
+        get => _value;
+        set
+        {
+            var clamped = Math.Clamp(value, Min, Max);
+            if (clamped == _value)
+                return;
+            _value = clamped;
+            OnValueChanged?.Invoke(clamped);
+        }
+    }
+
+    /// <summary>Fired when <see cref="Value"/> changes — equal writes never fire it.</summary>
+    public Action<float>? OnValueChanged;
 
     /// <summary>Inclusive lower bound.</summary>
     public float Min;
@@ -39,6 +54,38 @@ public sealed class UiSlider
         Max = max;
         Step = step;
         Value = Math.Clamp(initial, min, max);
+    }
+
+    /// <summary>
+    /// Two-way binding to a <see cref="Value{T}"/>: slider edits write to the value and
+    /// value changes move the slider — the equal-value rule stops any loop by itself.
+    /// The value's current state is pulled into the slider at bind time (the bound value
+    /// wins, matching <see cref="UiLabel.BindText"/>), clamped to the slider's range.</summary>
+    public IDisposable BindValue(Value<float> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Value = value.Current;
+        Action<float> push = v => value.Current = v;
+        OnValueChanged += push;
+        var pull = value.Changed(v => Value = v);
+        return new EventSubscription(() =>
+        {
+            OnValueChanged -= push;
+            pull.Dispose();
+        });
+    }
+
+    sealed class EventSubscription(Action onDispose) : IDisposable
+    {
+        bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            onDispose();
+        }
     }
 
     /// <summary>Processes input for this frame: left/right steps, mouse drag snaps.</summary>

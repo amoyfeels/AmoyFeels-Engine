@@ -11,6 +11,7 @@
   <ItemGroup>
     <!-- The game-facing math vocabulary (boundary types). -->
     <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
+    <ProjectReference Include="../AmoyFeels.Core/AmoyFeels.Core.csproj" />
   </ItemGroup>
 
 </Project>

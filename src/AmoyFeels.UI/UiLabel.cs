@@ -26,4 +26,15 @@ public sealed class UiLabel
 
     /// <summary>Draws the label.</summary>
     public void Draw(UiContext ui) => ui.DrawText(Text, Position, Color ?? ui.Theme.TextColor, MaxWidth);
+
+    /// <summary>
+    /// Binds the text to a <see cref="Value{T}"/>: the label pulls the current text once
+    /// and then updates itself on every change — no hand-wired refresh.
+    /// </summary>
+    public IDisposable BindText(Value<string> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Text = value.Current;
+        return value.Changed(v => Text = v);
+    }
 }
