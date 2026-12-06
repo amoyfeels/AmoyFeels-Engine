@@ -155,20 +155,25 @@ public sealed partial class Renderer
         var span = CollectionsMarshal.AsSpan(_sprites);
         _stats.Batches++;
 
+        // Claim this chunk's own region of the batch buffers (the write cursor is
+        // per-frame; recorded draws read at submit, so nothing may be overwritten yet).
+        EnsureSpriteQuadCapacity(_spriteQuadCursor + chunk);
+        var baseQuad = _spriteQuadCursor;
+
         for (var i = 0; i < chunk; i++)
         {
             ref readonly var q = ref span[start + i];
             BuildCorners(in q, out var tl, out var tr, out var bl, out var br, out var uv0, out var uv1);
 
-            var vi = i * 4;
+            var vi = (baseQuad + i) * 4;
             var effects = new float2(q.Sprite.Flash, q.Sprite.Desaturate);
             _spriteVertexPtr[vi + 0] = new SpriteVertex { Position = tl, Uv = uv0, Color = q.Sprite.Color, Effects = effects };
             _spriteVertexPtr[vi + 1] = new SpriteVertex { Position = tr, Uv = new float2(uv1.X, uv0.Y), Color = q.Sprite.Color, Effects = effects };
             _spriteVertexPtr[vi + 2] = new SpriteVertex { Position = bl, Uv = new float2(uv0.X, uv1.Y), Color = q.Sprite.Color, Effects = effects };
             _spriteVertexPtr[vi + 3] = new SpriteVertex { Position = br, Uv = uv1, Color = q.Sprite.Color, Effects = effects };
 
-            var ii = i * 6;
-            var b = (uint)vi;
+            var ii = (baseQuad + i) * 6;
+            var b = (uint)(i * 4);   // chunk-local: the region bind below rebases it
             _spriteIndexPtr[ii + 0] = b;
             _spriteIndexPtr[ii + 1] = b + 1;
             _spriteIndexPtr[ii + 2] = b + 2;
@@ -180,17 +185,20 @@ public sealed partial class Renderer
         _stats.SpritesDrawn += chunk;
         _stats.Vertices += chunk * 4;
         _stats.Indices += chunk * 6;
+        _spriteQuadCursor += chunk;
+        var vertexOffsetBytes = baseQuad * 4 * SpriteVertexStride;
+        var indexOffsetBytes = baseQuad * 6 * sizeof(uint);
         _allocator.FlushAllocation(
             _spriteVertexAllocation,
-            ByteSize.Zero,
+            new ByteSize64((ulong)vertexOffsetBytes),
             new ByteSize64((ulong)(chunk * 4 * SpriteVertexStride)));
         _allocator.FlushAllocation(
             _spriteIndexAllocation,
-            ByteSize.Zero,
+            new ByteSize64((ulong)indexOffsetBytes),
             new ByteSize64((ulong)(chunk * 6 * sizeof(uint))));
 
-        _commandBuffer.BindVertexBuffers(0, [_spriteVertexBuffer], [new ByteSize64(0)]);
-        _commandBuffer.BindIndexBuffer(_spriteIndexBuffer, new ByteSize64(0), VkIndexType.UInt32);
+        _commandBuffer.BindVertexBuffers(0, [_spriteVertexBuffer], [new ByteSize64((ulong)vertexOffsetBytes)]);
+        _commandBuffer.BindIndexBuffer(_spriteIndexBuffer, new ByteSize64((ulong)indexOffsetBytes), VkIndexType.UInt32);
 
         // Draw runs: consecutive sprites sharing texture + filter + material + blend bind
         // once and draw once. Pipeline + push constants are per run (blend mode and
@@ -348,6 +356,72 @@ public sealed partial class Renderer
             (world.X - _spriteCamX) * _spriteScaleX + _spriteHalfW,
             _spriteHalfH - (world.Y - _spriteCamY) * _spriteScaleY);
 
+    /// <summary>
+    /// Grows the batch buffers so quads [0, <paramref name="quads"/>) fit in this frame.
+    /// Growth RETIRES the current buffers rather than replacing them in place: draws
+    /// already recorded this frame still bind the old ones (their regions are intact),
+    /// and the retired pair is destroyed at the next BeginFrame, after the frame fence
+    /// has proven the GPU finished with them. No copy is needed — past regions of the
+    /// new buffers are never read (every bind carries its own offsets).
+    /// </summary>
+    private unsafe void EnsureSpriteQuadCapacity(int quads)
+    {
+        if (quads <= _spriteQuadCapacity)
+            return;
+
+        var newCapacity = Math.Max(quads, _spriteQuadCapacity * 2);
+        var vertexBytes = newCapacity * 4 * SpriteVertexStride;
+        _allocator.CreateBuffer(
+            new VkBufferCreateInfo { Size = new ByteSize64((ulong)vertexBytes), Usage = VkBufferUsageFlags.VertexBufferBit },
+            new VmaAllocationCreateInfo
+            {
+                Usage = VmaMemoryUsage.Auto,
+                Flags = VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit,
+            },
+            out var newVertexBuffer,
+            out var newVertexAllocation,
+            out var vertexInfo
+        );
+        var indexBytes = newCapacity * 6 * sizeof(uint);
+        _allocator.CreateBuffer(
+            new VkBufferCreateInfo { Size = new ByteSize64((ulong)indexBytes), Usage = VkBufferUsageFlags.IndexBufferBit },
+            new VmaAllocationCreateInfo
+            {
+                Usage = VmaMemoryUsage.Auto,
+                Flags = VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit,
+            },
+            out var newIndexBuffer,
+            out var newIndexAllocation,
+            out var indexInfo
+        );
+
+        _retiredSpriteBuffers.Add((_spriteVertexBuffer, _spriteVertexAllocation, _spriteIndexBuffer, _spriteIndexAllocation));
+        _spriteVertexBuffer = newVertexBuffer;
+        _spriteVertexAllocation = newVertexAllocation;
+        _spriteVertexPtr = (SpriteVertex*)vertexInfo.PMappedData;
+        _spriteIndexBuffer = newIndexBuffer;
+        _spriteIndexAllocation = newIndexAllocation;
+        _spriteIndexPtr = (uint*)indexInfo.PMappedData;
+        _spriteQuadCapacity = newCapacity;
+    }
+
+    /// <summary>
+    /// Per-frame batch state: rewinds the write cursor and destroys the buffers retired
+    /// by mid-frame growth. Called from BeginFrame after the frame fence wait — the
+    /// earliest point where the GPU is guaranteed done with the previous frame's
+    /// recorded draws.
+    /// </summary>
+    private void ResetSpriteBatchFrame()
+    {
+        _spriteQuadCursor = 0;
+        foreach (var (vb, va, ib, ia) in _retiredSpriteBuffers)
+        {
+            _allocator.DestroyBuffer(vb, va);
+            _allocator.DestroyBuffer(ib, ia);
+        }
+        _retiredSpriteBuffers.Clear();
+    }
+
     /// <summary>Destroys the 2D resources (batch buffers, sprite pipeline, 2D samplers). Called from Dispose.</summary>
     private void Dispose2DSupport()
     {
@@ -358,6 +432,7 @@ public sealed partial class Renderer
         _sprites.Clear();
 
         DisposeMaterialSupport();
+        ResetSpriteBatchFrame();
         _allocator.DestroyBuffer(_spriteVertexBuffer, _spriteVertexAllocation);
         _allocator.DestroyBuffer(_spriteIndexBuffer, _spriteIndexAllocation);
         foreach (var pipeline in _spritePipelines)

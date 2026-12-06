@@ -99,10 +99,17 @@ public sealed class ShapeBatch
         Rect(new float2(x1 - h, y0 + h), new float2(x1 + h, y1 - h), color, layer, blend);
     }
 
-    /// <summary>A filled circle as a <paramref name="segments"/>-gon fan (3 or more). The polygon is inscribed, so the fill stops just short of the true circle between vertices.</summary>
+    /// <summary>
+    /// A filled circle as a <paramref name="segments"/>-gon fan (3 or more). The polygon is
+    /// inscribed, so the fill stops just short of the true circle between vertices. Any
+    /// positive radius renders a scaled disc (below ~0.5 world units it reads as a dot);
+    /// non-finite center/radius is rejected — NaN corners would rasterize as garbage.
+    /// POSITIONAL-ARG WARNING: the parameter order is (center, radius, color, segments,
+    /// layer, …) — a layer passed in 4th place becomes the SEGMENT count.
+    /// </summary>
     public void Circle(float2 center, float radius, float4 color, int segments = 32, int layer = 0, BlendMode blend = BlendMode.Alpha)
     {
-        ValidateCircle(radius, segments);
+        ValidateCircle(center, radius, segments);
         for (var i = 0; i < segments; i++)
         {
             Triangle(
@@ -120,7 +127,7 @@ public sealed class ShapeBatch
     /// </summary>
     public void CircleOutline(float2 center, float radius, float thickness, float4 color, int segments = 32, int layer = 0, BlendMode blend = BlendMode.Alpha)
     {
-        ValidateCircle(radius, segments);
+        ValidateCircle(center, radius, segments);
         if (thickness <= 0)
             throw new ArgumentOutOfRangeException(nameof(thickness), "Outline thickness must be positive.");
 
@@ -193,10 +200,12 @@ public sealed class ShapeBatch
         return new float2(center.X + MathF.Cos(angle) * radius, center.Y + MathF.Sin(angle) * radius);
     }
 
-    private static void ValidateCircle(float radius, int segments)
+    private static void ValidateCircle(float2 center, float radius, int segments)
     {
-        if (radius <= 0)
-            throw new ArgumentOutOfRangeException(nameof(radius), "Circle radius must be positive.");
+        if (!float.IsFinite(radius) || radius <= 0)
+            throw new ArgumentOutOfRangeException(nameof(radius), "Circle radius must be finite and positive.");
+        if (!float.IsFinite(center.X) || !float.IsFinite(center.Y))
+            throw new ArgumentOutOfRangeException(nameof(center), "Circle center must be finite.");
         if (segments < 3)
             throw new ArgumentOutOfRangeException(nameof(segments), "A circle needs at least 3 segments.");
     }

@@ -482,6 +482,7 @@ public sealed partial class Renderer : IDisposable
 
         _device.WaitForFence(_frameFence, -1);
         _device.ResetFences([_frameFence]);
+        ResetSpriteBatchFrame();
 
         _commandBuffer.Reset();
         _commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
