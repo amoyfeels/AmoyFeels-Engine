@@ -28,10 +28,6 @@ internal static class Program
                 protected virtual void FixedUpdate(float step) { }
                 protected virtual void Draw() { }
                 public virtual void Dispose() { }
-            }
-
-            public static class AmoyFeelsHost
-            {
                 public static int Run<TGame>(string[] args) where TGame : Game, new() => 0;
             }
         }
@@ -49,7 +45,7 @@ internal static class Program
         {
             [global::System.STAThread]
             private static int Main(string[] args)
-                => global::AmoyFeels.AmoyFeelsHost.Run<global::MyGame.NightShift>(args);
+                => global::AmoyFeels.Game.Run<global::MyGame.NightShift>(args);
         }
         """;
 

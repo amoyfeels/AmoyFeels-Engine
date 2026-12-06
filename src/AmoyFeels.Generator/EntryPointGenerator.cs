@@ -12,7 +12,7 @@ namespace AmoyFeels.Generator;
 /// Generates the program entry point so a game never needs a <c>Program.cs</c> —
 /// "a game is a class". The convention: exactly one top-level, non-abstract,
 /// non-generic class derives from <c>AmoyFeels.Game</c>; the generator emits a
-/// <c>Main</c> that hands control to <c>AmoyFeels.AmoyFeelsHost.Run&lt;TGame&gt;</c>.
+/// <c>Main</c> that hands control to <c>AmoyFeels.Game.Run&lt;TGame&gt;</c>.
 ///
 /// Escape hatch: the moment the compilation has its own entry point (a hand-written
 /// <c>Program.cs</c>, top-level statements, or an explicit <c>/main</c>), generation
@@ -164,6 +164,6 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
         "{\n" +
         "    [global::System.STAThread]\n" +
         "    private static int Main(string[] args)\n" +
-        "        => global::AmoyFeels.AmoyFeelsHost.Run<" + gameFullyQualified + ">(args);\n" +
+        "        => global::AmoyFeels.Game.Run<" + gameFullyQualified + ">(args);\n" +
         "}\n";
 }
