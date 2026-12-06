@@ -100,15 +100,30 @@ public sealed class CrashReporter : IDisposable
                 return null;
 
             appName ??= Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? "amoyfeels-game";
+            // Diagnostics must NEVER take the host down: the report directory can be
+            // unwritable (an .app launched by launchd runs with cwd = /), so fall back to
+            // a temp directory and, failing that, simply run without crash logging.
             directory ??= Path.Combine(Environment.CurrentDirectory, "crash-reports");
-            var reporter = new CrashReporter(appName, directory) { Version = version ?? "0.0.0" };
-            reporter.Install();
-            reporter.Startup();
+            foreach (var dir in new[] { directory, Path.Combine(Path.GetTempPath(), "amoyfeels-crash", appName) })
+            {
+                try
+                {
+                    var reporter = new CrashReporter(appName, dir) { Version = version ?? "0.0.0" };
+                    reporter.Startup();
+                    reporter.Install();
 
-            // Clean process exits remove the heartbeat marker (Shutdown); a crashed run
-            // keeps it — that leftover IS the unclean-shutdown evidence for the next run.
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => reporter.NotifyCleanExit();
-            return reporter;
+                    // Clean process exits remove the heartbeat marker (Shutdown); a crashed run
+                    // keeps it — that leftover IS the unclean-shutdown evidence for the next run.
+                    AppDomain.CurrentDomain.ProcessExit += (_, _) => reporter.NotifyCleanExit();
+                    return reporter;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // Unwritable candidate — try the next one.
+                }
+            }
+
+            return null;
         }
     }
 
