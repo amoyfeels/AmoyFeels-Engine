@@ -24,5 +24,7 @@ tasks.csv
 .DS_Store
 assets/
 dist/
+_nupkgs/
+dist/
 
 crash-reports/*.running

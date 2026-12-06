@@ -26,7 +26,9 @@ first public API contract should target `1.0.0`.
   `AmoyFeels.Physics2D`, `AmoyFeels.Audio`, `AmoyFeels.Packs`, `AmoyFeels.Tilemaps`,
   `AmoyFeels.Animate`, `AmoyFeels.Tween`, `AmoyFeels.Feel`, `AmoyFeels.Settings`,
   `AmoyFeels.Jobs`, `AmoyFeels.Pathfinding`, `AmoyFeels.GameLink`,
-  `AmoyFeels.Hosting`, `AmoyFeels.Numerics`, `AmoyFeels.Assets` (25 packages).
+  `AmoyFeels.Hosting`, `AmoyFeels.Numerics`, `AmoyFeels.Assets`,
+  `AmoyFeels.Generator` (the entry-point analyzer every generated game uses)
+  (26 packages).
 - Public file formats (save format, asset pack format, bindings file format) —
   versioned independently; readers accept older versions (the save format ships with
   `AmoyFeels.Save` and carries its own version + migration hooks).

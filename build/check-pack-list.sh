@@ -16,7 +16,7 @@ PACK=$(sed -n '/^PACKAGES=(/,/^)/p' build/pack.sh | grep -oE 'AmoyFeels\.[A-Za-z
 
 # 2. The documented public set (VERSIONING.md), minus the documented non-packages
 DOC=$(grep -oE 'AmoyFeels\.[A-Za-z0-9]+' docs/guides/VERSIONING.md | sort -u \
-      | grep -vE '^AmoyFeels\.(DemoGame|Panel|VulkanMac)$')
+      | grep -vE '^AmoyFeels\.(DemoGame|Panel|VulkanMac|Editor(\.Panel)?)$')
 
 # 3. Compare both ways
 fail=0
@@ -29,8 +29,8 @@ done
 
 count=$(echo "$PACK" | grep -c .)
 echo "check-pack-list: $count packed, $(echo "$DOC" | grep -c .) documented"
-if [ "$count" -ne 25 ]; then
-  echo "DRIFT: expected 25 public packages, allowlist has $count"
+if [ "$count" -ne 26 ]; then
+  echo "DRIFT: expected 26 public packages, allowlist has $count"
   fail=1
 fi
 [ "$fail" -eq 0 ] && echo "check-pack-list OK" || echo "check-pack-list FAILED"

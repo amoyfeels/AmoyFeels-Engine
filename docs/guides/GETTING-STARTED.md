@@ -28,13 +28,33 @@ developer console and HUD overlay · the **AmoyFeels.Editor.Panel** browser cont
 <https://engine.amoyfeels.com> — the API reference is generated from the engine's
 XML comments (build the site locally per `docfx/README.md`).
 
+## Your first game — one command
+
+```bash
+dotnet new install amoyfeels            # the template (from the SDK feed / nuget.org)
+dotnet new amoyfeels -n MyGame          # a game is a class — no Program.cs
+cd MyGame && dotnet run                 # play
+```
+
+The generated game is ONE class (`Game` with `Update`/`FixedUpdate`/`Draw`); the entry
+point is generated at compile time (see [NO-PROGRAM-CS.md](NO-PROGRAM-CS.md)) and the
+built-in settings screen opens on **F1**. Sample code for plain classes vs ECS:
+[PLAIN-VS-ECS.md](PLAIN-VS-ECS.md).
+
+> **macOS note (until the runtime self-bootstrap lands):** `dotnet run` needs the Vulkan
+> runtime on the loader path — run once per shell:
+> `export DYLD_FALLBACK_LIBRARY_PATH=<sdk>/vulkan-runtime:$DYLD_FALLBACK_LIBRARY_PATH`
+> (the SDK's `feed/` + `vulkan-runtime/` install together; Windows/Linux need nothing).
+
 ## Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - A GPU with Vulkan 1.3 support:
   - **Windows / Linux:** the Vulkan loader ships with GPU drivers.
-  - **macOS (Apple silicon):** Vulkan runs through MoltenVK. Install the
-    [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) **or** `brew install molten-vk`.
+  - **macOS (Apple silicon):** Vulkan runs through **KosmicKrisp** (Khronos-conformant,
+    bundled by the engine — see [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md)). No manual install
+    for game runs; the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) is the
+    dev-tools option.
     One macOS quirk (GLFW cannot find Homebrew's loader via the default library search
     path) is handled by the engine's launcher helper — see
     [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md) for the exact note.

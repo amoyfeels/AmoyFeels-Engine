@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>AmoyFeelsGame</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The engine: Game/Update/FixedUpdate/Draw, Renderer, Input, Settings... -->
+    <PackageReference Include="AmoyFeels.Hosting" Version="__VERSION__" />
+    <!-- The entry point is GENERATED from the single Game subclass — no Program.cs.
+         Ships as an analyzer package (analyzers/dotnet/cs) — plain reference is enough. -->
+    <PackageReference Include="AmoyFeels.Generator" Version="__VERSION__" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

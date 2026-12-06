@@ -8,6 +8,11 @@
     "test": "verification — never ships"
   },
   "_surface_rule": "PUBLIC types live in ONE namespace: AmoyFeels. Exactly two declared exceptions: AmoyFeels.UI (widgets) and AmoyFeels.Editor.* (dev tooling). AmoyFeels.Generator keeps its own analyzer namespace; examples/tests keep their own. INTERNAL types may use any namespace. ENFORCED by smoke/ArchitectureSmoke.cs (PHASE2_STRICT). The float2/float3/float4 lowercase names are the deliberate math-notation exception (HLSL/Unity.Mathematics heritage; collision-free with System.Numerics); Color is the color type — never float4 in game code for colors.",
+  "_templates": {
+    "AmoyFeels.Templates": {
+      "note": "dotnet new template (build/templates/amoyfeels) — example/tooling family; ships:false until the nuget.org publish day. Generates a game: Game class + generated entry (AmoyFeels.Generator analyzer)."
+    }
+  },
   "projects": {
     "AmoyFeels.Core": {
       "family": "runtime",
@@ -205,7 +210,7 @@
     },
     "AmoyFeels.Generator": {
       "family": "analyzer",
-      "ships": "build-time",
+      "ships": true,
       "publicNamespaces": [
         "AmoyFeels.Generator"
       ]

@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "AmoyFeels",
+  "classifications": ["Game", "AmoyFeels"],
+  "identity": "AmoyFeels.Templates.Game",
+  "name": "AmoyFeels Game",
+  "shortName": ["amoyfeels"],
+  "description": "A game in one command: the Game class lifecycle, generated entry (no Program.cs), settings screen on F1.",
+  "tags": { "language": "C#", "type": "project" },
+  "sourceName": "AmoyFeelsGame",
+  "symbols": {
+    "amoyfeelsVersion": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "0.1.0-local",
+      "replaces": "__VERSION__",
+      "description": "AmoyFeels package version (must exist in your amoyfeels-local feed)."
+    }
+  }
+}

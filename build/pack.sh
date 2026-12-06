@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -e
-# pack.sh — produce .nupkg files for the 25 public AmoyFeels.* packages.
+# pack.sh — produce .nupkg files for the 26 public AmoyFeels.* packages.
 #
 #   ./build/pack.sh [VERSION] [OUT_DIR]
 #
@@ -34,7 +34,7 @@ PACKAGES=(
   AmoyFeels.Permissions AmoyFeels.Physics2D AmoyFeels.Audio AmoyFeels.Packs
   AmoyFeels.Tilemaps AmoyFeels.Animate AmoyFeels.Tween AmoyFeels.Feel
   AmoyFeels.Settings AmoyFeels.Jobs AmoyFeels.Pathfinding AmoyFeels.GameLink
-  AmoyFeels.Hosting AmoyFeels.Numerics AmoyFeels.Assets
+  AmoyFeels.Hosting AmoyFeels.Numerics AmoyFeels.Assets AmoyFeels.Generator
 )
 
 for p in "${PACKAGES[@]}"; do
