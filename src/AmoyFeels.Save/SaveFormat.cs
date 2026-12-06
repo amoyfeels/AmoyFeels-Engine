@@ -1,4 +1,4 @@
-namespace AmoyFeels.Save;
+namespace AmoyFeels;
 
 /// <summary>File-format constants and the on-disk layout.</summary>
 /// <remarks>

@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// World-space picking over <see cref="Sprite2D"/> rectangles: convert the cursor with

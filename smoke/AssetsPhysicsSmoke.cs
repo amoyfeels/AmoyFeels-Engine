@@ -16,10 +16,8 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using System.Runtime.InteropServices;
-using AmoyFeels.Assets;
-using AmoyFeels.Physics;
-using AmoyFeels.Numerics;
 using Brutal.StbApi;
+using AmoyFeels;
 using byte3 = Brutal.Numerics.byte3;   // deliberate Brutal opt-in (boundary: chosen, not forced)
 
 Run();

@@ -3,7 +3,7 @@
 // The game wires AssetWatcher.Changed to Reload(); handlers then run on the
 // watcher's Update() thread — the game thread (see AssetWatcher's contract).
 
-namespace AmoyFeels.Assets;
+namespace AmoyFeels;
 
 /// <summary>
 /// Per-path reload handlers. A handler that throws is reported through

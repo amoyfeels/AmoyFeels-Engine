@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Assets;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// A triangle mesh flattened into plain arrays, engine-agnostic and ready to upload.

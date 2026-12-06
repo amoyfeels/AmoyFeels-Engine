@@ -1,3 +1,6 @@
+#:project ../src/AmoyFeels.Feel/AmoyFeels.Feel.csproj
+
+using AmoyFeels;
 // FeelSmoke — headless verification of AmoyFeels.Feel (no window, no GPU, no devices).
 // (content bump: renderer stats instrumentation — busts the runfile stale-build cache)
 // (content bump: M7 materials & effects — busts the runfile stale-build cache again)
@@ -14,11 +17,7 @@
 //
 // Run from the repo root:  dotnet run smoke/FeelSmoke.cs
 
-#:project ../src/AmoyFeels.Feel/AmoyFeels.Feel.csproj
 
-using AmoyFeels.Feel;
-using AmoyFeels.Render;
-using AmoyFeels.Numerics;
 
 RunChecks();
 

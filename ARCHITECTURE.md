@@ -174,6 +174,25 @@ and exists only for Apple silicon).
   mid-December 2026 removes `VK_KHR_portability_subset` from the headers: pin
   pre-December headers or drop the portability usages when regenerating.
 
+## Names — the surface vocabulary law (2026-12-06)
+
+The customer-facing vocabulary is small and deliberate; `build/assemblies.json`
+(assembly definitions) + `smoke/ArchitectureSmoke.cs` enforce it.
+
+- **One surface namespace: `AmoyFeels`.** Every public runtime type lives there —
+  one `using AmoyFeels;` is the whole import. Exactly two declared exceptions:
+  `AmoyFeels.UI` (widgets) and `AmoyFeels.Editor.*` (dev tooling, never ships).
+  `AmoyFeels.Generator` (analyzer) and example/test projects keep their own.
+  Internal types may use any namespace.
+- **`float2` / `float3` / `float4` / `float4x4` / `int2`** — math. The lowercase
+  names are a **deliberate math-notation exception** to .NET PascalCase: HLSL and
+  Unity.Mathematics heritage, universally read as "vector", and collision-free
+  with `System.Numerics` under the flat namespace. Confirmed: never renamed.
+- **`Color`** — color. Never `float4` in customer code for a color; `Color`
+  converts implicitly both ways (so every `float4` color parameter accepts a
+  `Color` with zero churn). Three presets only (White/Black/Transparent) —
+  games keep their own palettes game-side.
+
 ## Verification
 
 - Smokes per area (`smoke/`), headless where possible; input/UI/save/time/

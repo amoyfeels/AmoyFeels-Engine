@@ -1,4 +1,4 @@
-namespace AmoyFeels.Packs;
+namespace AmoyFeels;
 
 /// <summary>
 /// CRC-32 (IEEE 802.3, polynomial 0xEDB88320) — bit-compatible with zlib's own

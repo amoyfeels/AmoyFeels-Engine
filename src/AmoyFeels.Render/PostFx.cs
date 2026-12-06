@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>Which post-FX pass runs. One pipeline per kind; extend by adding a shader + entry.</summary>
 public enum PostFxKind : byte

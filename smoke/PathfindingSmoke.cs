@@ -19,10 +19,8 @@
 #:project ../src/AmoyFeels.Pathfinding/AmoyFeels.Pathfinding.csproj
 
 using System.Diagnostics;
-using AmoyFeels.Pathfinding;
-using AmoyFeels.Tilemaps;
-using AmoyFeels.Numerics;
-using PfPath = AmoyFeels.Pathfinding.Path;
+using AmoyFeels;
+using PfPath = AmoyFeels.Path;
 
 var failures = 0;
 

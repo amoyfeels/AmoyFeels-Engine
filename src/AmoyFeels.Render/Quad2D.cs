@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// One arbitrary world-space quad (four corners, Y-up), drawn through

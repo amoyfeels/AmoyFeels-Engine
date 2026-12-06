@@ -9,7 +9,7 @@
 #:project ../src/AmoyFeels.Jobs/AmoyFeels.Jobs.csproj
 
 using System.Diagnostics;
-using AmoyFeels.Jobs;
+using AmoyFeels;
 
 var failures = 0;
 

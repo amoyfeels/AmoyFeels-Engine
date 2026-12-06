@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace AmoyFeels.Packs;
+namespace AmoyFeels;
 
 /// <summary>
 /// Minimal deterministic PNG encoder for in-game screenshots (8-bit truecolour + alpha,

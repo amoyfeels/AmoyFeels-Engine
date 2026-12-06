@@ -23,19 +23,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using AmoyFeels;
-using AmoyFeels.Assets;
-using AmoyFeels.CrashLog;
 using AmoyFeels.DemoGame;
-using AmoyFeels.Feel;
-using AmoyFeels.GameLink;
-using AmoyFeels.Input;
-using AmoyFeels.Render;
-using AmoyFeels.Save;
-using AmoyFeels.Text;
-using AmoyFeels.Time;
 using Brutal.ImGuiApi;
 using Brutal.ImGuiApi.Abstractions;
-using AmoyFeels.Numerics;
 
 using var game = new Game();
 game.Run();
@@ -57,9 +47,9 @@ sealed class Game : IDisposable
     ConsoleWindow? _console;
     InputHub? _hub;
     ActionMap? _map;
-    AmoyFeels.Audio.AudioPlayer? _audio;
-    AmoyFeels.Audio.AudioBusses? _busses;
-    AmoyFeels.Audio.MusicPlayer? _music;
+    AmoyFeels.AudioPlayer? _audio;
+    AmoyFeels.AudioBusses? _busses;
+    AmoyFeels.MusicPlayer? _music;
     string? _musicDir;
     string? _currentMusic;
     SceneVn? _vn;
@@ -150,14 +140,14 @@ sealed class Game : IDisposable
         // Audio is optional: a machine without an output device still runs the game.
         try
         {
-            _busses = new AmoyFeels.Audio.AudioBusses();
-            _audio = new AmoyFeels.Audio.AudioPlayer(_busses);
+            _busses = new AmoyFeels.AudioBusses();
+            _audio = new AmoyFeels.AudioPlayer(_busses);
             _audio.SetListener(new float3(0, 0, 0), new float3(0, 0, -1));
             try
             {
                 // M7-2: music shares the SFX player's bus table. Two procedural 2 s loops
                 // are generated once at startup (./music/*.wav).
-                _music = new AmoyFeels.Audio.MusicPlayer(_busses);
+                _music = new AmoyFeels.MusicPlayer(_busses);
                 _musicDir = Path.Combine(Environment.CurrentDirectory, "music");
                 Directory.CreateDirectory(_musicDir);
                 File.WriteAllBytes(Path.Combine(_musicDir, "calm.wav"), Art.MusicWav("calm"));
@@ -192,7 +182,7 @@ sealed class Game : IDisposable
 
         // Scenes share hub/map/audio. Both prove opposite ends of the style spectrum.
         var fontPath = SystemFont.FindSystemFont()
-            ?? throw new InvalidOperationException("No system font found for AmoyFeels.Text.");
+            ?? throw new InvalidOperationException("No system font found for AmoyFeels.");
         _vn = new SceneVn(_renderer, _hub, _map, _audio, fontPath);
         _sandbox = new SceneSandbox(_renderer, _hub, _map, _audio, fontPath, _gameplay!, _ui!);
         _stress = new SceneStress(_renderer, _hub, _map, _time!.Real);
@@ -1097,9 +1087,9 @@ sealed class Game : IDisposable
                 var m = args.Length > 1 ? args[1].ToLowerInvariant() : "";
                 switch (m)
                 {
-                    case "single": _music.Mode = AmoyFeels.Audio.MusicLoopMode.Single; return "music: mode single";
-                    case "queue": _music.Mode = AmoyFeels.Audio.MusicLoopMode.Queue; return "music: mode queue";
-                    case "once": _music.Mode = AmoyFeels.Audio.MusicLoopMode.Once; return "music: mode once";
+                    case "single": _music.Mode = AmoyFeels.MusicLoopMode.Single; return "music: mode single";
+                    case "queue": _music.Mode = AmoyFeels.MusicLoopMode.Queue; return "music: mode queue";
+                    case "once": _music.Mode = AmoyFeels.MusicLoopMode.Once; return "music: mode once";
                     default: return "music: mode (use single, queue or once)";
                 }
             }
@@ -1120,14 +1110,14 @@ sealed class Game : IDisposable
     static float ParseFloatArg(string[] args, int index, float fallback) =>
         args.Length > index && float.TryParse(args[index], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
-    static bool TryParseBus(string name, out AmoyFeels.Audio.AudioBus bus)
+    static bool TryParseBus(string name, out AmoyFeels.AudioBus bus)
     {
         switch (name.ToLowerInvariant())
         {
-            case "master": bus = AmoyFeels.Audio.AudioBus.Master; return true;
-            case "music": bus = AmoyFeels.Audio.AudioBus.Music; return true;
-            case "sfx": bus = AmoyFeels.Audio.AudioBus.Sfx; return true;
-            case "ui": bus = AmoyFeels.Audio.AudioBus.Ui; return true;
+            case "master": bus = AmoyFeels.AudioBus.Master; return true;
+            case "music": bus = AmoyFeels.AudioBus.Music; return true;
+            case "sfx": bus = AmoyFeels.AudioBus.Sfx; return true;
+            case "ui": bus = AmoyFeels.AudioBus.Ui; return true;
             default: bus = default; return false;
         }
     }
@@ -1159,10 +1149,10 @@ sealed class Game : IDisposable
         Console.WriteLine("audio: probe start");
         _console!.Submit("volume sfx 0.5");
         _console.Submit("music calm");
-        var sfxBus = _audio?.GetBusVolume(AmoyFeels.Audio.AudioBus.Sfx) ?? -1f;
-        var musicBus = _music?.GetBusVolume(AmoyFeels.Audio.AudioBus.Music) ?? -1f;
+        var sfxBus = _audio?.GetBusVolume(AmoyFeels.AudioBus.Sfx) ?? -1f;
+        var musicBus = _music?.GetBusVolume(AmoyFeels.AudioBus.Music) ?? -1f;
         var playing = _music?.IsPlaying ?? false;
-        var effective = _audio?.EffectiveGain(1f, AmoyFeels.Audio.AudioBus.Sfx) ?? -1f;
+        var effective = _audio?.EffectiveGain(1f, AmoyFeels.AudioBus.Sfx) ?? -1f;
         Console.WriteLine($"audio: music {(playing ? "playing (loop)" : "NOT playing")}, sfx bus {sfxBus:F1}, music bus {musicBus:F1}");
         var ok = playing
             && Math.Abs(sfxBus - 0.5f) < 1e-4

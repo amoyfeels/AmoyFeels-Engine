@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Input;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>Gamepad buttons in AmoyFeels numbering (used as bit index in <see cref="GamepadState" />).</summary>
 public enum GamepadButton

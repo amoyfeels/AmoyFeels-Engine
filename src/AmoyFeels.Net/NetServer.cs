@@ -1,6 +1,6 @@
 using Brutal.RakNetApi;
 
-namespace AmoyFeels.Net;
+namespace AmoyFeels;
 
 /// <summary>
 /// A RakNet-based game server: listens on a UDP port, accepts up to 16 peers, and exchanges

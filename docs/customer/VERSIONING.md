@@ -31,7 +31,7 @@ first customer contract should target `1.0.0`.
   versioned independently; readers accept older versions (the save format ships with
   `AmoyFeels.Save` and carries its own version + migration hooks).
 - Explicitly **not** public: `internal` members, `AmoyFeels.DemoGame`, smoke programs,
-  `AmoyFeels.Panel` (the host tool under `tools` — an executable, not a package),
+  `AmoyFeels.Editor.Panel` (the host tool under `tools` — an executable, not a package),
   anything under `docs/` internals, and the frozen legacy artifacts (see
   [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md)).
 

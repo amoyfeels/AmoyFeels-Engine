@@ -18,10 +18,8 @@
 #:package Ahwoo.Brutal.Glfw@2026.10.5
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
-using AmoyFeels.Render;
 using Brutal.GlfwApi;
 using AmoyFeels;
-using AmoyFeels.Numerics;
 
 try
 {

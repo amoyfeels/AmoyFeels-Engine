@@ -10,7 +10,7 @@
 using Brutal.SdlApi;
 using Brutal.SdlApi.Mixer;
 
-namespace AmoyFeels.Audio;
+namespace AmoyFeels;
 
 /// <summary>
 /// Plays music with crossfades, a queue/playlist (<see cref="MusicLoopMode"/>), fades,

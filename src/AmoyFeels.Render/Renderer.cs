@@ -2,14 +2,14 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Brutal;
 using Brutal.GlfwApi;
-using AmoyFeels.Numerics;
 using Brutal.ShaderCApi;
 using Brutal.Strings;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 using Brutal.VulkanApi.Vma;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// AmoyFeels v1 renderer on Vulkan 1.3 (via BRUTAL): dynamic rendering, VMA buffers,

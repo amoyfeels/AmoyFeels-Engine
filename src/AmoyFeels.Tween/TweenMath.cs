@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Tween;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>Small interpolation helpers used by tween callers.</summary>
 public static class TweenMath

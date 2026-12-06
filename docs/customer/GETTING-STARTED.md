@@ -21,7 +21,7 @@ game-feel toolkit (camera follow, screen shake, parallax, particles) · scene tr
 (fade/wipes/slide) · materials & effects (blend modes, palette swap, flash/desaturate,
 custom shaders) · audio with volume buses (Master/Music/Sfx/Ui) and looping/fading music
 · a tolerant settings store · a job system (schedule, parallel-for, dependencies) · a
-developer console and HUD overlay · the **AmoyFeels.Panel** browser control panel
+developer console and HUD overlay · the **AmoyFeels.Editor.Panel** browser control panel
 (live inspector, console remote, build/ship view).
 
 **Docs site:** guides and the full API reference are published at
@@ -135,9 +135,9 @@ Run the engine's browser control panel alongside a running dev build to watch li
 stats (FPS, draw calls, entities), stream logs, and drive the console verbs remotely:
 
 ```sh
-AmoyFeels.Panel                          # SDK install — prints the panel URL + token
+AmoyFeels.Editor.Panel                          # SDK install — prints the panel URL + token
 # or, from the source checkout:
-dotnet run --project tools/AmoyFeels.Panel
+dotnet run --project tools/AmoyFeels.Editor.Panel
 # open http://127.0.0.1:5177  (append ?token=<panel-token> to seed it in the browser)
 ```
 

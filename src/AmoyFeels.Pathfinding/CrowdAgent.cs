@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Pathfinding;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// One moving agent in a <see cref="Crowd"/>. Positions and velocities are Y-UP world units.

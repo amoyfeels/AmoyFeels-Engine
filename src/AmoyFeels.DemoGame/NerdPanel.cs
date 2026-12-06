@@ -11,9 +11,9 @@
 // 120-frame rolling window.
 
 using System.Text;
-using AmoyFeels.Render;
 using Brutal.ImGuiApi;
 
+using AmoyFeels;
 namespace AmoyFeels.DemoGame;
 
 sealed class NerdPanel

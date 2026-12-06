@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Text;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>One glyph's placement data inside a <see cref="FontAtlas"/> (atlas-space, pixels).</summary>
 internal readonly struct GlyphInfo

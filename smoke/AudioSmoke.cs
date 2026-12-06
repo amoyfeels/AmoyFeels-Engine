@@ -10,8 +10,7 @@
 #:project ../src/AmoyFeels.Audio/AmoyFeels.Audio.csproj
 
 using System.Buffers.Binary;
-using AmoyFeels.Audio;
-using AmoyFeels.Numerics;
+using AmoyFeels;
 
 AudioPlayer player;
 try

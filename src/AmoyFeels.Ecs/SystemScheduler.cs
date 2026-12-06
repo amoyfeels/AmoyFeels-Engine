@@ -1,6 +1,6 @@
 using AmoyFeels;
 
-namespace AmoyFeels.Ecs;
+namespace AmoyFeels;
 
 /// <summary>Runs registered systems in registration order, once per update.</summary>
 public sealed class SystemScheduler

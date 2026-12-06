@@ -1,4 +1,4 @@
-namespace AmoyFeels.Animate;
+namespace AmoyFeels;
 
 /// <summary>
 /// Plays an <see cref="AnimationClip"/> over time. The caller drives it —

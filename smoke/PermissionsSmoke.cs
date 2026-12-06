@@ -1,3 +1,6 @@
+#:project ../src/AmoyFeels.Permissions/AmoyFeels.Permissions.csproj
+
+using AmoyFeels;
 // PermissionsSmoke — headless permission checks, safe on any machine.
 //
 // Rules this smoke obeys (the brief's hard ones):
@@ -8,9 +11,7 @@
 //     is the evidence.
 // (content bump: TccNative EntryPoint fix — busts the runfile content-hash cache)
 
-#:project ../src/AmoyFeels.Permissions/AmoyFeels.Permissions.csproj
 
-using AmoyFeels.Permissions;
 
 var failures = 0;
 void Check(bool ok, string what)

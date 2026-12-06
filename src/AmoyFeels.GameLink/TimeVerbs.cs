@@ -1,4 +1,4 @@
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>Point-in-time view of a game clock, reported by the <c>time</c> verb.</summary>
 public struct TimeState

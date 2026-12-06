@@ -1,4 +1,4 @@
-namespace AmoyFeels.Ecs;
+namespace AmoyFeels;
 
 /// <summary>
 /// Handle to an entity in a <see cref="World" />. Id 0 is invalid. Ids are never

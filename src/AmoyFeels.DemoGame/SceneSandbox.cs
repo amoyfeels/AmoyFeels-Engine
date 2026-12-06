@@ -11,21 +11,10 @@
 // World convention: the tilemap owns the coordinates — 24x16 tiles of 16px starting at
 // the world origin, ROW 0 = TOP (Y-up), so the map spans world [0,384]x[0,256].
 
-using AmoyFeels.Animate;
-using AmoyFeels.Feel;
-using AmoyFeels.Input;
-using AmoyFeels.Physics2D;
-using AmoyFeels.Render;
-using AmoyFeels.Text;
-using AmoyFeels.Tilemaps;
 using System.Globalization;
-using AmoyFeels.Assets;
-using AmoyFeels.Time;
-using AmoyFeels.Tween;
-using PopTween = AmoyFeels.Tween.Tween; // the AmoyFeels.Tween NAMESPACE shadows the Tween class inside AmoyFeels.* — alias it
-using AmoyFeels.Numerics;
+using AmoyFeels;
+using PopTween = AmoyFeels.Tween; // the AmoyFeels.Tween NAMESPACE shadows the Tween class inside AmoyFeels.* — alias it
 
-using AmoyFeels.GameLink;
 
 namespace AmoyFeels.DemoGame;
 
@@ -47,8 +36,8 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
     readonly Renderer _renderer;
     readonly InputHub _hub;
     readonly ActionMap _map;
-    readonly AmoyFeels.Audio.AudioPlayer? _audio;
-    readonly AmoyFeels.Audio.SoundHandle _blip;
+    readonly AmoyFeels.AudioPlayer? _audio;
+    readonly AmoyFeels.SoundHandle _blip;
     readonly GameClock _gameplay;
     readonly GameClock _ui; // pop tweens tick here so they finish inside the hit-stop
     readonly FixedStepAccumulator _fixed = new(1f / 60f, 8);
@@ -125,7 +114,7 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
     float _playerFlash;
     int _flashCount;
 
-    public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.Audio.AudioPlayer? audio,
+    public SceneSandbox(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.AudioPlayer? audio,
         string fontPath, GameClock gameplay, GameClock ui)
     {
         _renderer = renderer;

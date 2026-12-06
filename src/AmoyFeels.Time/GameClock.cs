@@ -1,4 +1,4 @@
-namespace AmoyFeels.Time;
+namespace AmoyFeels;
 
 /// <summary>
 /// An independent clock: real time in, scaled game time out. Each clock clamps, scales

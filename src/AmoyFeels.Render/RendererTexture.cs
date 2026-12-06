@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices;
 using Brutal;
-using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 using Brutal.VulkanApi.Vma;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Textured materials: texture upload (RGBA8 → VMA image via staging buffer) and the

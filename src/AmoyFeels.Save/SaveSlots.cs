@@ -1,6 +1,6 @@
-using AmoyFeels.Ecs;
 
-namespace AmoyFeels.Save;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>Header summary of a slot, cheap to read without applying components.</summary>
 public struct SaveSlotInfo

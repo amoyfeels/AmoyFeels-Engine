@@ -1,7 +1,6 @@
-using AmoyFeels.Render;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Feel;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Smoothly drives an <see cref="OrthoCamera2D"/> after a target — the standard

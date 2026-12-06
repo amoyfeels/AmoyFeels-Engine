@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text;
 
-namespace AmoyFeels.Packs;
+namespace AmoyFeels;
 
 /// <summary>
 /// Reads AMOY asset packs written by <see cref="PackWriter"/> (format documented there).

@@ -10,9 +10,8 @@
  */
 #:project ../src/AmoyFeels.Physics2D/AmoyFeels.Physics2D.csproj
 
-using AmoyFeels.Physics2D;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 static void Check(bool condition, string what)
 {
     if (!condition)

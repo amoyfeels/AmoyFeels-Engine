@@ -169,8 +169,8 @@ foreach (var o in offenders.Take(20))
 Check(offenders.Count == 0, $"no Brutal.* types in {checkedMembers} public members (plumbing operators exempted: {plumbingOperators})");
 
 // ---- the game-facing vocabulary lives in AmoyFeels assemblies ----
-var vocab = new[] { "AmoyFeels.Numerics.float2", "AmoyFeels.Numerics.float3", "AmoyFeels.Numerics.float4",
-                    "AmoyFeels.Numerics.float4x4", "AmoyFeels.Numerics.int2", "AmoyFeels.Key",
+var vocab = new[] { "AmoyFeels.float2", "AmoyFeels.float3", "AmoyFeels.float4",
+                    "AmoyFeels.float4x4", "AmoyFeels.int2", "AmoyFeels.Key",
                     "AmoyFeels.MouseButton", "AmoyFeels.Game" };
 foreach (var full in vocab)
 {

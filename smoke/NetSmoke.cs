@@ -8,7 +8,7 @@
 #:project ../src/AmoyFeels.Net/AmoyFeels.Net.csproj
 
 using System.Text;
-using AmoyFeels.Net;
+using AmoyFeels;
 
 const ushort Port = 27888;
 

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// The 64-byte parameter block handed to <see cref="Material2D"/> fragments through push

@@ -1,4 +1,4 @@
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>
 /// Configuration for <see cref="LinkServer"/>.

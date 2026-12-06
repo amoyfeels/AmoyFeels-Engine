@@ -1,12 +1,12 @@
 // PanelApi — game discovery, proxying, SSE streams and build status for the
-// AmoyFeels.Panel host (see Program.cs for the auth rules and the contract).
+// AmoyFeels.Editor.Panel host (see Program.cs for the auth rules and the contract).
 
 using System.Diagnostics;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 
-namespace AmoyFeels.Panel;
+namespace AmoyFeels.Editor.Panel;
 
 internal static class PanelApi
 {

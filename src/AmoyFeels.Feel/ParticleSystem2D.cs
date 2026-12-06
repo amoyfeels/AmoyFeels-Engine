@@ -1,7 +1,6 @@
-using AmoyFeels.Render;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Feel;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>A burst description for <see cref="ParticleSystem2D.Emit"/>. Ranges are sampled per particle.</summary>
 public struct ParticleConfig

@@ -22,7 +22,7 @@
 
 using System.Diagnostics;
 
-namespace AmoyFeels.Assets;
+namespace AmoyFeels;
 
 /// <summary>Options for <see cref="AssetWatcher"/>. Defaults suit a game project:
 /// 0.5 s poll, 0.2 s quiet period, common art/audio/font extensions.</summary>

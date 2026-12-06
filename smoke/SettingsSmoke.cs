@@ -12,8 +12,8 @@
 #:project ../src/AmoyFeels.Settings/AmoyFeels.Settings.csproj
 
 using System.Globalization;
-using AmoyFeels.Settings;
 
+using AmoyFeels;
 var checks = 0;
 
 void Check(bool ok, string what)

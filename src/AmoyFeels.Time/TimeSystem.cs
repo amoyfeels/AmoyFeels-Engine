@@ -1,4 +1,4 @@
-namespace AmoyFeels.Time;
+namespace AmoyFeels;
 
 /// <summary>
 /// The engine's time manager: the master "real" clock plus any number of independent game

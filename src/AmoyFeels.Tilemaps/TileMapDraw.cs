@@ -1,7 +1,6 @@
-using AmoyFeels.Numerics;
-using AmoyFeels.Render;
 
-namespace AmoyFeels.Tilemaps;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Draws a <see cref="TileMap"/> layer through the sprite batcher.

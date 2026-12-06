@@ -1,7 +1,7 @@
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Vma;
 
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Swapchain lifecycle: creation, rebuild on resize / present-mode change, and vsync

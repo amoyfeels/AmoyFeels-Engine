@@ -2,12 +2,9 @@
 // navigation through FocusGraph/UiContext (AmoyFeels.UI), mouse hover + click
 // included. Buttons: Continue (muted when no valid save), New Game, Sandbox, Quit.
 
-using AmoyFeels.Input;
-using AmoyFeels.Render;
-using AmoyFeels.Text;
 using AmoyFeels.UI;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.DemoGame;
 
 sealed class SceneMenu : IDemoScene

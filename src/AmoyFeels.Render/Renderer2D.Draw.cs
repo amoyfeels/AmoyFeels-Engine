@@ -1,10 +1,10 @@
 using System.Runtime.InteropServices;
 using Brutal;
-using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Vma;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Draw side of the 2D sprite path (partial part of <see cref="Renderer"/>): queueing,

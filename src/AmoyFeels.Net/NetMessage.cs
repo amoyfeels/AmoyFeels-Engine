@@ -1,6 +1,6 @@
 using Brutal.RakNetApi;
 
-namespace AmoyFeels.Net;
+namespace AmoyFeels;
 
 /// <summary>A user payload received from a peer.</summary>
 public struct NetMessage

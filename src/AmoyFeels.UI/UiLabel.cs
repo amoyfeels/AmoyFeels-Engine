@@ -1,5 +1,5 @@
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.UI;
 
 /// <summary>Static text. Not a focus slot.</summary>

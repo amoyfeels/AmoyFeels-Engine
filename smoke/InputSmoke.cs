@@ -11,8 +11,6 @@
  */
 #:project ../src/AmoyFeels.Input/AmoyFeels.Input.csproj
 
-using AmoyFeels.Input;
-using AmoyFeels.Numerics;
 
 using AmoyFeels;
 var failures = 0;

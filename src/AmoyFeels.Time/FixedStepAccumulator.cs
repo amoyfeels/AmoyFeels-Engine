@@ -1,4 +1,4 @@
-namespace AmoyFeels.Time;
+namespace AmoyFeels;
 
 /// <summary>
 /// Runs fixed-rate simulation steps (physics, deterministic logic) from a

@@ -1,4 +1,4 @@
-namespace AmoyFeels.Jobs;
+namespace AmoyFeels;
 
 /// <summary>Opaque reference to a scheduled job. The default value is invalid.</summary>
 /// <remarks>

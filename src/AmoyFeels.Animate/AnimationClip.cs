@@ -1,4 +1,4 @@
-namespace AmoyFeels.Animate;
+namespace AmoyFeels;
 
 /// <summary>
 /// A named flipbook clip: an ordered run of <see cref="AnimationFrame"/>s with

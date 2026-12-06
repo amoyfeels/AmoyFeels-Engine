@@ -14,7 +14,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 
-namespace AmoyFeels.Numerics;
+namespace AmoyFeels;
 
 /// <summary>A 2D point/vector: two floats. Mutable value type, layout-compatible with Brutal's.</summary>
 [StructLayout(LayoutKind.Sequential)]

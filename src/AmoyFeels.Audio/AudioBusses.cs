@@ -2,7 +2,7 @@
 //
 // AOT-safe: plain enum + float table, zero reflection. See ARCHITECTURE.md.
 
-namespace AmoyFeels.Audio;
+namespace AmoyFeels;
 
 /// <summary>
 /// Mixing busses. Every played sound is scaled by its bus volume AND <see cref="AudioBus.Master"/>.

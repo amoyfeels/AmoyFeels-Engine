@@ -1,4 +1,4 @@
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Pixel formats the engine exposes to customers (the boundary vocabulary —

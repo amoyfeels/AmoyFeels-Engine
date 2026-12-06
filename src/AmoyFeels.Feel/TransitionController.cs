@@ -1,8 +1,6 @@
-using AmoyFeels.Render;
-using AmoyFeels.Tween;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Feel;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Scene-transition kinds (v1 set): <see cref="Fade"/> is the workhorse; the wipes and the
@@ -279,10 +277,10 @@ public sealed class TransitionController
         if (!_running)
             return 0f;
         if (_elapsed <= _duration)
-            return Tween.Ease.Evaluate(_ease, _elapsed / _duration);
+            return Ease.Evaluate(_ease, _elapsed / _duration);
 
         var revealT = (_elapsed - _duration) / _duration;
-        return 1f - Tween.Ease.Evaluate(_ease, revealT >= 1f ? 1f : revealT);
+        return 1f - Ease.Evaluate(_ease, revealT >= 1f ? 1f : revealT);
     }
 
     static float BandWidth(float fullWidth) => MathF.Max(1f, fullWidth * 0.02f);

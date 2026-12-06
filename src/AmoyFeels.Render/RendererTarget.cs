@@ -1,13 +1,13 @@
 using System.Runtime.InteropServices;
 using Brutal;
-using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 using Brutal.VulkanApi.Vma;
+using AmoyFeels;
 
 using Brutal.ShaderCApi;   // ENGINE SEAM (ShaderKind)
 
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Offscreen rendering (partial part of <see cref="Renderer"/>): render targets,

@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// 2D camera for the sprite path (<see cref="Renderer.Begin2D"/>). The world is Y-UP;

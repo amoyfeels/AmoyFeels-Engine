@@ -7,8 +7,8 @@
  */
 #:project ../src/AmoyFeels.CrashLog/AmoyFeels.CrashLog.csproj
 
-using AmoyFeels.CrashLog;
 
+using AmoyFeels;
 var root = Path.Combine(Path.GetTempPath(), "crashlog-smoke-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 var failures = 0;

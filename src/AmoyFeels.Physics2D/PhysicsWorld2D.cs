@@ -15,9 +15,9 @@
 //     dereferenced) — AOT-safe, no reflection, no dictionaries of native ids.
 
 using Brutal.Box2DApi;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Physics2D;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>Opaque body reference. <see cref="Id"/> is 0 for invalid.</summary>
 public struct Body2DHandle

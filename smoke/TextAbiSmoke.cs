@@ -16,8 +16,8 @@
  */
 #:project ../src/AmoyFeels.Text/AmoyFeels.Text.csproj
 
-using AmoyFeels.Text;
 
+using AmoyFeels;
 static void Require(bool condition, string what)
 {
     if (!condition)

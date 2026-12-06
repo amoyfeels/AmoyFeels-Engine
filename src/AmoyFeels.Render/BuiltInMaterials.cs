@@ -1,4 +1,4 @@
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Built-in materials shipped with the engine — complete <see cref="Material2D"/> effects

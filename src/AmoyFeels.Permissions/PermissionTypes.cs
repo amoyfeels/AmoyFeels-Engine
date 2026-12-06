@@ -1,11 +1,11 @@
-// Permission kinds, statuses and the backend seam for AmoyFeels.Permissions.
+// Permission kinds, statuses and the backend seam for AmoyFeels.
 //
 // The seam exists so every OS reports through one vocabulary: macOS TCC is the
 // first-class backend; Windows/Linux ship the honest stub today and grow real
 // backends (Windows Settings-toggled MediaCapture + UAC semantics, Linux XDG
 // desktop portals) behind the same interface.
 
-namespace AmoyFeels.Permissions;
+namespace AmoyFeels;
 
 /// <summary>What a game wants to use.</summary>
 public enum PermissionKind

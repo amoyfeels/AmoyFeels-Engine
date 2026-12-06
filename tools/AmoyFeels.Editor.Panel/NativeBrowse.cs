@@ -10,7 +10,7 @@
 
 using System.Diagnostics;
 
-namespace AmoyFeels.Panel;
+namespace AmoyFeels.Editor.Panel;
 
 internal static class NativeBrowse
 {

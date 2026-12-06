@@ -1,4 +1,4 @@
-namespace AmoyFeels.Ecs;
+namespace AmoyFeels;
 
 /// <summary>
 /// Entity/component storage. Reflection-free (NativeAOT-safe): component stores are

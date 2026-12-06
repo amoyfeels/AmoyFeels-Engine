@@ -114,9 +114,8 @@ foreach (var p in packed)
 Check(packed.SetEquals(shipped), $"pack list and manifest agree exactly ({packed.Count} packages)");
 
 // ---- rule (d): built assemblies' public namespaces match declarations ----
-// PHASE2_STRICT: flip to true when the flatten lands; until then the target
-// surface set is reported as warnings (documented in the manifest _surface_rule).
-const bool PHASE2_STRICT = false;
+// PHASE2_STRICT: the flatten landed 2026-12-06 — the surface set is now ENFORCED.
+const bool PHASE2_STRICT = true;
 var surfaceSet = new[] { "AmoyFeels", "AmoyFeels.UI", "AmoyFeels.Editor." };
 
 var dlls = Directory.GetFiles(root, "AmoyFeels.*.dll", SearchOption.AllDirectories)

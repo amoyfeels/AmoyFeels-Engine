@@ -1,4 +1,4 @@
-// macOS TCC / permission interop for AmoyFeels.Permissions.
+// macOS TCC / permission interop for AmoyFeels.
 //
 // Every symbol in this file was verified on the build machine (macOS 27.2 arm64)
 // via runtime dlsym probes against the real frameworks — on-disk framework stubs
@@ -21,7 +21,7 @@
 
 using System.Runtime.InteropServices;
 
-namespace AmoyFeels.Permissions;
+namespace AmoyFeels;
 
 internal static unsafe partial class TccNative
 {

@@ -1,4 +1,4 @@
-// FreeType native layer for AmoyFeels.Text.
+// FreeType native layer for AmoyFeels.
 //
 // Ahwoo.Brutal.FreeType ships the native libraries plus the official C headers but NO
 // managed API (same pattern as Ahwoo.Brutal.ZLib), so this file transcribes exactly the
@@ -22,7 +22,7 @@
 
 using System.Runtime.InteropServices;
 
-namespace AmoyFeels.Text;
+namespace AmoyFeels;
 
 internal static unsafe partial class FreeTypeNative
 {

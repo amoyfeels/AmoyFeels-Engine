@@ -3,13 +3,9 @@
 // slot-picker for save or load (3 slots with titles + timestamps). Drawn over the
 // frozen scene in its own 2D pass with a fixed 1280x720 camera.
 
-using AmoyFeels.Input;
-using AmoyFeels.Render;
-using AmoyFeels.Save;
-using AmoyFeels.Text;
 using AmoyFeels.UI;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.DemoGame;
 
 sealed class PauseMenu

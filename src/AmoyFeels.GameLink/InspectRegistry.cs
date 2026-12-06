@@ -1,4 +1,4 @@
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>
 /// Entity introspection for the panel's Hierarchy/Inspector: components described by

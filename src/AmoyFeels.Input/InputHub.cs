@@ -1,7 +1,7 @@
-using AmoyFeels.Numerics;
 using Brutal.GlfwApi;
 
-namespace AmoyFeels.Input;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Device-complete input hub: gamepads (first-class), keyboard and mouse.
@@ -10,7 +10,7 @@ namespace AmoyFeels.Input;
 /// <list type="bullet">
 ///   <item><b>Live</b> — constructed with a window, <see cref="Poll" /> samples GLFW once
 ///   per frame (call after the window's event poll). Requires GLFW to be initialized
-///   (an <c>AmoyFeels.Core.AppWindow</c> does that).</item>
+///   (an <c>AmoyFeels.AppWindow</c> does that).</item>
 ///   <item><b>Injected</b> — the <c>Inject*</c> methods push synthetic device state and
 ///   work with no window and no GLFW at all (the headless test seam). An injected gamepad
 ///   slot overrides live capture for that slot; injected keys/mouse override the window.

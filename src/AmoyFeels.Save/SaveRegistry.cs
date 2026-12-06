@@ -1,6 +1,6 @@
-using AmoyFeels.Ecs;
 
-namespace AmoyFeels.Save;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Explicit per-type component serializers. Reflection-free by design: each

@@ -1,4 +1,4 @@
-namespace AmoyFeels.Text;
+namespace AmoyFeels;
 
 /// <summary>
 /// Public hook exposing the FreeType interop layout self-check. The native struct views in

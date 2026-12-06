@@ -1,3 +1,7 @@
+#:project ../src/AmoyFeels.Render/AmoyFeels.Render.csproj
+#:package Ahwoo.Brutal.Numerics@2026.10.2
+
+using AmoyFeels;
 // PickSmoke — OrthoCamera2D world<->screen mapping and Pick2D hit-testing (Stage 3 of the
 // 2D gap work). Pure math: no window, no GPU, runs everywhere including CI.
 //
@@ -12,11 +16,7 @@
 //   4. Pick2D.Hit honours Origin pivots (centre anchor and top-left anchor)
 //   5. Pick2D.Topmost picks by draw order (layer first, then call order)
 
-#:project ../src/AmoyFeels.Render/AmoyFeels.Render.csproj
-#:package Ahwoo.Brutal.Numerics@2026.10.2
 
-using AmoyFeels.Render;
-using AmoyFeels.Numerics;
 
 var checks = 0;
 

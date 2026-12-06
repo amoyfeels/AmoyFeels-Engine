@@ -1,4 +1,4 @@
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Embedded GLSL for the style-agnostic 2D sprite pipeline, compiled to SPIR-V at

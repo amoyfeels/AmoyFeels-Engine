@@ -38,7 +38,7 @@
 
 using System.Globalization;
 
-namespace AmoyFeels.Settings;
+namespace AmoyFeels;
 
 /// <summary>
 /// Reads and writes a game's settings file. Tolerant by design: defaults on a missing

@@ -9,8 +9,8 @@
 #:project ../src/AmoyFeels.Packs/AmoyFeels.Packs.csproj
 
 using System.Text;
-using AmoyFeels.Packs;
 
+using AmoyFeels;
 var text = Encoding.UTF8.GetBytes("AmoyFeels asset pack smoke — hello, café! 33 bytes-ish.");
 var zeros = new byte[64 * 1024];
 var texture = new byte[16 * 16 * 4];

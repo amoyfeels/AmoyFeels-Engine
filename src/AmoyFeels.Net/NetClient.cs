@@ -1,7 +1,7 @@
 using System.Text;
 using Brutal.RakNetApi;
 
-namespace AmoyFeels.Net;
+namespace AmoyFeels;
 
 /// <summary>
 /// A RakNet-based game client: connects to one <see cref="NetServer"/> and exchanges framed

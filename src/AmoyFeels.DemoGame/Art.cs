@@ -1,7 +1,7 @@
+using AmoyFeels;
 // Art — procedural RGBA8 texture generators for the two demo scenes.
 // No asset pipeline dependency: every pixel here is generated at startup.
 
-using AmoyFeels.Numerics;
 
 namespace AmoyFeels.DemoGame;
 

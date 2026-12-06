@@ -1,6 +1,6 @@
 using Brutal.VulkanApi;
 
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Scissor clipping (partial part of <see cref="Renderer"/>): a clip rectangle in the

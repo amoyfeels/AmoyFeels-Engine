@@ -1,8 +1,8 @@
-using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Vma;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// How the 2D sprite path addresses UVs outside 0..1 — the Vulkan sampler address modes.

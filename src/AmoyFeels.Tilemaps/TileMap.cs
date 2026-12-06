@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Tilemaps;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// A layered grid of tile indices. Coordinate convention (matches

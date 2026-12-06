@@ -1,4 +1,4 @@
-namespace AmoyFeels.Pathfinding;
+namespace AmoyFeels;
 
 /// <summary>
 /// Tuning knobs for <see cref="Crowd"/> local avoidance (velocity sampling). Pass

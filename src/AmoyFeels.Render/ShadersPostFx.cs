@@ -1,4 +1,4 @@
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Embedded GLSL for the post-FX fullscreen passes, compiled to SPIR-V at pipeline

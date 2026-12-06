@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Pathfinding;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>Outcome of a <see cref="Pathfinder.FindPath"/> query.</summary>
 public enum PathStatus

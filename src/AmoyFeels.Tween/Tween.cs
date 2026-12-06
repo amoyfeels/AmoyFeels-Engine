@@ -1,4 +1,4 @@
-namespace AmoyFeels.Tween;
+namespace AmoyFeels;
 
 /// <summary>
 /// A single tween: drives <c>setter</c> from <c>from</c> to <c>to</c> over

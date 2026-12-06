@@ -1,4 +1,4 @@
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Renderer counters for tooling: the "stats for nerds" panel, the stress benchmark and

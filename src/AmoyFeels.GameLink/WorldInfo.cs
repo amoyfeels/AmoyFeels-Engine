@@ -1,4 +1,4 @@
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>
 /// One entity row of a world snapshot for <c>GET /world</c>. Components are composed

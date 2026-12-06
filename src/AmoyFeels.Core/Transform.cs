@@ -1,4 +1,4 @@
-using AmoyFeels.Numerics;
+using AmoyFeels;
 using floatQuat = Brutal.Numerics.floatQuat;
 
 namespace AmoyFeels;

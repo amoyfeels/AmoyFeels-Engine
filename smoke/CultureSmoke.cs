@@ -13,8 +13,8 @@
 #:project ../src/AmoyFeels.GameLink/AmoyFeels.GameLink.csproj
 
 using System.Globalization;
-using AmoyFeels.GameLink;
 
+using AmoyFeels;
 static void Require(bool condition, string what)
 {
     if (!condition)

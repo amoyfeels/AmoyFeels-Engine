@@ -1,10 +1,11 @@
+#:project ../src/AmoyFeels.Assets/AmoyFeels.Assets.csproj
+
+using AmoyFeels;
 // AssetWatchSmoke — the AssetWatcher + ReloadRegistry contract, headless:
 // change detection, burst debounce, extension filtering, registry dispatch,
 // failure isolation, disposal, and steady-state allocation behaviour.
 // Revision 1: initial (runfile cache-bust marker AW1).
-#:project ../src/AmoyFeels.Assets/AmoyFeels.Assets.csproj
 
-using AmoyFeels.Assets;
 
 static class AssetWatchSmoke
 {

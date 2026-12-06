@@ -1,4 +1,4 @@
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>
 /// One console verb exposed over the link: the name the user types, its usage

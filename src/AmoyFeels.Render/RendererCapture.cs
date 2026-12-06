@@ -1,10 +1,9 @@
-using AmoyFeels.Packs;
 using Brutal;
-using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Vma;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// In-game screenshots (partial part of <see cref="Renderer"/>): capture the frame
@@ -245,7 +244,7 @@ public sealed class FrameCapture
         return _pixels;
     }
 
-    /// <summary>Saves the capture as a PNG (AmoyFeels.Packs.Png), overwriting the path.</summary>
+    /// <summary>Saves the capture as a PNG (AmoyFeels.Png), overwriting the path.</summary>
     public void SavePng(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

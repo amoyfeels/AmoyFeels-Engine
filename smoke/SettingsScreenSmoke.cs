@@ -10,9 +10,6 @@
 #:project ../src/AmoyFeels.Hosting/AmoyFeels.Hosting.csproj
 
 using AmoyFeels;
-using AmoyFeels.Input;
-using AmoyFeels.Numerics;
-using AmoyFeels.Render;
 using AmoyFeels.UI;
 
 var failures = 0;

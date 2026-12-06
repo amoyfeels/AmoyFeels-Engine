@@ -30,7 +30,6 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using AmoyFeels.GameLink;
 
 using AmoyFeels;
 RunChecks();
@@ -623,7 +622,7 @@ static void RunChecks()
     loopThread.Join();
 
     // ---- 12: timescale on the real GameClock (AmoyFeels.Time semantics) -------
-    var clock = new AmoyFeels.Time.GameClock("gameplay");
+    var clock = new AmoyFeels.GameClock("gameplay");
     var verbs2 = new VerbRegistry();
     TimeVerbs.Register(verbs2, new TimeControl
     {

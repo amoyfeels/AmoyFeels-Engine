@@ -1,5 +1,5 @@
-using AmoyFeels.GameLink;
 
+using AmoyFeels;
 namespace AmoyFeels.DemoGame;
 
 /// <summary>

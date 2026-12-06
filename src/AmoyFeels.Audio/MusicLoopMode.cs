@@ -4,7 +4,7 @@
 // Queue:  the playlist advances when a track ends and wraps at the end.
 // Once:   the playlist advances and stops after the last track.
 
-namespace AmoyFeels.Audio;
+namespace AmoyFeels;
 
 /// <summary>Playlist behaviour for <see cref="MusicPlayer"/> queue playback.</summary>
 public enum MusicLoopMode

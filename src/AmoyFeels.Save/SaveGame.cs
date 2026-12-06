@@ -1,7 +1,7 @@
 using System.Text;
-using AmoyFeels.Ecs;
 
-namespace AmoyFeels.Save;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Snapshots an ECS <see cref="World" /> to an ASAV file and restores it again.

@@ -1,4 +1,4 @@
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>One inspectable field of a component (values are invariant-culture strings).</summary>
 public sealed class FieldDesc

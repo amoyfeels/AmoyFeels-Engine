@@ -1,6 +1,6 @@
 using Brutal.StbApi;
 
-namespace AmoyFeels.Assets;
+namespace AmoyFeels;
 
 /// <summary>
 /// Loads images (PNG, JPEG, BMP, TGA and the other stb_image formats) into tightly packed

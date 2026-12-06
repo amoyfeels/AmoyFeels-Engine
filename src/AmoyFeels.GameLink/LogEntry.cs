@@ -1,4 +1,4 @@
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>
 /// One log line in the link's ring buffer (served by <c>GET /logs?since=N</c>).

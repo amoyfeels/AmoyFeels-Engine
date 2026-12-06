@@ -1,5 +1,5 @@
 
-namespace AmoyFeels.Input;
+namespace AmoyFeels;
 
 /// <summary>
 /// Device-agnostic focus management for player-facing menus (the UI navigation core).

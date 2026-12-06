@@ -1,5 +1,5 @@
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.UI;
 
 /// <summary>A non-interactive panel: filled rectangle with a border. Not a focus slot.</summary>

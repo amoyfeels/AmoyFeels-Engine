@@ -1,7 +1,6 @@
-using AmoyFeels.Numerics;
-using AmoyFeels.Render;
 
-namespace AmoyFeels.Tilemaps;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// A grid tileset over one tilesheet texture: tile 0 is the TOP-LEFT cell, counting

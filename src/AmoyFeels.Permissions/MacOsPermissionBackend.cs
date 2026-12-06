@@ -2,9 +2,9 @@
 // C API, honest Settings-fallback where it does not. Which path each kind takes
 // is documented per member below and summarised in PermissionService.
 
-using static AmoyFeels.Permissions.TccNative;
+using static AmoyFeels.TccNative;
 
-namespace AmoyFeels.Permissions;
+namespace AmoyFeels;
 
 /// <summary>
 /// First-class macOS backend (TCC).

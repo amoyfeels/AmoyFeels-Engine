@@ -1,7 +1,6 @@
-using AmoyFeels.Numerics;
-using AmoyFeels.Tilemaps;
 
-namespace AmoyFeels.Pathfinding;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// An occupancy navgrid: the walkable-cell mask every pathfinding query runs on.

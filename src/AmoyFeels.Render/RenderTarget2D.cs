@@ -1,7 +1,7 @@
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Vma;
 
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// A GPU render target: an offscreen colour image that samples like any

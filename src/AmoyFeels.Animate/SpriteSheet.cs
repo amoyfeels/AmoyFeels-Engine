@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Animate;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Slices one sprite-sheet texture into equally sized frames laid out row-major,

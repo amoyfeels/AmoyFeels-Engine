@@ -1,4 +1,4 @@
-namespace AmoyFeels.Tween;
+namespace AmoyFeels;
 
 /// <summary>
 /// Easing curves — the easings.net set (Penner-style) plus <see cref="Linear"/>:

@@ -10,8 +10,6 @@
 #:project ../src/AmoyFeels.Ecs/AmoyFeels.Ecs.csproj
 
 using AmoyFeels;
-using AmoyFeels.Ecs;
-using AmoyFeels.Numerics;
 
 var world = new World();
 var scheduler = new SystemScheduler();

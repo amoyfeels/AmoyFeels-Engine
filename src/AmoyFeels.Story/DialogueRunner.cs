@@ -1,4 +1,4 @@
-namespace AmoyFeels.Story;
+namespace AmoyFeels;
 
 /// <summary>
 /// Drives one dialogue playthrough: which node is showing, how much of its text the

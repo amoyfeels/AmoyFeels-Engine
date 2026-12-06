@@ -1,4 +1,4 @@
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Embedded GLSL, compiled to SPIR-V at startup with ShaderC (per the BRUTAL samples).

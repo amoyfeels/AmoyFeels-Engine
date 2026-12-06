@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
 using Brutal.GltfApi;
 using Brutal.MeshOptimizer;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Assets;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Loads triangle meshes from glTF (files or JSON text) into a flat <see cref="RawMesh"/>.

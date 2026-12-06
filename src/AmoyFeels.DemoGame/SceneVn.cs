@@ -8,13 +8,9 @@
 // Story walking is done by DialogueRunner (Advance/Select); this scene only MIRRORS the
 // current node id so it can show the speaker name (the runner exposes text, not ids).
 
-using AmoyFeels.Input;
-using AmoyFeels.Render;
-using AmoyFeels.Story;
-using AmoyFeels.Text;
 using AmoyFeels.UI;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.DemoGame;
 
 sealed class SceneVn : IDemoScene
@@ -29,8 +25,8 @@ sealed class SceneVn : IDemoScene
     readonly FocusGraph _focus = new();
     readonly UiContext _ui;
     readonly UiList _choiceList;
-    readonly AmoyFeels.Audio.AudioPlayer? _audio;
-    readonly AmoyFeels.Audio.SoundHandle _blip;
+    readonly AmoyFeels.AudioPlayer? _audio;
+    readonly AmoyFeels.SoundHandle _blip;
 
     readonly OrthoCamera2D _camera = new()
     {
@@ -54,7 +50,7 @@ sealed class SceneVn : IDemoScene
     string _ending = "";
     int _shownChoiceCount;
 
-    public SceneVn(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.Audio.AudioPlayer? audio, string fontPath)
+    public SceneVn(Renderer renderer, InputHub hub, ActionMap map, AmoyFeels.AudioPlayer? audio, string fontPath)
     {
         _renderer = renderer;
         _hub = hub;

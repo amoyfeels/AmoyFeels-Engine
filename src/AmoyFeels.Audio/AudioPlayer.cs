@@ -5,10 +5,10 @@
 
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
-using AmoyFeels.Numerics;
 using Brutal.OpenAlApi;
 
-namespace AmoyFeels.Audio;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>Opaque reference to a loaded sound. 0 is invalid.</summary>
 public struct SoundHandle

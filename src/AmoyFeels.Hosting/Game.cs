@@ -1,10 +1,7 @@
 using System.Diagnostics;
-using AmoyFeels.Numerics;
-using AmoyFeels.Render;
-using AmoyFeels.Text;
-using AmoyFeels.Time;
 using AmoyFeels.UI;
 
+using AmoyFeels;
 namespace AmoyFeels;
 
 /// <summary>

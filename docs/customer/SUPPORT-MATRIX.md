@@ -12,7 +12,7 @@ verification is partial, it says so.
 | **Windows arm64** | 🔶 CI-built, verification pending | Built on the `windows-11-arm` runner (fallback: cross-publish from `win-x64` with the VS arm64 toolset). |
 | **Linux x64** | 🔶 CI-built, verification pending | Needs a desktop session (X11/Wayland) and distro Vulkan packages (e.g. `libvulkan1` + Mesa/NVIDIA drivers). Hardened ELF (full RELRO, stripped) via `build/`. |
 | **Linux arm64** | 🔶 CI-built, verification pending | Built on `ubuntu-24.04-arm`. Same runtime needs as x64. |
-| **AmoyFeels.Panel + GameLink** (dev tooling) | ✅ Proven on macOS | The live loop (game attach → live stats over SSE → console verbs over HTTP) is verified on macOS arm64. `AmoyFeels.GameLink` is on by default in **dev builds only** — players' Release ships are unaffected (`AMOY_GAMELINK=0` opts out). The Panel host is ASP.NET Core (cross-platform); Windows/Linux runs follow the platform-verification status above. |
+| **AmoyFeels.Editor.Panel + GameLink** (dev tooling) | ✅ Proven on macOS | The live loop (game attach → live stats over SSE → console verbs over HTTP) is verified on macOS arm64. `AmoyFeels.GameLink` is on by default in **dev builds only** — players' Release ships are unaffected (`AMOY_GAMELINK=0` opts out). The Panel host is ASP.NET Core (cross-platform); Windows/Linux runs follow the platform-verification status above. |
 
 All targets ship as **NativeAOT** native binaries (no decompilable IL); see
 [INSTALL.md](INSTALL.md) for the build matrix and the honest hardening table.
@@ -67,7 +67,7 @@ string-pulled smoothing, velocity-sampling local avoidance — `Crowd`) · job s
 for heavy parallel work and are completed before draw) · asset containers (ZLib,
 CRC-verified) · crash reporting (breadcrumbs, panic reports) · OS permission seam ·
 dev tooling: `AmoyFeels.GameLink` (dev-build localhost attach seam — live stats, log
-ring, console verb registry) + the **AmoyFeels.Panel** browser control panel (live
+ring, console verb registry) + the **AmoyFeels.Editor.Panel** browser control panel (live
 inspector, console remote, build/ship view) · developer console + HUD overlay (ImGui —
 *tools UI, not player UI*).
 

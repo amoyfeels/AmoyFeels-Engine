@@ -9,9 +9,8 @@
 // Wipes ./saves and ./crash-reports when finished (it created them).
 
 using System.Globalization;
-using AmoyFeels.Input;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.DemoGame;
 
 sealed class Selftest
@@ -29,7 +28,7 @@ sealed class Selftest
     readonly string _crashDir;
     readonly Func<float> _realSeconds;
     readonly Func<int> _menuFocus;
-    readonly Func<AmoyFeels.Render.RendererStats> _stats;
+    readonly Func<AmoyFeels.RendererStats> _stats;
     float _phaseStart;
     float _stickStart;
 
@@ -59,7 +58,7 @@ sealed class Selftest
     public Selftest(SceneVn vn, SceneSandbox sandbox, Action<string> submit, InputHub hub,
         Func<string> sceneName, Func<int> menuFocus, Func<bool> isPaused, Func<int, string> slotPath,
         Func<float> gameplayDelta, Func<float> uiDelta, Func<string?> lastCrashReport,
-        Func<float> realSeconds, string crashDir, Func<AmoyFeels.Render.RendererStats> stats)
+        Func<float> realSeconds, string crashDir, Func<AmoyFeels.RendererStats> stats)
     {
         _vn = vn;
         _sandbox = sandbox;

@@ -1,3 +1,7 @@
+#:project ../src/AmoyFeels.Text/AmoyFeels.Text.csproj
+#:project ../src/AmoyFeels.Story/AmoyFeels.Story.csproj
+
+using AmoyFeels;
 /*
  * TextStorySmoke
  *
@@ -7,12 +11,7 @@
  * Prints "TextStorySmoke OK" and exits 0.
  * Revision 2: wrap-width verification (runfile cache-bust).
  */
-#:project ../src/AmoyFeels.Text/AmoyFeels.Text.csproj
-#:project ../src/AmoyFeels.Story/AmoyFeels.Story.csproj
 
-using AmoyFeels.Story;
-using AmoyFeels.Text;
-using AmoyFeels.Numerics;
 
 static void Require(bool condition, string what)
 {

@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace AmoyFeels.CrashLog;
+namespace AmoyFeels;
 
 /// <summary>
 /// Panic and crash logging for AmoyFeels Engine games. Writes greppable plain-text

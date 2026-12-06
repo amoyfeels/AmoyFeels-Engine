@@ -1,7 +1,6 @@
-using AmoyFeels.Numerics;
-using AmoyFeels.Physics2D;
 
-namespace AmoyFeels.Tilemaps;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Turns solid tiles into static physics boxes with GREEDY RUN MERGING: each row is

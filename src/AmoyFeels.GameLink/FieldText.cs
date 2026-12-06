@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>
 /// Invariant-culture formatting and parsing for inspector values and verb output.

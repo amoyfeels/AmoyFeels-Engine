@@ -1,4 +1,4 @@
-namespace AmoyFeels.Ecs;
+namespace AmoyFeels;
 
 internal interface IComponentStore
 {

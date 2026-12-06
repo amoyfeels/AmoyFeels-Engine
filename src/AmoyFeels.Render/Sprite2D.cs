@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>How a texture is sampled. See <see cref="Renderer.SetFilter"/>.</summary>
 public enum TextureFilter

@@ -1,4 +1,4 @@
-namespace AmoyFeels.GameLink;
+namespace AmoyFeels;
 
 /// <summary>
 /// Point-in-time counters polled by the link for <c>GET /stats</c>. Plain fields,
@@ -13,7 +13,7 @@ public struct StatsSnapshot
     /// <summary>Last frame's wall time in milliseconds (update + draw).</summary>
     public double FrameMs;
 
-    // ---- renderer (from AmoyFeels.Render.RendererStats) ----
+    // ---- renderer (from AmoyFeels.RendererStats) ----
     public int DrawCalls;
     public int Batches;
     /// <summary>Sprites that reached the vertex buffer.</summary>

@@ -12,11 +12,8 @@
  */
 #:project ../src/AmoyFeels.Tilemaps/AmoyFeels.Tilemaps.csproj
 
-using AmoyFeels.Tilemaps;
-using AmoyFeels.Render;
-using AmoyFeels.Physics2D;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 static void Check(bool condition, string what)
 {
     if (!condition)

@@ -1,4 +1,4 @@
-namespace AmoyFeels.Story;
+namespace AmoyFeels;
 
 /// <summary>A player-selectable option on a dialogue node.</summary>
 public struct Choice

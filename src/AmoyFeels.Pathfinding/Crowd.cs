@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Pathfinding;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Crowd-level LOCAL AVOIDANCE (ORCA-lite by deterministic velocity sampling): each frame

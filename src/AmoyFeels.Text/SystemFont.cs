@@ -1,6 +1,6 @@
 using System.IO;
 
-namespace AmoyFeels.Text;
+namespace AmoyFeels;
 
 /// <summary>
 /// Locates a usable system font so samples and tools can run without shipping font files.

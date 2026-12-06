@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Feel;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Screen shake using the standard "trauma" model (Jonas Meyer / Vlambeer-style):

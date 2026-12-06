@@ -1,6 +1,6 @@
 using AmoyFeels;
 
-namespace AmoyFeels.Ecs;
+namespace AmoyFeels;
 
 /// <summary>A game system: one update per frame over the world.</summary>
 public interface ISystem

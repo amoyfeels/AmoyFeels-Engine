@@ -1,4 +1,4 @@
-namespace AmoyFeels.CrashLog;
+namespace AmoyFeels;
 
 /// <summary>
 /// Thrown by <see cref="CrashReporter.Panic"/>. Catch it in a main loop if the game

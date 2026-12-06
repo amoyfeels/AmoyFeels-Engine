@@ -1,6 +1,6 @@
 using Brutal.VulkanApi;
 
-namespace AmoyFeels.Render;
+namespace AmoyFeels;
 
 /// <summary>
 /// Validates SPIR-V blobs before they are handed to the GPU. Used by

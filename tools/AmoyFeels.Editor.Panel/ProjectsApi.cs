@@ -12,7 +12,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace AmoyFeels.Panel;
+namespace AmoyFeels.Editor.Panel;
 
 internal sealed class ProjectsStore
 {

@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text;
 
-namespace AmoyFeels.Packs;
+namespace AmoyFeels;
 
 /// <summary>
 /// Writes AMOY asset packs — the engine's binary asset container.

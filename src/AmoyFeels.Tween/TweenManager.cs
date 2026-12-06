@@ -1,4 +1,4 @@
-namespace AmoyFeels.Tween;
+namespace AmoyFeels;
 
 /// <summary>
 /// Owns and ticks a set of <see cref="Tween"/>s. Removes tweens one frame after they die;

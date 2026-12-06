@@ -1,6 +1,5 @@
 using System.Globalization;
 using AmoyFeels;
-using AmoyFeels.Render;
 
 namespace AmoyFeels.Examples;
 

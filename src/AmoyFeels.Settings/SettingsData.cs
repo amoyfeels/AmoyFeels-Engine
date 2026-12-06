@@ -3,12 +3,12 @@
 // AOT-safe: plain fields + a List of key/value pairs for game-specific values.
 // Zero reflection. See ARCHITECTURE.md.
 
-namespace AmoyFeels.Settings;
+namespace AmoyFeels;
 
 /// <summary>
 /// The settings snapshot: the tunables a shipped offline game typically needs, with
 /// sane defaults. Plain mutable fields on purpose — options screens bind straight to
-/// them. Volumes are 0..1 (clamped on save/load; <see cref="AmoyFeels.Audio.AudioBusses"/>
+/// them. Volumes are 0..1 (clamped on save/load; <see cref="AmoyFeels.AudioBusses"/>
 /// clamps again at apply time, so a slider can never crash the game).
 /// </summary>
 public sealed class SettingsData

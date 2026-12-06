@@ -2,7 +2,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace AmoyFeels.Packs;
+namespace AmoyFeels;
 
 /// <summary>
 /// Minimal zlib interop for pack compression.

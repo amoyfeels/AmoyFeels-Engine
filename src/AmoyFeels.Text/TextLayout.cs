@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Text;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>One glyph's draw quad (device-agnostic: feed it to the sprite batcher).</summary>
 public struct GlyphQuad

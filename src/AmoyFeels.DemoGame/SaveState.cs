@@ -1,14 +1,12 @@
+using AmoyFeels;
 // SaveState — the demo's save-game components and their explicit serializers
-// for AmoyFeels.Save. The save format stores ECS entities whose components are
+// for AmoyFeels. The save format stores ECS entities whose components are
 // registered here; the sandbox scene captures/restores through these structs.
 //
 // REGISTRATION ORDER = TYPE KEYS. AmoyFeels.Save keys components by registration
 // index, so NEVER reorder the Register calls below — only append new ones at the
 // end (and bump SaveFormat.Version + add an ISaveMigration when a payload changes).
 
-using AmoyFeels.Ecs;
-using AmoyFeels.Save;
-using AmoyFeels.Numerics;
 
 namespace AmoyFeels.DemoGame;
 

@@ -15,10 +15,9 @@
 #:property AllowUnsafeBlocks=true
 
 using System.Runtime.CompilerServices;
-using AmoyFeels.Render;
-using AmoyFeels.Numerics;
 using Brutal.ShaderCApi;
 
+using AmoyFeels;
 RunChecks();
 
 static unsafe void RunChecks()

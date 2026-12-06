@@ -1,3 +1,6 @@
+#:project ../src/AmoyFeels.Time/AmoyFeels.Time.csproj
+
+using AmoyFeels;
 /*
  * TimeSmoke
  *
@@ -5,9 +8,7 @@
  * clamp), the hit-stop recipe, and FixedStepAccumulator — everything driven with explicit
  * realDelta values, so no wall clock is involved and the run is deterministic.
  */
-#:project ../src/AmoyFeels.Time/AmoyFeels.Time.csproj
 
-using AmoyFeels.Time;
 
 var failures = 0;
 

@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Pathfinding;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// String-pulling (line-of-sight) path smoothing: replaces a raw A* cell path's waypoints

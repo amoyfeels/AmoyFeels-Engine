@@ -1,7 +1,6 @@
-using AmoyFeels.Render;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Feel;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// One parallax background layer: a texture that scrolls at a fraction of camera speed.

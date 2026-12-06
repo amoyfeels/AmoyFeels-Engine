@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Pathfinding;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// A* on a <see cref="NavGrid"/> (8-connected, cardinal cost 1·CellSize, diagonal √2·CellSize,

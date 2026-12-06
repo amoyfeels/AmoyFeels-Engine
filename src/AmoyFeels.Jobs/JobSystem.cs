@@ -1,7 +1,7 @@
 using System.Runtime.ExceptionServices;
 using Brutal.Concurrency.Jobs;
 
-namespace AmoyFeels.Jobs;
+namespace AmoyFeels;
 
 /// <summary>
 /// The engine's job system — the parallelism seam games use for CPU work. Schedule work at

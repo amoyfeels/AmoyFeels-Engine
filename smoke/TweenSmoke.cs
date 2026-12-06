@@ -1,3 +1,6 @@
+#:project ../src/AmoyFeels.Tween/AmoyFeels.Tween.csproj
+
+using AmoyFeels;
 /*
  * TweenSmoke
  *
@@ -12,10 +15,7 @@
  * the verified values are OutBack(0.5) ≈ 1.0876975 and OutElastic(0.25) ≈ 0.9116117,
  * and those are what this smoke asserts.
  */
-#:project ../src/AmoyFeels.Tween/AmoyFeels.Tween.csproj
 
-using AmoyFeels.Tween;
-using AmoyFeels.Numerics;
 
 var failures = 0;
 

@@ -1,3 +1,4 @@
+using AmoyFeels;
 // AmoyFeels.Settings — one-line wiring helpers.
 //
 // STATED REFERENCE EXCEPTION (ARCHITECTURE.md): this package references
@@ -8,9 +9,8 @@
 //
 // AOT-safe: zero reflection. See ARCHITECTURE.md.
 
-using AmoyFeels.Audio;
 
-namespace AmoyFeels.Settings;
+namespace AmoyFeels;
 
 /// <summary>
 /// Glue helpers so a game wires a loaded <see cref="SettingsData"/> in a few lines:

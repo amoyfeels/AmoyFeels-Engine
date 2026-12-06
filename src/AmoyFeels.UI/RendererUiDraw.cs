@@ -1,12 +1,10 @@
-using AmoyFeels.Render;
-using AmoyFeels.Text;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.UI;
 
 /// <summary>
 /// The production <see cref="IUiDraw"/> backend: draws UI through
-/// <see cref="AmoyFeels.Render.Renderer"/> 2D sprites. Requires an open 2D frame
+/// <see cref="AmoyFeels.Renderer"/> 2D sprites. Requires an open 2D frame
 /// (<c>renderer.BeginFrame(...)</c> … <c>renderer.Begin2D(camera)</c> … widgets …
 /// <c>renderer.End2D()</c> / <c>renderer.EndFrame()</c>) — the caller owns the frame.
 ///

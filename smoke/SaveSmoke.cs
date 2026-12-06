@@ -8,9 +8,8 @@
 #:project ../src/AmoyFeels.Save/AmoyFeels.Save.csproj
 
 using System.Text;
-using AmoyFeels.Ecs;
-using AmoyFeels.Save;
 
+using AmoyFeels;
 var registry = new SaveRegistry();
 registry.Register<SPos>(
     (w, v) => { w.Write(v.X); w.Write(v.Y); },

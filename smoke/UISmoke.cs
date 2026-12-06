@@ -9,10 +9,7 @@
 
 #:project ../src/AmoyFeels.UI/AmoyFeels.UI.csproj
 
-using AmoyFeels.Input;
-using AmoyFeels.Render;
 using AmoyFeels.UI;
-using AmoyFeels.Numerics;
 
 using AmoyFeels;
 RunChecks();

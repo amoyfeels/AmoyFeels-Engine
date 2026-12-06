@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Animate;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// One frame of a flipbook: the UV region to sample and how long it is shown.

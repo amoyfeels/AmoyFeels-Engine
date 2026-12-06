@@ -1,4 +1,4 @@
-// CaptureSmoke — in-game screenshots: the PNG encoder (AmoyFeels.Packs.Png), the
+// CaptureSmoke — in-game screenshots: the PNG encoder (AmoyFeels.Png), the
 // render-target → PNG glue and the frame backbuffer capture (AmoyFeels.Render
 // RendererCapture / FrameCapture).
 //
@@ -28,10 +28,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
-using AmoyFeels.Packs;
-using AmoyFeels.Render;
 using AmoyFeels;
-using AmoyFeels.Numerics;
 
 var checks = 0;
 

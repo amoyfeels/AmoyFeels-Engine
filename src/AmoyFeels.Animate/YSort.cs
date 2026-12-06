@@ -1,4 +1,4 @@
-namespace AmoyFeels.Animate;
+namespace AmoyFeels;
 
 /// <summary>
 /// Depth sorting for top-down games. The renderer paints later-drawn sprites ON TOP

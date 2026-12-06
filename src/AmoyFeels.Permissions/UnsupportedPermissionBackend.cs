@@ -27,7 +27,7 @@
 //            distro-agnostic path; PipeWire session handles follow.
 // Until a real backend is VERIFIED on that OS, this honest stub stays the default there.
 
-namespace AmoyFeels.Permissions;
+namespace AmoyFeels;
 
 /// <summary>
 /// Backend for platforms with no verified permission integration yet (Windows/Linux v1).

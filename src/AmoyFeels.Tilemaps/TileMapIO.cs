@@ -1,7 +1,7 @@
 using System.Text;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Tilemaps;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>
 /// Persistence for <see cref="TileMap"/>: a compact binary container and a Tiled CSV

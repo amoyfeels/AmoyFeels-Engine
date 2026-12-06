@@ -7,43 +7,235 @@
     "example": "demos/proofs — never ships",
     "test": "verification — never ships"
   },
-  "_surface_rule": "PUBLIC types live in one namespace (flat surface, target state per the namespace decision): AmoyFeels, with exactly two declared exceptions: AmoyFeels.UI (widgets) and AmoyFeels.Editor.* (dev tooling). INTERNAL types may use any namespace. The legacy per-feature public namespaces below are PHASE-2-FLATTEN scheduled (each row's publicNamespaces declares today's truth; ArchitectureSmoke audits actual==declared and reports the legacy set as warnings until the flatten lands).",
+  "_surface_rule": "PUBLIC types live in ONE namespace: AmoyFeels. Exactly two declared exceptions: AmoyFeels.UI (widgets) and AmoyFeels.Editor.* (dev tooling). AmoyFeels.Generator keeps its own analyzer namespace; examples/tests keep their own. INTERNAL types may use any namespace. ENFORCED by smoke/ArchitectureSmoke.cs (PHASE2_STRICT). The float2/float3/float4 lowercase names are the deliberate math-notation exception (HLSL/Unity.Mathematics heritage; collision-free with System.Numerics); Color is the color type — never float4 in customer code for colors.",
   "projects": {
-    "AmoyFeels.Core":        { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels"] },
-    "AmoyFeels.Ecs":         { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Ecs"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Hosting":     { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels"] },
-    "AmoyFeels.Numerics":    { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Numerics"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Render":      { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Render"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Input":       { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Input"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.UI":          { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.UI"], "_note": "the declared surface exception (widgets) — stays its own namespace" },
-    "AmoyFeels.Text":        { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Text"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Story":       { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Story"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Save":        { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Save"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Time":        { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Time"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.CrashLog":    { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.CrashLog"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Permissions": { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Permissions"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Physics2D":   { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Physics2D"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Audio":       { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Audio"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Packs":       { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Packs"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Tilemaps":    { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Tilemaps"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Animate":     { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Animate"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Tween":       { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Tween"], "_note": "PHASE-2-FLATTEN -> AmoyFeels (also kills the Tween class/namespace shadow)" },
-    "AmoyFeels.Feel":        { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Feel"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Settings":    { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Settings"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Jobs":        { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Jobs"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Pathfinding": { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Pathfinding"], "_note": "PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.GameLink":    { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.GameLink"], "_note": "HONESTY CARVE-OUT: runtime, NOT editor — the localhost API ships inside games so the editor can talk to them. PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Assets":      { "family": "runtime",  "ships": true, "publicNamespaces": ["AmoyFeels.Assets"], "_note": "DECIDED 2026-12-06: ships — gltf/texture loading is real customer value (used by DemoGame); was silently unpacked. PHASE-2-FLATTEN -> AmoyFeels" },
-    "AmoyFeels.Net":         { "family": "runtime",  "ships": false, "publicNamespaces": ["AmoyFeels.Net"], "_note": "EXCLUDED BY DESIGN: optional RakNet wrapper, referenced by nothing, not productized. Add to PACKAGES when a game needs it." },
-    "AmoyFeels.Physics":     { "family": "runtime",  "ships": false, "publicNamespaces": ["AmoyFeels.Physics"], "_note": "EXCLUDED BY DESIGN: Jolt 3D wrapper, referenced by nothing, 3D unproductized (Physics2D is the productized one)." },
-
-    "AmoyFeels.Panel":       { "family": "editor",   "ships": false, "publicNamespaces": ["AmoyFeels.Panel"], "_note": "PHASE-2-REHOME -> AmoyFeels.Editor.Panel" },
-
-    "AmoyFeels.Generator":   { "family": "analyzer", "ships": "build-time", "publicNamespaces": ["AmoyFeels.Generator"] },
-
-    "AmoyFeels.DemoGame":    { "family": "example",  "ships": false, "publicNamespaces": ["AmoyFeels.DemoGame"] },
-    "LoopExample":           { "family": "example",  "ships": false, "publicNamespaces": ["AmoyFeels.Examples"] },
-
-    "AmoyFeels.Generator.Tests": { "family": "test", "ships": false, "publicNamespaces": [] }
+    "AmoyFeels.Core": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Ecs": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Hosting": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Numerics": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Render": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Input": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.UI": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels.UI"
+      ],
+      "_note": "the declared surface exception (widgets)"
+    },
+    "AmoyFeels.Text": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Story": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Save": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Time": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.CrashLog": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Permissions": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Physics2D": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Audio": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Packs": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Tilemaps": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Animate": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Tween": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ],
+      "_note": "the Tween class/namespace shadow died in the flatten (2026-12-06)"
+    },
+    "AmoyFeels.Feel": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Settings": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Jobs": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Pathfinding": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.GameLink": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ],
+      "_note": "HONESTY CARVE-OUT: runtime, NOT editor — the localhost API ships inside games so the editor can talk to them."
+    },
+    "AmoyFeels.Assets": {
+      "family": "runtime",
+      "ships": true,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ]
+    },
+    "AmoyFeels.Net": {
+      "family": "runtime",
+      "ships": false,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ],
+      "_note": "EXCLUDED BY DESIGN: optional RakNet wrapper, referenced by nothing, not productized. Add to PACKAGES when a game needs it."
+    },
+    "AmoyFeels.Physics": {
+      "family": "runtime",
+      "ships": false,
+      "publicNamespaces": [
+        "AmoyFeels"
+      ],
+      "_note": "EXCLUDED BY DESIGN: Jolt 3D wrapper, referenced by nothing, 3D unproductized (Physics2D is the productized one)."
+    },
+    "AmoyFeels.Generator": {
+      "family": "analyzer",
+      "ships": "build-time",
+      "publicNamespaces": [
+        "AmoyFeels.Generator"
+      ]
+    },
+    "AmoyFeels.DemoGame": {
+      "family": "example",
+      "ships": false,
+      "publicNamespaces": [
+        "AmoyFeels.DemoGame"
+      ]
+    },
+    "LoopExample": {
+      "family": "example",
+      "ships": false,
+      "publicNamespaces": [
+        "AmoyFeels.Examples"
+      ]
+    },
+    "AmoyFeels.Generator.Tests": {
+      "family": "test",
+      "ships": false,
+      "publicNamespaces": []
+    },
+    "AmoyFeels.Editor.Panel": {
+      "family": "editor",
+      "ships": false,
+      "publicNamespaces": [
+        "AmoyFeels.Editor.Panel"
+      ],
+      "_note": "the editor control-plane host (rehomed 2026-12-06)"
+    }
   }
 }

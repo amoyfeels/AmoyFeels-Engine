@@ -1,6 +1,6 @@
 using System.Globalization;
-using AmoyFeels.Settings;
 
+using AmoyFeels;
 namespace AmoyFeels;
 
 /// <summary>How the window is shown. The only display choice the config carries —

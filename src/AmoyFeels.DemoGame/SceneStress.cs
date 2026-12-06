@@ -25,11 +25,8 @@
 // the batcher numbers stay exact (the self-test asserts SpritesSubmitted == 2000).
 
 using System.Globalization;
-using AmoyFeels.Input;
-using AmoyFeels.Render;
-using AmoyFeels.Time;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.DemoGame;
 
 sealed class SceneStress : IDemoScene

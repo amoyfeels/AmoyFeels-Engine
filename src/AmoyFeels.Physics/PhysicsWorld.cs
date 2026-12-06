@@ -1,7 +1,7 @@
 using Brutal.JoltApi;
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Physics;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>Opaque reference to a body in a <see cref="PhysicsWorld"/>.</summary>
 public struct BodyHandle

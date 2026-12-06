@@ -1,8 +1,8 @@
-namespace AmoyFeels.Save;
+namespace AmoyFeels;
 
 /// <summary>
 /// CRC-32 (IEEE 802.3, polynomial 0xEDB88320) — bit-compatible with zlib's own
-/// <c>crc32()</c> and with <c>AmoyFeels.Packs.Crc32</c> (duplicated on purpose:
+/// <c>crc32()</c> and with <c>AmoyFeels.Crc32</c> (duplicated on purpose:
 /// this package stays standalone against AmoyFeels.Ecs only).
 /// </summary>
 internal static class Crc32

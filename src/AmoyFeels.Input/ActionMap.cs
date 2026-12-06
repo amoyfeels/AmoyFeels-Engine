@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace AmoyFeels.Input;
+namespace AmoyFeels;
 
 /// <summary>What a <see cref="Binding" /> listens to.</summary>
 public enum BindingKind

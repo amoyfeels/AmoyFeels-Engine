@@ -1,6 +1,6 @@
-using AmoyFeels.Numerics;
 
-namespace AmoyFeels.Render;
+using AmoyFeels;
+namespace AmoyFeels;
 
 /// <summary>CPU-side mesh data. Uploaded to GPU buffers lazily on first <c>Renderer.Draw</c>.</summary>
 public sealed class Mesh

@@ -1,8 +1,5 @@
-using AmoyFeels.Input;
-using AmoyFeels.Render;
-using AmoyFeels.Text;
-using AmoyFeels.Numerics;
 
+using AmoyFeels;
 namespace AmoyFeels.UI;
 
 /// <summary>

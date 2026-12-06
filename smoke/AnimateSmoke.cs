@@ -1,3 +1,6 @@
+#:project ../src/AmoyFeels.Animate/AmoyFeels.Animate.csproj
+
+using AmoyFeels;
 /*
  * AnimateSmoke
  *
@@ -7,10 +10,7 @@
  * stable y-sorting. Everything is driven with explicit deltas — deterministic,
  * no wall clock, no GPU.
  */
-#:project ../src/AmoyFeels.Animate/AmoyFeels.Animate.csproj
 
-using AmoyFeels.Animate;
-using AmoyFeels.Numerics;
 
 var failures = 0;
 
