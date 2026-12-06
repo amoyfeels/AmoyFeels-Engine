@@ -81,7 +81,8 @@ public abstract class Game : IDisposable
             game._window = new AppWindow(
                 game._title,
                 new int2(game._config.Width, game._config.Height),
-                game._resizable);
+                game._resizable,
+                appName: game._title);   // the game's identity in crash reports
             if (game._config.WindowMode == WindowMode.BorderlessFullscreen)
                 game._window.SetFullscreen(true);
             game._renderer = new Renderer(game._window);
