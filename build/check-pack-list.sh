@@ -29,8 +29,8 @@ done
 
 count=$(echo "$PACK" | grep -c .)
 echo "check-pack-list: $count packed, $(echo "$DOC" | grep -c .) documented"
-if [ "$count" -ne 22 ]; then
-  echo "DRIFT: expected 22 public packages, allowlist has $count"
+if [ "$count" -ne 25 ]; then
+  echo "DRIFT: expected 25 public packages, allowlist has $count"
   fail=1
 fi
 [ "$fail" -eq 0 ] && echo "check-pack-list OK" || echo "check-pack-list FAILED"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -e
-# pack.sh — produce .nupkg files for the 20 public AmoyFeels.* packages.
+# pack.sh — produce .nupkg files for the 25 public AmoyFeels.* packages.
 #
 #   ./build/pack.sh [VERSION] [OUT_DIR]
 #
@@ -27,13 +27,14 @@ VERSION="${1:-${VERSION:-0.1.0-local}}"
 OUT="${2:-_nupkgs}"
 mkdir -p "$OUT"
 
-# The public API set — keep in sync with docs/customer/VERSIONING.md (22 packages).
+# The public API set — keep in sync with build/assemblies.json (ships:true = packed).
 PACKAGES=(
   AmoyFeels.Core AmoyFeels.Ecs AmoyFeels.Render AmoyFeels.Input AmoyFeels.UI
   AmoyFeels.Text AmoyFeels.Story AmoyFeels.Save AmoyFeels.Time AmoyFeels.CrashLog
   AmoyFeels.Permissions AmoyFeels.Physics2D AmoyFeels.Audio AmoyFeels.Packs
   AmoyFeels.Tilemaps AmoyFeels.Animate AmoyFeels.Tween AmoyFeels.Feel
   AmoyFeels.Settings AmoyFeels.Jobs AmoyFeels.Pathfinding AmoyFeels.GameLink
+  AmoyFeels.Hosting AmoyFeels.Numerics AmoyFeels.Assets
 )
 
 for p in "${PACKAGES[@]}"; do
