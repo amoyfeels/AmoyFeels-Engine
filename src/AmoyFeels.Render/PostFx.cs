@@ -12,6 +12,9 @@ public enum PostFxKind : byte
 
     /// <summary>Brightness/contrast/saturation/tint (see <see cref="PostFxParams.ColorGrade(float, float, float)"/>).</summary>
     ColorGrade = 1,
+
+    /// <summary>Separable Gaussian blur (see <see cref="PostFxParams.Blur"/>) — expands to two passes, horizontal then vertical.</summary>
+    Blur = 2,
 }
 
 /// <summary>
@@ -47,6 +50,15 @@ public struct PostFxParams
             A = new float4(brightness, contrast, saturation, 0f),
             B = new float4(tint.X, tint.Y, tint.Z, tintStrength),
         };
+
+    /// <summary>
+    /// Blur: separable 9-tap Gaussian (the chain expands it to a horizontal + a vertical
+    /// pass). <paramref name="radius"/> 3 ≈ the game source's camera postFX.addBlur(3):
+    /// the per-tap step is radius ÷ 2 texels (radius 3 taps out to ±6 texels, radius 8
+    /// to ±16), so bigger is wider. Zero radius is a no-op blur (identity).
+    /// </summary>
+    public static PostFxParams Blur(float radius = 3f) =>
+        new() { A = new float4(MathF.Max(0f, radius), 0f, 0f, 0f), B = new float4(0f, 0f, 0f, 0f) };
 }
 
 /// <summary>One effect in a post-FX chain (kind + parameters).</summary>
@@ -94,6 +106,7 @@ public sealed class PostFx : IDisposable
     private readonly Renderer _renderer;
     private readonly VkPipeline _vignettePipeline;
     private readonly VkPipeline _gradePipeline;
+    private readonly VkPipeline _blurPipeline;
     private RenderTarget2D _scene = null!;
     private RenderTarget2D _ping0 = null!;
     private RenderTarget2D _ping1 = null!;
@@ -117,6 +130,7 @@ public sealed class PostFx : IDisposable
         _renderer = renderer;
         _vignettePipeline = renderer.CreatePostFxPipeline(ShadersPostFx.VignetteFragmentGlsl);
         _gradePipeline = renderer.CreatePostFxPipeline(ShadersPostFx.ColorGradeFragmentGlsl);
+        _blurPipeline = renderer.CreatePostFxPipeline(ShadersPostFx.BlurFragmentGlsl);
         CreateTargets(width, height);
     }
 
@@ -140,7 +154,9 @@ public sealed class PostFx : IDisposable
     /// Runs <paramref name="effects"/> in order over <see cref="Scene"/> and draws the
     /// final image into the frame's open block — or into <paramref name="destination"/>
     /// when given (then sample it yourself). Must be called outside BeginTarget/EndTarget;
-    /// an empty list does nothing.
+    /// an empty list does nothing. The chain runs the effects in list order — a
+    /// <see cref="PostFxKind.Blur"/> expands to two passes (horizontal then vertical),
+    /// so blur and its neighbours compose exactly as written.
     /// </summary>
     public void Apply(PostFxEffect[] effects, RenderTarget2D? destination = null)
     {
@@ -151,29 +167,54 @@ public sealed class PostFx : IDisposable
         if (_renderer.TargetIsOpen)
             throw new InvalidOperationException("PostFx.Apply must be called outside BeginTarget/EndTarget (its final pass draws into the frame's open block).");
 
+        // The pass list is the effects list in order — a Blur expands to two passes
+        // (horizontal then vertical), so chains compose exactly as written. Passes
+        // ping-pong through the internal targets; the last draws to the frame or the
+        // destination.
+        var total = effects.Length;
         for (var i = 0; i < effects.Length; i++)
         {
-            var source = i == 0 ? _scene : Ping((i - 1) & 1);
+            if (effects[i].Kind == PostFxKind.Blur)
+                total++;
+        }
+
+        var pass = 0;
+        for (var i = 0; i < effects.Length; i++)
+        {
+            if (effects[i].Kind == PostFxKind.Blur)
+            {
+                // Per-tap step = radius ÷ 2 texels (radius 3 ≈ the game source's
+                // addBlur(3)); one axis per pass keeps the kernel at 9 taps.
+                var step = MathF.Max(0f, effects[i].Params.A.X) * 0.5f;
+                RunPass(_blurPipeline, new PostFxPush { A = new float4(step / Width, 0f, 0f, 0f), B = effects[i].Params.B }, pass++, total, destination);
+                RunPass(_blurPipeline, new PostFxPush { A = new float4(0f, step / Height, 0f, 0f), B = effects[i].Params.B }, pass++, total, destination);
+                continue;
+            }
+
             var pipeline = effects[i].Kind switch
             {
                 PostFxKind.Vignette => _vignettePipeline,
                 PostFxKind.ColorGrade => _gradePipeline,
                 _ => throw new ArgumentOutOfRangeException(nameof(effects), effects[i].Kind, "Unknown post-FX kind."),
             };
-            var push = new PostFxPush { A = effects[i].Params.A, B = effects[i].Params.B };
-            var pushBytes = MemoryMarshal.AsBytes(new ReadOnlySpan<PostFxPush>(ref push));
+            RunPass(pipeline, new PostFxPush { A = effects[i].Params.A, B = effects[i].Params.B }, pass++, total, destination);
+        }
+    }
 
-            if (i == effects.Length - 1 && destination is null)
-            {
-                _renderer.DrawPostFxPass(pipeline, source, pushBytes);
-            }
-            else
-            {
-                var target = i == effects.Length - 1 ? destination! : Ping(i & 1);
-                _renderer.BeginTarget(target, clear: false);
-                _renderer.DrawPostFxPass(pipeline, source, pushBytes);
-                _renderer.EndTarget();
-            }
+    private void RunPass(VkPipeline pipeline, PostFxPush push, int pass, int total, RenderTarget2D? destination)
+    {
+        var source = pass == 0 ? _scene : Ping((pass - 1) & 1);
+        var pushBytes = MemoryMarshal.AsBytes(new ReadOnlySpan<PostFxPush>(ref push));
+        if (pass == total - 1 && destination is null)
+        {
+            _renderer.DrawPostFxPass(pipeline, source, pushBytes);
+        }
+        else
+        {
+            var target = pass == total - 1 ? destination! : Ping(pass & 1);
+            _renderer.BeginTarget(target, clear: false);
+            _renderer.DrawPostFxPass(pipeline, source, pushBytes);
+            _renderer.EndTarget();
         }
     }
 
@@ -185,6 +226,7 @@ public sealed class PostFx : IDisposable
         DestroyTargets();
         _renderer.Device.DestroyPipeline(_vignettePipeline, null);
         _renderer.Device.DestroyPipeline(_gradePipeline, null);
+        _renderer.Device.DestroyPipeline(_blurPipeline, null);
     }
 
     private RenderTarget2D Ping(int index) => index == 0 ? _ping0 : _ping1;

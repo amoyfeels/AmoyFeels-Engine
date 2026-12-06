@@ -98,4 +98,37 @@ internal static class ShadersPostFx
             outColor = vec4(clamp(rgb, 0.0, 1.0), c.a);
         }
         """u8;
+
+    /// <summary>
+    /// Blur: one axis of a separable 9-tap Gaussian (fixed weights, sigma ≈ 2 — no
+    /// runtime math, the taps are deterministic). a = (step_u, step_v, –, –) is the
+    /// per-tap UV offset: the chain runs this shader twice, once with (step, 0) and
+    /// once with (0, step), so one effect blurs both axes without an 81-tap kernel.
+    /// </summary>
+    public static ReadOnlySpan<byte> BlurFragmentGlsl =>
+        """
+        #version 450
+
+        layout(set = 0, binding = 0) uniform sampler2D uSource;
+
+        layout(location = 0) in vec2 vUv;
+        layout(location = 0) out vec4 outColor;
+
+        layout(push_constant) uniform Push
+        {
+            vec4 a;
+            vec4 b;
+        } pc;
+
+        void main()
+        {
+            vec2 s = pc.a.xy;
+            vec4 c = texture(uSource, vUv) * 0.2042;
+            c += (texture(uSource, vUv + s) + texture(uSource, vUv - s)) * 0.1802;
+            c += (texture(uSource, vUv + s * 2.0) + texture(uSource, vUv - s * 2.0)) * 0.1238;
+            c += (texture(uSource, vUv + s * 3.0) + texture(uSource, vUv - s * 3.0)) * 0.0663;
+            c += (texture(uSource, vUv + s * 4.0) + texture(uSource, vUv - s * 4.0)) * 0.0276;
+            outColor = c;
+        }
+        """u8;
 }
