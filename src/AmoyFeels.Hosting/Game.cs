@@ -89,6 +89,8 @@ public abstract class Game : IDisposable
                 new int2(game._config.Width, game._config.Height),
                 game._resizable,
                 appName: game._title);   // the game's identity in crash reports
+            game.Input.AttachWindow(game._window);
+
             if (game._config.WindowMode == WindowMode.BorderlessFullscreen)
                 game._window.SetFullscreen(true);
             game._renderer = new Renderer(game._window);
@@ -110,6 +112,7 @@ public abstract class Game : IDisposable
         finally
         {
             game.Dispose();
+            game.Input.Hub.Dispose();
             game._audio?.Dispose();
             game._renderer?.Dispose();
             game._window?.Dispose();

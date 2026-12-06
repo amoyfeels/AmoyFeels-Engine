@@ -65,8 +65,12 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
-          dotnet build src/AmoyFeels.DemoGame/AmoyFeels.DemoGame.csproj -c Release --nologo 2>&1 | tee /tmp/build.log \
+          dotnet build AmoyFeels.slnx -c Release --nologo 2>&1 | tee /tmp/build.log \
             || { echo "::error::Build engine FAILED: $(tail -n 10 /tmp/build.log | tr -d '\r' | sed 's/%/%25/g' | awk '{if(n++)printf "%%0A"; printf "%s",$0}')"; { echo '### ❌ Build engine'; echo '```'; tail -n 60 /tmp/build.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+
+      - name: Generator contract tests
+        shell: bash
+        run: dotnet run --project src/AmoyFeels.Generator.Tests/AmoyFeels.Generator.Tests.csproj -c Release --no-build
 
       - name: Headless smokes (CPU-only)
         shell: bash
@@ -86,7 +90,7 @@ jobs:
           # Enumerate the smoke set (a hardcoded list drifts — it already missed new
           # smokes twice). Workstation-only smokes need a display/Vulkan/audio device
           # and run in the release gauntlet on a real machine instead.
-          WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke RenderTargetSmoke PostFxSmoke ShapeSmoke TextureUpdateSmoke ScissorSmoke WrapSmoke CaptureSmoke BlurSmoke MultiBlockSmoke"
+          WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke RenderTargetSmoke PostFxSmoke ShapeSmoke TextureUpdateSmoke ScissorSmoke WrapSmoke CaptureSmoke BlurSmoke MultiBlockSmoke HostedInputSmoke"
           NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke TextAbiSmoke TilemapSmoke"
           HAVE_N="$(bash ./build/with-natives.sh --check)"
           for f in smoke/*.cs; do

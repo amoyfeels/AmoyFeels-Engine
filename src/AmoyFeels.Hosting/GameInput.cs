@@ -20,7 +20,23 @@ public sealed class GameInput
     /// The wrapped low-level hub — exposed for gamepad reads and for tests that
     /// inject input (see InputHub.InjectKey). Everyday code uses this class.
     /// </summary>
-    public InputHub Hub { get; } = new();
+    public InputHub Hub { get; private set; } = new();
+
+    /// <summary>Attaches this input to a real window. The engine calls this after
+    /// creating the window and before the first poll; custom loops can do the same.
+    /// The previous hub is disposed, so attach before injecting test state.</summary>
+    public void AttachWindow(AppWindow window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        Hub.Dispose();
+        Hub = new InputHub(window);
+        _held.Clear();
+        _pressed.Clear();
+        _released.Clear();
+        _mouseHeld.Clear();
+        _mousePressed.Clear();
+        _mouseReleased.Clear();
+    }
 
     /// <summary>True while the key is down.</summary>
     public bool Held(Key key) => _held.Contains(key);

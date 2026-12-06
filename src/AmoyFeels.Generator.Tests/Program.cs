@@ -171,6 +171,15 @@ internal static class Program
             Require(diags.All.Any(d => d.Id == "AMOY001"), "nested-only game: AMOY001 explains the shape");
         }
 
+        // 9) no public parameterless constructor -> not eligible, AMOY001 explains
+        {
+            var (_, _, diags, run) = Run("badctor", EngineStub,
+                "public class NightShift : AmoyFeels.Game { public NightShift(string title) : base(title) { } }");
+            Require(!run.Results.SelectMany(r => r.GeneratedSources).Any(), "bad constructor: nothing generated");
+            Require(diags.All.Any(d => d.Id == "AMOY001" && d.GetMessage().Contains("public parameterless constructor")),
+                "bad constructor: AMOY001 explains the public parameterless constructor requirement");
+        }
+
         if (s_failures > 0)
         {
             Console.WriteLine($"GeneratorTests FAIL ({s_failures} checks)");

@@ -11,7 +11,8 @@ namespace AmoyFeels.Generator;
 /// <summary>
 /// Generates the program entry point so a game never needs a <c>Program.cs</c> —
 /// "a game is a class". The convention: exactly one top-level, non-abstract,
-/// non-generic class derives from <c>AmoyFeels.Game</c>; the generator emits a
+/// non-generic class derives from <c>AmoyFeels.Game</c> and has a public parameterless
+/// constructor; the generator emits a
 /// <c>Main</c> that hands control to <c>AmoyFeels.Game.Run&lt;TGame&gt;</c>.
 ///
 /// Escape hatch: the moment the compilation has its own entry point (a hand-written
@@ -33,7 +34,7 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
         title: "No eligible game class",
         messageFormat: "AmoyFeels can generate the entry point but found no eligible game class. " +
             "Write exactly one top-level, non-abstract, non-generic class deriving from AmoyFeels.Game " +
-            "(e.g. `public class MyGame : Game`), or write your own Program.cs to own the entry point yourself.",
+            "(e.g. `public class MyGame : Game` with a public parameterless constructor), or write your own Program.cs to own the entry point yourself.",
         category: "AmoyFeels",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -95,12 +96,14 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
         return new GameClassInfo(name, location);
     }
 
-    /// <summary>The eligible shape: a top-level, non-abstract, non-generic class.</summary>
+    /// <summary>The eligible shape: a top-level, non-abstract, non-generic class with a public parameterless constructor.</summary>
     private static bool IsEligible(INamedTypeSymbol symbol) =>
         symbol.TypeKind == TypeKind.Class
         && !symbol.IsAbstract
         && !symbol.IsGenericType
-        && symbol.ContainingType is null;
+        && symbol.ContainingType is null
+        && symbol.InstanceConstructors.Any(static constructor =>
+            constructor.DeclaredAccessibility == Accessibility.Public && constructor.Parameters.Length == 0);
 
     private static bool DerivesFrom(INamedTypeSymbol symbol, INamedTypeSymbol baseType)
     {
