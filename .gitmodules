@@ -1,0 +1,3 @@
+[submodule "vendor/night-shift"]
+	path = vendor/night-shift
+	url = /Users/restush/Brainstroming/night-shift
