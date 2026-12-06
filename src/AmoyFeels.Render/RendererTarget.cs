@@ -273,38 +273,7 @@ public sealed partial class Renderer
 
         // Reopen the main block. Colour loads (nothing already drawn is lost); depth is
         // per-block scratch and resets (see the partial's doc).
-        var colorAttachment = new VkRenderingAttachmentInfo
-        {
-            ImageView = _swapchainViews[_imageIndex],
-            ImageLayout = VkImageLayout.ColorAttachmentOptimal,
-            LoadOp = VkAttachmentLoadOp.Load,
-            StoreOp = VkAttachmentStoreOp.Store,
-        };
-        var depthAttachment = new VkRenderingAttachmentInfo
-        {
-            ImageView = _depthView,
-            ImageLayout = VkImageLayout.DepthStencilAttachmentOptimal,
-            LoadOp = VkAttachmentLoadOp.Clear,
-            StoreOp = VkAttachmentStoreOp.DontCare,
-            ClearValue = new VkClearValue { DepthStencil = new VkClearDepthStencilValue { Depth = 1.0f, Stencil = 0 } },
-        };
-        _commandBuffer.BeginRendering(
-            new VkRenderingInfo
-            {
-                RenderArea = new VkRect2D(_extent),
-                LayerCount = 1,
-                ColorAttachmentCount = 1,
-                ColorAttachments = &colorAttachment,
-                DepthAttachment = &depthAttachment,
-            }
-        );
-        _commandBuffer.SetViewport(0, [new VkViewport { Width = _extent.Width, Height = _extent.Height, MaxDepth = 1 }]);
-        _commandBuffer.SetScissor(0, [new VkRect2D(_extent)]);
-        ResetScissorState();
-
-        _mainBlockOpen = true;
-        _renderWidth = (int)_extent.Width;
-        _renderHeight = (int)_extent.Height;
+        ReopenMainBlock();
     }
 
     /// <summary>
@@ -323,24 +292,7 @@ public sealed partial class Renderer
         ArgumentNullException.ThrowIfNull(target);
 
         var byteCount = target.Width * target.Height * 4;
-        if (_readbackCapacity < byteCount)
-        {
-            if (_readbackCapacity > 0)
-                _allocator.DestroyBuffer(_readbackBuffer, _readbackAllocation);
-            _allocator.CreateBuffer(
-                new VkBufferCreateInfo { Size = new ByteSize64((ulong)byteCount), Usage = VkBufferUsageFlags.TransferDstBit },
-                new VmaAllocationCreateInfo
-                {
-                    Usage = VmaMemoryUsage.Auto,
-                    Flags = VmaAllocationCreateFlags.HostAccessRandomBit | VmaAllocationCreateFlags.MappedBit,
-                },
-                out _readbackBuffer,
-                out _readbackAllocation,
-                out var info
-            );
-            _readbackPtr = (byte*)info.PMappedData;
-            _readbackCapacity = byteCount;
-        }
+        EnsureReadbackCapacity(byteCount);
 
         var commandBuffer = _device.AllocateCommandBuffer(
             new VkCommandBufferAllocateInfo { CommandPool = _commandPool, Level = VkCommandBufferLevel.Primary }
@@ -386,23 +338,7 @@ public sealed partial class Renderer
         target.CurrentLayout = VkImageLayout.ShaderReadOnlyOptimal;
 
         // Logically-ordered RGBA8: swizzle when the surface format stores B first.
-        var pixels = new byte[byteCount];
-        var source = new ReadOnlySpan<byte>(_readbackPtr, byteCount);
-        if (target.Format == VkFormat.B8G8R8A8UNorm)
-        {
-            for (var i = 0; i < byteCount; i += 4)
-            {
-                pixels[i] = source[i + 2];
-                pixels[i + 1] = source[i + 1];
-                pixels[i + 2] = source[i];
-                pixels[i + 3] = source[i + 3];
-            }
-        }
-        else
-        {
-            source.CopyTo(pixels);
-        }
-        return pixels;
+        return SwizzleReadback(target.Format, byteCount);
     }
 
     /// <summary>

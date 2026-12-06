@@ -26,4 +26,13 @@
     <PackageReference Include="Ahwoo.Brutal.ImGui.Backends" Version="2026.10.3" />
   </ItemGroup>
 
+  <!--
+    Png (screenshot encoding) lives in AmoyFeels.Packs: the renderer hands out bytes,
+    Packs turns them into files (RendererCapture.cs). Packs is a leaf package (zlib
+    native carrier only), so this reference adds no engine coupling.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../AmoyFeels.Packs/AmoyFeels.Packs.csproj" />
+  </ItemGroup>
+
 </Project>

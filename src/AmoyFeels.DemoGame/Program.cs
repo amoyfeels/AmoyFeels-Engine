@@ -249,6 +249,7 @@ sealed class Game : IDisposable
         _console.Terminal.RegisterCommand(PanicCommand);
         _console.Terminal.RegisterCommand(QuitCommand);
         _console.Terminal.RegisterCommand(FxCommand);
+        _console.Terminal.RegisterCommand(ScreenshotCommand);
         _console.Terminal.OnOutput += (message, _) =>
         {
             _console.Print($"terminal: {message}");
@@ -307,6 +308,7 @@ sealed class Game : IDisposable
             if (arg.Equals("off", StringComparison.OrdinalIgnoreCase)) return WatchCore(false);
             return $"watch: {(_watcher is null ? "off" : "on")} (usage: watch <on|off>)";
         });
+        linkVerbs.Register("screenshot", "screenshot [path]", "Save a PNG of the current frame", a => ScreenshotCore((a ?? "").Trim()));
         linkVerbs.Register("quit", "quit", "Close the game", _ => QuitCore());
 
         // P1 editor panels: time-control verbs over the REAL gameplay clock. pause/resume
@@ -365,6 +367,20 @@ sealed class Game : IDisposable
             _selftest.TransitionIsRunning = () => _transition!.IsRunning;
             _selftest.TransitionMidpoints = () => _transitionMidpoints;
             _selftest.TransitionTotalSeconds = () => _transition!.TotalSeconds;
+        }
+
+        // Screenshot mode (AMOYFEELS_SHOT=<path>): the agent entry point — settle on the
+        // sandbox scene, capture one frame to the PNG and quit. The window hides right
+        // after the surface exists (the smoke pattern), so the run never steals the screen.
+        //   AMOYFEELS_SHOT=/tmp/x.png ./build/with-natives.sh dotnet run --project src/AmoyFeels.DemoGame
+        var shotEnv = Environment.GetEnvironmentVariable("AMOYFEELS_SHOT");
+        if (!string.IsNullOrWhiteSpace(shotEnv))
+        {
+            _shotPath = shotEnv;
+            _window.Native.Visible = false;
+            SwitchScene("sandbox");
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"shot: mode on — sandbox scene, capturing to {shotEnv} after {ShotSeconds:F0}s"));
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
@@ -563,7 +579,42 @@ sealed class Game : IDisposable
                 _console.Draw(viewport.Pos, viewport.Size, _ui!.Delta);
             }
 
+            // Screenshot seam (screenshot verb / AMOYFEELS_SHOT): the capture records into
+            // this frame's submission — after all game drawing, before EndFrame submits it.
+            FrameCapture? capture = null;
+            string? capturePath = _pendingShotPath;
+            if (_shotPath is not null && _ui!.TotalUnscaled >= ShotSeconds)
+                capturePath ??= _shotPath;
+            if (capturePath is not null)
+            {
+                capture = _renderer.CaptureFrame();
+                _pendingShotPath = null;
+            }
+
             _renderer.EndFrame();
+
+            if (capture is not null)
+            {
+                try
+                {
+                    capture.SavePng(capturePath!);
+                    var line = $"shot: saved {capturePath}";
+                    Console.WriteLine(line);
+                    _console?.Print(line);
+                    _crash?.Breadcrumb("shot:saved");
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine($"shot: FAILED {e.Message}");
+                    _console?.Print($"shot: {e.Message}");
+                }
+
+                if (_shotPath is not null)
+                {
+                    _shotPath = null; // one capture in env mode, then leave
+                    QuitCore();
+                }
+            }
 
             var drawEnd = Stopwatch.GetTimestamp();
             _updateMs = (float)((drawStart - updateStart) * 1000.0 / Stopwatch.Frequency);
@@ -900,6 +951,29 @@ sealed class Game : IDisposable
             Log.Warn($"panic caught: {e.Message}; report {name}");
             Trace($"panic: {e.Message} -> {name}");
         }
+    }
+
+    // ---- screenshots (AMOYFEELS_SHOT / `screenshot` verb — the agent's eyes on the game) ----
+
+    /// <summary>Seconds of scene settle before the AMOYFEELS_SHOT capture — wall time, so
+    /// an uncapped frame rate still lets the scene live a little before the shot.</summary>
+    const float ShotSeconds = 2.0f;
+
+    string? _shotPath;        // AMOYFEELS_SHOT: capture once at ShotSeconds, then quit
+    string? _pendingShotPath; // `screenshot` verb: capture at the next frame boundary
+
+    [TerminalAction("screenshot", "Save a PNG of the current frame: screenshot [path]")]
+    void ScreenshotCommand(string path = "") => _console?.Print(ScreenshotCore(path));
+
+    /// <summary>Screenshot verb body (console + GameLink share it). The capture itself runs
+    /// in the render loop (it must record between BeginFrame/EndFrame); this only arms it.</summary>
+    string ScreenshotCore(string path)
+    {
+        var target = string.IsNullOrWhiteSpace(path)
+            ? string.Create(CultureInfo.InvariantCulture, $"shot-{DateTime.UtcNow:yyyyMMdd-HHmmss}.png")
+            : path;
+        _pendingShotPath = target;
+        return $"screenshot: capturing to {target}";
     }
 
     [TerminalAction("quit", "Close the game")]
