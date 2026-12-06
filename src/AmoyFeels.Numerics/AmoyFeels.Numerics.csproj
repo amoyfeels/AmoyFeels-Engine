@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>AmoyFeels.Numerics</RootNamespace>
+    <AssemblyName>AmoyFeels.Numerics</AssemblyName>
+    <Description>AmoyFeels math vocabulary (float2/3/4, float4x4, int2) — the customer-facing types; the Brutal dependency is engine plumbing that never flows to consumers.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- PRIVATE COMPILE (boundary level 3): the engine compiles against Brutal, but
+         COMPILE assets never flow to package consumers — they cannot write
+         `using Brutal...` (fails at compile time). RUNTIME assets still flow so the
+         native dylibs ship. See docs/customer/NO-BRUTAL.md. -->
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" PrivateAssets="compile" />
+  </ItemGroup>
+
+</Project>

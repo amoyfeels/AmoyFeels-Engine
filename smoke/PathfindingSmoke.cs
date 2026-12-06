@@ -21,7 +21,7 @@
 using System.Diagnostics;
 using AmoyFeels.Pathfinding;
 using AmoyFeels.Tilemaps;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using PfPath = AmoyFeels.Pathfinding.Path;
 
 var failures = 0;

@@ -12,7 +12,7 @@
 
 using AmoyFeels.Story;
 using AmoyFeels.Text;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 static void Require(bool condition, string what)
 {

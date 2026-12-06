@@ -1,6 +1,6 @@
 using AmoyFeels.Packs;
 using Brutal;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Vma;
 

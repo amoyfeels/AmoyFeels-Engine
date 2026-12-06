@@ -20,8 +20,8 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels.Render;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels;
+using AmoyFeels.Numerics;
 
 var checks = 0;
 
@@ -46,23 +46,13 @@ int BandWidth(byte[] px, int w, int y)
     return n;
 }
 
-if (!Glfw.Init())
-{
-    var errorCode = Glfw.GetError(out var errorMessage);
-    throw new InvalidOperationException($"Failed to initialize GLFW: {errorCode}, {errorMessage}");
-}
-
 try
 {
-    Glfw.WindowHint(GlfwWindowHint.ClientApi, Glfw.Constants.GLFW_NO_API);
-    Glfw.WindowHint(GlfwWindowHint.Resizable, Glfw.Constants.GLFW_FALSE);
 
-    using var window = Glfw.CreateWindow(
-        new GlfwWindow.CreateInfo { Title = "AmoyFeels BlurSmoke", Size = new int2(64, 64) }
-    );
+    using var window = new AppWindow("AmoyFeels BlurSmoke", new int2(64, 64));
 
     using var renderer = new Renderer(window);
-    window.Visible = false; // surface exists now — hide it again (headless run)
+    window.SetVisible(false); // surface exists now — hide it again (headless run)
 
     using var fx = new PostFx(renderer, 64, 64);
 
@@ -221,5 +211,4 @@ try
 }
 finally
 {
-    Glfw.Terminate();
 }

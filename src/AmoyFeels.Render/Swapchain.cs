@@ -163,7 +163,7 @@ public sealed partial class Renderer
     }
 
     /// <summary>The present mode currently in use.</summary>
-    public VkPresentModeKHR PresentMode => _presentMode;
+    internal VkPresentModeKHR PresentMode => _presentMode;
 
     /// <summary>True when the presentation engine is FIFO (classic vsync).</summary>
     public bool VsyncEnabled => _presentMode == VkPresentModeKHR.FifoKHR;

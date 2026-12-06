@@ -1,4 +1,5 @@
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
+using floatQuat = Brutal.Numerics.floatQuat;
 
 namespace AmoyFeels;
 
@@ -22,7 +23,9 @@ public struct Transform
     /// </summary>
     public float4x4 LocalToWorld()
     {
-        var rotation = float4x4.CreateFromQuaternion(new floatQuat(Rotation.X, Rotation.Y, Rotation.Z, Rotation.W));
+        // ENGINE SEAM: the quaternion type is Brutal plumbing — converted at this call.
+        float4x4 rotation = Brutal.Numerics.float4x4.CreateFromQuaternion(
+            new floatQuat(Rotation.X, Rotation.Y, Rotation.Z, Rotation.W));
         return float4x4.CreateScale(Scale) * rotation * float4x4.CreateTranslation(Position);
     }
 }

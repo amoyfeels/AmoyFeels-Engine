@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Brutal;
 using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using Brutal.ShaderCApi;
 using Brutal.Strings;
 using Brutal.VulkanApi;
@@ -130,11 +130,24 @@ public sealed partial class Renderer : IDisposable
     /// <summary>The swapchain surface format chosen at init (B8G8R8A8_UNORM is preferred —
     /// see the init notes). Capture/readback semantics depend on it (RendererCapture), and
     /// the smokes assert it so the preference cannot silently regress.</summary>
-    public VkFormat SurfaceFormat => _surfaceFormat.Format;
+    /// <summary>The swapchain's pixel format (boundary vocabulary — the underlying
+    /// Vulkan format is engine plumbing).</summary>
+    public PixelFormat SurfaceFormat => _surfaceFormat.Format switch
+    {
+        VkFormat.R8G8B8A8UNorm => PixelFormat.Rgba8,
+        VkFormat.R8G8B8A8SRGB => PixelFormat.Rgba8Srgb,
+        VkFormat.B8G8R8A8SRGB => PixelFormat.Bgra8Srgb,
+        _ => PixelFormat.Bgra8,
+    };
 
     internal int SwapchainImageCount => _swapchainImages.Length;
 
-    public unsafe Renderer(GlfwWindow window)
+    public Renderer(AppWindow window)
+        : this(window.Native)
+    {
+    }
+
+    internal unsafe Renderer(GlfwWindow window)
     {
         _window = window;
 

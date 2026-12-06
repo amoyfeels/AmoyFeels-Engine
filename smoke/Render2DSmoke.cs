@@ -20,26 +20,17 @@
 
 using AmoyFeels.Render;
 using Brutal.GlfwApi;
-using Brutal.Numerics;
-
-if (!Glfw.Init())
-{
-    var errorCode = Glfw.GetError(out var errorMessage);
-    throw new InvalidOperationException($"Failed to initialize GLFW: {errorCode}, {errorMessage}");
-}
+using AmoyFeels;
+using AmoyFeels.Numerics;
 
 try
 {
-    Glfw.WindowHint(GlfwWindowHint.ClientApi, Glfw.Constants.GLFW_NO_API);
-    Glfw.WindowHint(GlfwWindowHint.Resizable, Glfw.Constants.GLFW_FALSE);
 
-    using var window = Glfw.CreateWindow(
-        new GlfwWindow.CreateInfo { Title = "AmoyFeels Render 2D", Size = new int2(640, 480) }
-    );
+    using var window = new AppWindow("AmoyFeels Render 2D", new int2(640, 480));
 
     window.OnKey += (handle, key, _, _, _) =>
     {
-        if (key == GlfwKey.Escape)
+        if (key == Key.Escape)
             handle.ShouldClose = true;
     };
 
@@ -138,5 +129,4 @@ try
 }
 finally
 {
-    Glfw.Terminate();
 }

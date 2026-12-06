@@ -4,7 +4,12 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Natives-only package: provides libfreetype (see FreeTypeNative.cs for the managed layer). -->
-    <PackageReference Include="Ahwoo.Brutal.FreeType" Version="2026.10.2" />
-    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.FreeType" Version="2026.10.2" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" PrivateAssets="compile" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The customer-facing math vocabulary (boundary types). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
+  </ItemGroup>
+
 </Project>

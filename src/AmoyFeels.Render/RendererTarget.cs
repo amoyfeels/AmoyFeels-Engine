@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
 using Brutal;
-using Brutal.Numerics;
-using Brutal.ShaderCApi;
+using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 using Brutal.VulkanApi.Vma;
+
+using Brutal.ShaderCApi;   // ENGINE SEAM (ShaderKind)
 
 namespace AmoyFeels.Render;
 

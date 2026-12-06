@@ -8,7 +8,7 @@
 
 using AmoyFeels.Ecs;
 using AmoyFeels.Save;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.DemoGame;
 

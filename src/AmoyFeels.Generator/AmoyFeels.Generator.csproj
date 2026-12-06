@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot;PublishTrimmed;PublishSingleFile">
 
   <!--
     AmoyFeels.Generator — compile-time entry-point generation ("a game is a class,
@@ -7,12 +7,21 @@
     see docs/customer/NO-PROGRAM-CS.md).
   -->
   <PropertyGroup>
+    <!-- analyzer projects are NEVER publish/AOT targets: the publish knobs are LOCAL
+         on this group so a consumer's PublishAot=true global cannot reach us
+         (NETSDK1207 — netstandard2.0 cannot AOT). -->
+    <PublishAot>false</PublishAot>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishSingleFile>false</PublishSingleFile>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <IsAotCompatible>false</IsAotCompatible>
-    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
     <IsRoslynComponent>true</IsRoslynComponent>
-    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsPackable>false</IsPackable>
     <RootNamespace>AmoyFeels.Generator</RootNamespace>
+    <AssemblyName>AmoyFeels.Generator</AssemblyName>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
   </PropertyGroup>
 
   <ItemGroup>

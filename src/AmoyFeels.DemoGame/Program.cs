@@ -33,10 +33,9 @@ using AmoyFeels.Render;
 using AmoyFeels.Save;
 using AmoyFeels.Text;
 using AmoyFeels.Time;
-using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
 using Brutal.ImGuiApi.Abstractions;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 using var game = new Game();
 game.Run();
@@ -146,7 +145,7 @@ sealed class Game : IDisposable
         _crash?.SetLogTail(() => string.Join('\n', _logTail));
         Trace("startup");
 
-        _renderer = new Renderer(_window.Native);
+        _renderer = new Renderer(_window);
 
         // Audio is optional: a machine without an output device still runs the game.
         try
@@ -177,11 +176,11 @@ sealed class Game : IDisposable
         }
 
         // The overlay owns the ImGui context + Vulkan backend; the console draws through it.
-        _overlay = new DebugOverlay(_renderer, _window.Native);
+        _overlay = new DebugOverlay(_renderer, _window);
         _renderer.Overlay = _overlay;
 
         // Input: one hub (live GLFW capture + the injection seam) and one action map.
-        _hub = new InputHub(_window.Native);
+        _hub = new InputHub(_window);
         _map = new ActionMap();
         BindUiDefaults(_map);
 
@@ -212,7 +211,7 @@ sealed class Game : IDisposable
             onNewGame: () => TransitionTo("vn"),
             onSandbox: () => TransitionTo("sandbox"),
             onContinue: ContinueFromSave,
-            onQuit: () => _window!.Native.ShouldClose = true,
+            onQuit: () => _window!.RequestClose(),
             canContinue: HasValidSlot);
         _pause = new PauseMenu(_renderer, _hub, _map, _menuFont,
             probeSlot: slot => _slots!.Get(slot),
@@ -220,7 +219,7 @@ sealed class Game : IDisposable
             onSaveSlot: SaveToSlot,
             onLoadSlot: slot => { if (LoadFromSlot(slot)) _pause!.Close(); },
             onQuitToMenu: () => { _pause!.Close(); TransitionTo("menu"); },
-            onQuitGame: () => _window!.Native.ShouldClose = true);
+            onQuitGame: () => _window!.RequestClose());
 
         // Both scenes build once at startup so their state can be captured even before
         // the player visits them (saves written from the menu or the VN pause).
@@ -375,7 +374,7 @@ sealed class Game : IDisposable
         if (!string.IsNullOrWhiteSpace(shotEnv))
         {
             _shotPath = shotEnv;
-            _window.Native.Visible = false;
+            _window.SetVisible(false);
             SwitchScene("sandbox");
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"shot: mode on — sandbox scene, capturing to {shotEnv} after {ShotSeconds:F0}s"));
@@ -389,7 +388,7 @@ sealed class Game : IDisposable
 
             switch (key)
             {
-                case GlfwKey.Escape:
+                case Key.Escape:
                     // Esc closes the console while typing; gameplay Esc opens the pause
                     // menu via the ui_cancel action edge (gamepad B reaches it too).
                     if (_console is { IsOpen: true })
@@ -399,7 +398,7 @@ sealed class Game : IDisposable
                     }
 
                     break;
-                case GlfwKey.GraveAccent:
+                case Key.GraveAccent:
                     if (_console is { } console)
                     {
                         if (console.IsOpen)
@@ -409,28 +408,28 @@ sealed class Game : IDisposable
                     }
 
                     break;
-                case GlfwKey.F1:
+                case Key.F1:
                     _hudVisible = !_hudVisible;
                     break;
-                case GlfwKey.F2:
+                case Key.F2:
                     _statsVisible = !_statsVisible;
                     break;
-                case GlfwKey.F3:
+                case Key.F3:
                     StartStressBenchmark();
                     break;
-                case GlfwKey.F4:
+                case Key.F4:
                     _postFxEnabled = !_postFxEnabled;
                     if (_postFxEnabled && _postFx is null)
                     {
-                        var fb = _window.Native.FramebufferSize;
+                        var fb = _window.FramebufferSize;
                         _postFx = new PostFx(_renderer!, Math.Max(1, fb.X), Math.Max(1, fb.Y));
                     }
                     break;
-                case GlfwKey.Number1:
+                case Key.Number1:
                     if (!_pause!.IsOpen)
                         TransitionTo("vn");
                     break;
-                case GlfwKey.Number2:
+                case Key.Number2:
                     if (!_pause!.IsOpen)
                         TransitionTo("sandbox");
                     break;
@@ -524,7 +523,7 @@ sealed class Game : IDisposable
             var fxChain = _postFxEnabled && ReferenceEquals(_scene, _sandbox) ? _postFx : null;
             if (fxChain is not null)
             {
-                var fb = _window.Native.FramebufferSize;
+                var fb = _window.FramebufferSize;
                 if (fxChain.Width != fb.X || fxChain.Height != fb.Y)
                     fxChain.Resize(Math.Max(1, fb.X), Math.Max(1, fb.Y));
                 _renderer.BeginTarget(fxChain.Scene);
@@ -980,7 +979,7 @@ sealed class Game : IDisposable
     /// <summary>Quit verb body (console + GameLink share it). Returns the printed line.</summary>
     string QuitCore()
     {
-        _window!.Native.ShouldClose = true;
+        _window!.RequestClose();
         return "quitting";
     }
 
@@ -1326,30 +1325,30 @@ sealed class Game : IDisposable
         FocusGraph.BindUiDefaults(map); // the ui_* convention (dpad/arrows/stick) as a base
 
         // UI: accept/cancel and choice navigation, keyboard + mouse + gamepad.
-        map.Bind("ui_accept", Binding.ForKey(GlfwKey.Space));
-        map.Bind("ui_accept", Binding.ForKey(GlfwKey.Enter));
+        map.Bind("ui_accept", Binding.ForKey(Key.Space));
+        map.Bind("ui_accept", Binding.ForKey(Key.Enter));
         map.Bind("ui_accept", Binding.ForMouseButton(0));
         map.Bind("ui_accept", Binding.ForGamepadButton(GamepadButton.A));
         map.Bind("ui_cancel", Binding.ForGamepadButton(GamepadButton.B));
-        map.Bind("ui_up", Binding.ForKey(GlfwKey.W));
-        map.Bind("ui_up", Binding.ForKey(GlfwKey.Up));
+        map.Bind("ui_up", Binding.ForKey(Key.W));
+        map.Bind("ui_up", Binding.ForKey(Key.Up));
         map.Bind("ui_up", Binding.ForGamepadButton(GamepadButton.DpadUp));
-        map.Bind("ui_down", Binding.ForKey(GlfwKey.S));
-        map.Bind("ui_down", Binding.ForKey(GlfwKey.Down));
+        map.Bind("ui_down", Binding.ForKey(Key.S));
+        map.Bind("ui_down", Binding.ForKey(Key.Down));
         map.Bind("ui_down", Binding.ForGamepadButton(GamepadButton.DpadDown));
 
         // Gameplay: sandbox movement, keyboard + dpad (the left stick is read live).
-        map.Bind("left", Binding.ForKey(GlfwKey.A));
-        map.Bind("left", Binding.ForKey(GlfwKey.Left));
+        map.Bind("left", Binding.ForKey(Key.A));
+        map.Bind("left", Binding.ForKey(Key.Left));
         map.Bind("left", Binding.ForGamepadButton(GamepadButton.DpadLeft));
-        map.Bind("right", Binding.ForKey(GlfwKey.D));
-        map.Bind("right", Binding.ForKey(GlfwKey.Right));
+        map.Bind("right", Binding.ForKey(Key.D));
+        map.Bind("right", Binding.ForKey(Key.Right));
         map.Bind("right", Binding.ForGamepadButton(GamepadButton.DpadRight));
-        map.Bind("up", Binding.ForKey(GlfwKey.W));
-        map.Bind("up", Binding.ForKey(GlfwKey.Up));
+        map.Bind("up", Binding.ForKey(Key.W));
+        map.Bind("up", Binding.ForKey(Key.Up));
         map.Bind("up", Binding.ForGamepadButton(GamepadButton.DpadUp));
-        map.Bind("down", Binding.ForKey(GlfwKey.S));
-        map.Bind("down", Binding.ForKey(GlfwKey.Down));
+        map.Bind("down", Binding.ForKey(Key.S));
+        map.Bind("down", Binding.ForKey(Key.Down));
         map.Bind("down", Binding.ForGamepadButton(GamepadButton.DpadDown));
     }
 

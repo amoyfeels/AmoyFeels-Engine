@@ -23,7 +23,7 @@ using AmoyFeels.Assets;
 using AmoyFeels.Time;
 using AmoyFeels.Tween;
 using PopTween = AmoyFeels.Tween.Tween; // the AmoyFeels.Tween NAMESPACE shadows the Tween class inside AmoyFeels.* — alias it
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 using AmoyFeels.GameLink;
 

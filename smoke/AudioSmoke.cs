@@ -11,7 +11,7 @@
 
 using System.Buffers.Binary;
 using AmoyFeels.Audio;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 AudioPlayer player;
 try

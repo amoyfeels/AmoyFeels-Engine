@@ -1,6 +1,5 @@
 using AmoyFeels.Input;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels;
 
@@ -11,12 +10,12 @@ namespace AmoyFeels;
 /// </summary>
 public sealed class GameInput
 {
-    private readonly HashSet<GlfwKey> _held = [];
-    private readonly HashSet<GlfwKey> _pressed = [];
-    private readonly HashSet<GlfwKey> _released = [];
-    private readonly HashSet<int> _mouseHeld = [];
-    private readonly HashSet<int> _mousePressed = [];
-    private readonly HashSet<int> _mouseReleased = [];
+    private readonly HashSet<Key> _held = [];
+    private readonly HashSet<Key> _pressed = [];
+    private readonly HashSet<Key> _released = [];
+    private readonly HashSet<MouseButton> _mouseHeld = [];
+    private readonly HashSet<MouseButton> _mousePressed = [];
+    private readonly HashSet<MouseButton> _mouseReleased = [];
 
     /// <summary>
     /// The wrapped low-level hub — exposed for gamepad reads and for tests that
@@ -25,22 +24,22 @@ public sealed class GameInput
     public InputHub Hub { get; } = new();
 
     /// <summary>True while the key is down.</summary>
-    public bool Held(GlfwKey key) => _held.Contains(key);
+    public bool Held(Key key) => _held.Contains(key);
 
     /// <summary>True only on the frame the key went down.</summary>
-    public bool Pressed(GlfwKey key) => _pressed.Contains(key);
+    public bool Pressed(Key key) => _pressed.Contains(key);
 
     /// <summary>True only on the frame the key went up.</summary>
-    public bool Released(GlfwKey key) => _released.Contains(key);
+    public bool Released(Key key) => _released.Contains(key);
 
-    /// <summary>True while the mouse button is down (0 = left, 1 = right, 2 = middle).</summary>
-    public bool MouseHeld(int button) => _mouseHeld.Contains(button);
+    /// <summary>True while the mouse button is down.</summary>
+    public bool MouseHeld(MouseButton button) => _mouseHeld.Contains(button);
 
     /// <summary>True only on the frame the button went down.</summary>
-    public bool MousePressed(int button) => _mousePressed.Contains(button);
+    public bool MousePressed(MouseButton button) => _mousePressed.Contains(button);
 
     /// <summary>True only on the frame the button went up.</summary>
-    public bool MouseReleased(int button) => _mouseReleased.Contains(button);
+    public bool MouseReleased(MouseButton button) => _mouseReleased.Contains(button);
 
     /// <summary>Mouse position in window pixels.</summary>
     public float2 MousePosition => InputState.MousePosition;
@@ -54,7 +53,7 @@ public sealed class GameInput
         _mousePressed.Clear();
         _mouseReleased.Clear();
 
-        foreach (GlfwKey key in Enum.GetValues<GlfwKey>())
+        foreach (Key key in Enum.GetValues<Key>())
         {
             var down = Hub.KeyDown(key);
             if (down && _held.Add(key))
@@ -63,7 +62,7 @@ public sealed class GameInput
                 _released.Add(key);
         }
 
-        for (var button = 0; button <= 2; button++)
+        foreach (MouseButton button in Enum.GetValues<MouseButton>())
         {
             var down = Hub.MouseDown(button);
             if (down && _mouseHeld.Add(button))

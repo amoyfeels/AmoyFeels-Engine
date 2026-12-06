@@ -23,8 +23,8 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels.Render;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels;
+using AmoyFeels.Numerics;
 
 var checks = 0;
 
@@ -38,23 +38,13 @@ void CheckPixel(byte[] px, int x, int y, int r, int g, int b, int a, string what
     Console.WriteLine($"  ok: {what}");
 }
 
-if (!Glfw.Init())
-{
-    var errorCode = Glfw.GetError(out var errorMessage);
-    throw new InvalidOperationException($"Failed to initialize GLFW: {errorCode}, {errorMessage}");
-}
-
 try
 {
-    Glfw.WindowHint(GlfwWindowHint.ClientApi, Glfw.Constants.GLFW_NO_API);
-    Glfw.WindowHint(GlfwWindowHint.Resizable, Glfw.Constants.GLFW_FALSE);
 
-    using var window = Glfw.CreateWindow(
-        new GlfwWindow.CreateInfo { Title = "AmoyFeels ShapeSmoke", Size = new int2(64, 64) }
-    );
+    using var window = new AppWindow("AmoyFeels ShapeSmoke", new int2(64, 64));
 
     using var renderer = new Renderer(window);
-    window.Visible = false;
+    window.SetVisible(false);
 
     var shapes = new ShapeBatch(renderer);
     var camera = new OrthoCamera2D
@@ -213,5 +203,4 @@ try
 }
 finally
 {
-    Glfw.Terminate();
 }

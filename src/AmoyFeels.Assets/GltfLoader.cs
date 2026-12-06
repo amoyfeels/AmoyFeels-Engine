@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Brutal.GltfApi;
 using Brutal.MeshOptimizer;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.Assets;
 
@@ -134,9 +134,9 @@ public static class GltfLoader
             var node = gltf.Nodes[nodeIndex];
             var trs =
                 float4x4.CreateScale(node.Scale)
-                * float4x4.CreateFromQuaternion(node.Rotation)
+                * (float4x4)Brutal.Numerics.float4x4.CreateFromQuaternion(node.Rotation)
                 * float4x4.CreateTranslation(node.Translation);
-            var world = node.Matrix * trs * parentWorld;
+            var world = (float4x4)node.Matrix * trs * parentWorld;   // cast picks the AmoyFeels operator unambiguously
             if (node.Mesh is { } mesh)
                 AddPrimitive(mesh, world);
             foreach (var child in node.Children ?? [])

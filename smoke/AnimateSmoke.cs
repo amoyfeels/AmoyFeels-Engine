@@ -10,7 +10,7 @@
 #:project ../src/AmoyFeels.Animate/AmoyFeels.Animate.csproj
 
 using AmoyFeels.Animate;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 var failures = 0;
 

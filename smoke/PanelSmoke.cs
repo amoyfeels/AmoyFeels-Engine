@@ -30,6 +30,7 @@ using System.Text;
 using System.Text.Json;
 using AmoyFeels.GameLink;
 
+using AmoyFeels;
 RunChecks();
 
 static void RunChecks()

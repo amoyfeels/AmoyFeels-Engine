@@ -18,7 +18,7 @@
 
 using AmoyFeels.Feel;
 using AmoyFeels.Render;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 RunChecks();
 

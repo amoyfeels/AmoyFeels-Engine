@@ -15,7 +15,12 @@
        rects and timing, never draws). The single package below supplies the engine-wide
        float2 boundary type used by every AmoyFeels package (see ARCHITECTURE.md). -->
   <ItemGroup>
-    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" PrivateAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The customer-facing math vocabulary (boundary types). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
   </ItemGroup>
 
 </Project>

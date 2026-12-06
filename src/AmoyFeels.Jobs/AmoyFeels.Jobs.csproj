@@ -16,7 +16,7 @@
          seam on top (handles, DependsOn, exception capture, the frame-boundary CompleteAll).
          The wrap-vs-own decision and why the upstream batch model alone can't express this
          contract is documented on JobSystem. -->
-    <PackageReference Include="Ahwoo.Brutal.Concurrency" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.Concurrency" Version="2026.10.2" PrivateAssets="compile" />
   </ItemGroup>
 
 </Project>

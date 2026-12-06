@@ -25,8 +25,8 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels.Render;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels;
+using AmoyFeels.Numerics;
 
 var checks = 0;
 
@@ -48,30 +48,20 @@ void CheckPixel(byte[] px, int width, int x, int y, int r, int g, int b, int a, 
     Console.WriteLine($"  ok: {what}");
 }
 
-if (!Glfw.Init())
-{
-    var errorCode = Glfw.GetError(out var errorMessage);
-    throw new InvalidOperationException($"Failed to initialize GLFW: {errorCode}, {errorMessage}");
-}
-
 try
 {
-    Glfw.WindowHint(GlfwWindowHint.ClientApi, Glfw.Constants.GLFW_NO_API);
-    Glfw.WindowHint(GlfwWindowHint.Resizable, Glfw.Constants.GLFW_FALSE);
 
-    using var window = Glfw.CreateWindow(
-        new GlfwWindow.CreateInfo { Title = "AmoyFeels RenderTargetSmoke", Size = new int2(64, 64) }
-    );
+    using var window = new AppWindow("AmoyFeels RenderTargetSmoke", new int2(64, 64));
 
     using var renderer = new Renderer(window);
-    window.Visible = false; // surface exists now — hide it again (headless run)
+    window.SetVisible(false); // surface exists now — hide it again (headless run)
 
     // Surface-format preference guard: both shipping macOS drivers (KosmicKrisp, MoltenVK)
     // offer B8G8R8A8_UNORM; the renderer must pick it (sRGB surfaces gamma-encode writes and
     // break exact-value readback). If this fires on new hardware, the fallback contract in
     // RendererCapture.SwizzleReadback needs revisiting — don't just delete the assert.
-    Check(renderer.SurfaceFormat == Brutal.VulkanApi.VkFormat.B8G8R8A8UNorm,
-        $"surface format prefers B8G8R8A8_UNORM when offered (got {renderer.SurfaceFormat})");
+    Check(renderer.SurfaceFormat == PixelFormat.Bgra8,
+        $"surface format prefers Bgra8 (B8G8R8A8_UNORM) when offered (got {renderer.SurfaceFormat})");
 
     // Phase 1 — clear-only target. Clear values chosen at exact 8-bit UNORM midpoints
     // (51, 102, 153) so the float→byte conversion is identical on every implementation.
@@ -159,5 +149,4 @@ try
 }
 finally
 {
-    Glfw.Terminate();
 }

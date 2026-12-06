@@ -1,5 +1,5 @@
+using AmoyFeels.Numerics;
 using Brutal.GlfwApi;
-using Brutal.Numerics;
 
 namespace AmoyFeels.Input;
 
@@ -38,22 +38,22 @@ public sealed class InputHub : IDisposable
         GamepadButton.DpadUp, GamepadButton.DpadRight, GamepadButton.DpadDown, GamepadButton.DpadLeft,
     ];
 
-    private readonly GlfwWindow? _window;
+    private readonly AppWindow? _window;
     private readonly GamepadState[] _live = new GamepadState[MaxGamepads];
     private readonly GamepadState[] _injected = new GamepadState[MaxGamepads];
     private readonly bool[] _injectedSlot = new bool[MaxGamepads];
     private readonly bool[] _reportedConnected = new bool[MaxGamepads];
-    private readonly Dictionary<GlfwKey, bool> _injectedKeys = [];
-    private readonly Dictionary<int, bool> _injectedMouse = [];
+    private readonly Dictionary<Key, bool> _injectedKeys = [];
+    private readonly Dictionary<MouseButton, bool> _injectedMouse = [];
     private float2 _injectedMousePosition;
     private bool _hasInjectedMousePosition;
     private bool _disposed;
 
     /// <summary>
-    /// Creates a hub. Pass the window (e.g. <c>AppWindow.Native</c>) for live keyboard/mouse
+    /// Creates a hub. Pass the <see cref="AppWindow"/> for live keyboard/mouse
     /// polling; omit it for an injection-only hub (headless tests).
     /// </summary>
-    public InputHub(GlfwWindow? window = null) => _window = window;
+    public InputHub(AppWindow? window = null) => _window = window;
 
     /// <summary>Raised with the slot index when a gamepad appears (live or injected).</summary>
     public event Action<int>? OnGamepadConnected;
@@ -127,12 +127,12 @@ public sealed class InputHub : IDisposable
     /// True while the key is held (injected state overrides the window). Without a window
     /// or injection the key reads as released.
     /// </summary>
-    public bool KeyDown(GlfwKey key)
+    public bool KeyDown(Key key)
     {
         if (_injectedKeys.TryGetValue(key, out var down))
             return down;
 
-        return _window is { } window && window.GetKey(key) != GlfwKeyAction.Release;
+        return _window is { } window && window.Native.GetKey(KeyMap.ToGlfw(key)) != GlfwKeyAction.Release;
     }
 
     /// <summary>
@@ -148,7 +148,7 @@ public sealed class InputHub : IDisposable
 
             if (_window is { } window)
             {
-                var pos = window.CursorPos;
+                var pos = window.Native.CursorPos;
                 return new float2((float)pos.X, (float)pos.Y);
             }
 
@@ -156,15 +156,22 @@ public sealed class InputHub : IDisposable
         }
     }
 
-    /// <summary>True while the mouse button is held (button 0 = left, 1 = right, 2 = middle).</summary>
-    public bool MouseDown(int button)
+    /// <summary>True while the mouse button is held.</summary>
+    public bool MouseDown(MouseButton button)
     {
         if (_injectedMouse.TryGetValue(button, out var down))
             return down;
 
         return _window is { } window &&
-               window.GetMouseButton((GlfwMouseButton)button) != GlfwButtonAction.Release;
+               window.Native.GetMouseButton(ToGlfw(button)) != GlfwButtonAction.Release;
     }
+
+    private static GlfwMouseButton ToGlfw(MouseButton button) => button switch
+    {
+        MouseButton.Left => GlfwMouseButton.Left,
+        MouseButton.Right => GlfwMouseButton.Right,
+        _ => GlfwMouseButton.Middle,
+    };
 
     /// <summary>
     /// Injects raw gamepad state into a slot (the headless seam). Sticks are treated as
@@ -202,10 +209,10 @@ public sealed class InputHub : IDisposable
     }
 
     /// <summary>Injects a keyboard key state (true = held).</summary>
-    public void InjectKey(GlfwKey key, bool down) => _injectedKeys[key] = down;
+    public void InjectKey(Key key, bool down) => _injectedKeys[key] = down;
 
-    /// <summary>Injects a mouse button state (0 = left, 1 = right, 2 = middle).</summary>
-    public void InjectMouse(int button, bool down) => _injectedMouse[button] = down;
+    /// <summary>Injects a mouse button state.</summary>
+    public void InjectMouse(MouseButton button, bool down) => _injectedMouse[button] = down;
 
     /// <summary>Injects the cursor position (window content coordinates, top-left origin).</summary>
     public void InjectMousePosition(float2 position)

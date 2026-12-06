@@ -11,8 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Ahwoo.Brutal.Core" Version="2026.10.4" />
-    <PackageReference Include="Ahwoo.Brutal.RakNet" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.Core" Version="2026.10.4" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.RakNet" Version="2026.10.3" PrivateAssets="compile" />
   </ItemGroup>
 
 </Project>

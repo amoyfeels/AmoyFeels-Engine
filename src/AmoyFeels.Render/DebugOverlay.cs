@@ -2,7 +2,7 @@ using System.Diagnostics;
 using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
 using Brutal.ImGuiApi.Backends;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 
@@ -46,7 +46,12 @@ public sealed class DebugOverlay : IDisposable
     /// <summary>Creates the overlay: owns the ImGui context and its Vulkan backend.</summary>
     /// <param name="renderer">The renderer whose frame draws the overlay (shares its device/queue).</param>
     /// <param name="window">The window whose events feed ImGui input.</param>
-    public DebugOverlay(Renderer renderer, GlfwWindow window)
+    public DebugOverlay(Renderer renderer, AppWindow window)
+        : this(renderer, window.Native)
+    {
+    }
+
+    internal DebugOverlay(Renderer renderer, GlfwWindow window)
     {
         _renderer = renderer;
         _window = window;
@@ -219,31 +224,31 @@ public sealed class DebugOverlay : IDisposable
             io.AddKeyEvent(ImGuiKey.Mod_Alt, (mods & GlfwModifier.Alt) != 0);
             io.AddKeyEvent(ImGuiKey.Mod_Super, (mods & GlfwModifier.Super) != 0);
 
-            if (MapKey(key) is { } imguiKey)
+            if (MapKey(KeyMap.FromGlfw(key)) is { } imguiKey)
                 io.AddKeyEvent(imguiKey, action != GlfwKeyAction.Release);
         };
     }
 
     /// <summary>Maps the editing/navigation keys (plus letters) the console needs.</summary>
-    private static ImGuiKey? MapKey(GlfwKey key) => key switch
+    private static ImGuiKey? MapKey(Key key) => key switch
     {
-        GlfwKey.Escape => ImGuiKey.Escape,
-        GlfwKey.Enter => ImGuiKey.Enter,
-        GlfwKey.Tab => ImGuiKey.Tab,
-        GlfwKey.Backspace => ImGuiKey.Backspace,
-        GlfwKey.Insert => ImGuiKey.Insert,
-        GlfwKey.Delete => ImGuiKey.Delete,
-        GlfwKey.Right => ImGuiKey.RightArrow,
-        GlfwKey.Left => ImGuiKey.LeftArrow,
-        GlfwKey.Down => ImGuiKey.DownArrow,
-        GlfwKey.Up => ImGuiKey.UpArrow,
-        GlfwKey.PageUp => ImGuiKey.PageUp,
-        GlfwKey.PageDown => ImGuiKey.PageDown,
-        GlfwKey.Home => ImGuiKey.Home,
-        GlfwKey.End => ImGuiKey.End,
-        GlfwKey.Space => ImGuiKey.Space,
-        GlfwKey.GraveAccent => ImGuiKey.GraveAccent,
-        >= GlfwKey.A and <= GlfwKey.Z => (ImGuiKey)((int)ImGuiKey.A + (key - GlfwKey.A)),
+        Key.Escape => ImGuiKey.Escape,
+        Key.Enter => ImGuiKey.Enter,
+        Key.Tab => ImGuiKey.Tab,
+        Key.Backspace => ImGuiKey.Backspace,
+        Key.Insert => ImGuiKey.Insert,
+        Key.Delete => ImGuiKey.Delete,
+        Key.Right => ImGuiKey.RightArrow,
+        Key.Left => ImGuiKey.LeftArrow,
+        Key.Down => ImGuiKey.DownArrow,
+        Key.Up => ImGuiKey.UpArrow,
+        Key.PageUp => ImGuiKey.PageUp,
+        Key.PageDown => ImGuiKey.PageDown,
+        Key.Home => ImGuiKey.Home,
+        Key.End => ImGuiKey.End,
+        Key.Space => ImGuiKey.Space,
+        Key.GraveAccent => ImGuiKey.GraveAccent,
+        >= Key.A and <= Key.Z => (ImGuiKey)((int)ImGuiKey.A + (key - Key.A)),
         _ => null,
     };
 

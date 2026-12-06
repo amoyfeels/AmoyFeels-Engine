@@ -5,7 +5,7 @@
 
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using Brutal.OpenAlApi;
 
 namespace AmoyFeels.Audio;

@@ -11,4 +11,9 @@
     <ProjectReference Include="../AmoyFeels.Core/AmoyFeels.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The customer-facing math vocabulary (boundary types). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
+  </ItemGroup>
+
 </Project>

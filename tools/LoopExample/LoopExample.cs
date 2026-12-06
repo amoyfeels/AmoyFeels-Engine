@@ -28,7 +28,7 @@ public sealed class LoopExample : Game
         Console.WriteLine(FormattableString.Invariant($"update #{time.Frame} dt={time.Delta:0.000}s"));
         // self-close so the example exits on its own (runfile-trap friendly)
         if (time.Frame >= 5)
-            Window.Native.ShouldClose = true;
+            Window.RequestClose();
     }
 
     protected override void Draw()

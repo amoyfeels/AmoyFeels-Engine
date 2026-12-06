@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.Text;
 

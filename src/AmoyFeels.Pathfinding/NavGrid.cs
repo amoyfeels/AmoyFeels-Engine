@@ -1,4 +1,4 @@
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using AmoyFeels.Tilemaps;
 
 namespace AmoyFeels.Pathfinding;

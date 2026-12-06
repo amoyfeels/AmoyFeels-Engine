@@ -15,7 +15,7 @@
 //     dereferenced) — AOT-safe, no reflection, no dictionaries of native ids.
 
 using Brutal.Box2DApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.Physics2D;
 

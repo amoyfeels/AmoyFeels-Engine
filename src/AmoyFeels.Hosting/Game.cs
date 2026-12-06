@@ -1,7 +1,7 @@
 using System.Diagnostics;
+using AmoyFeels.Numerics;
 using AmoyFeels.Render;
 using AmoyFeels.Time;
-using Brutal.Numerics;
 
 namespace AmoyFeels;
 
@@ -53,6 +53,10 @@ public abstract class Game : IDisposable
         Gameplay = Time.Create("gameplay");
     }
 
+    /// <summary>The command-line arguments given to <c>Run</c> — mode flags like
+    /// <c>--smoke</c> are read here (typically in <c>Initialize</c>).</summary>
+    protected string[] Args { get; private set; } = [];
+
     /// <summary>
     /// Boots a game and owns its loop until the window closes: settings load and
     /// apply first, then each frame runs the fixed pipeline (poll → input edges →
@@ -63,6 +67,7 @@ public abstract class Game : IDisposable
     {
         ArgumentNullException.ThrowIfNull(args);
         var game = new TGame();
+        game.Args = args;
         try
         {
             game._config = GameConfigStore.Load(game._title, new GameConfig
@@ -79,7 +84,7 @@ public abstract class Game : IDisposable
                 game._resizable);
             if (game._config.WindowMode == WindowMode.BorderlessFullscreen)
                 game._window.SetFullscreen(true);
-            game._renderer = new Renderer(game._window.Native);
+            game._renderer = new Renderer(game._window);
             if (!game._config.Vsync)
                 game._renderer.SetVsync(false);
 

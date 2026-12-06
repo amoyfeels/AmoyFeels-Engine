@@ -12,9 +12,9 @@
 #:project ../src/AmoyFeels.Input/AmoyFeels.Input.csproj
 
 using AmoyFeels.Input;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
+using AmoyFeels;
 var failures = 0;
 
 void Check(bool condition, string name)
@@ -36,7 +36,7 @@ static GamepadState PadWith(GamepadButton button)
     using var hub = new InputHub();
     var map = new ActionMap();
     map.Bind("jump", Binding.ForGamepadButton(GamepadButton.A));
-    map.Bind("jump", Binding.ForKey(GlfwKey.Space));
+    map.Bind("jump", Binding.ForKey(Key.Space));
 
     map.Update(hub);
     Check(!map.IsDown("jump") && !map.IsPressed("jump"), "idle: jump is up, no edge");
@@ -52,7 +52,7 @@ static GamepadState PadWith(GamepadButton button)
     map.Update(hub);
     Check(!map.IsDown("jump"), "pad A released: jump up");
 
-    hub.InjectKey(GlfwKey.Space, true);
+    hub.InjectKey(Key.Space, true);
     map.Update(hub);
     Check(map.IsPressed("jump"), "keyboard binding on the same action: edge fires");
 
@@ -92,10 +92,10 @@ static GamepadState PadWith(GamepadButton button)
 
     // Digital bindings contribute their AxisSign to GetAxis only while held.
     var map2 = new ActionMap();
-    map2.Bind("strafe", new Binding { Kind = BindingKind.Key, Key = GlfwKey.A, AxisSign = -1f });
+    map2.Bind("strafe", new Binding { Kind = BindingKind.Key, Key = Key.A, AxisSign = -1f });
     map2.Update(hub);
     Check(map2.GetAxis("strafe") == 0f, "digital binding at rest contributes 0");
-    hub.InjectKey(GlfwKey.A, true);
+    hub.InjectKey(Key.A, true);
     map2.Update(hub);
     Check(map2.GetAxis("strafe") == -1f, "digital binding held contributes its sign");
 }
@@ -105,7 +105,7 @@ static GamepadState PadWith(GamepadButton button)
     using var hub = new InputHub();
     hub.InjectMouse(0, true);
     hub.InjectMousePosition(new float2(12.5f, 40f));
-    Check(hub.MouseDown(0) && !hub.MouseDown(1), "mouse button injection");
+    Check(hub.MouseDown(MouseButton.Left) && !hub.MouseDown(MouseButton.Right), "mouse button injection");
     Check(hub.MousePosition == new float2(12.5f, 40f), "mouse position injection");
 }
 
@@ -128,17 +128,17 @@ static GamepadState PadWith(GamepadButton button)
 {
     using var hub = new InputHub();
     var map = new ActionMap();
-    map.Bind("jump", Binding.ForKey(GlfwKey.Space));
+    map.Bind("jump", Binding.ForKey(Key.Space));
     map.Bind("jump", Binding.ForGamepadButton(GamepadButton.A));
     map.Bind("jump", Binding.ForMouseButton(0));
     map.Bind("move_x", Binding.ForGamepadAxis(0, sign: 1f, deadzone: 0.15f));
 
-    Check(map.Rebind("jump", Binding.ForKey(GlfwKey.Enter)), "rebind: known action accepted");
-    Check(!map.Rebind("nope", Binding.ForKey(GlfwKey.Enter)), "rebind: unknown action rejected");
-    hub.InjectKey(GlfwKey.Space, true);
+    Check(map.Rebind("jump", Binding.ForKey(Key.Enter)), "rebind: known action accepted");
+    Check(!map.Rebind("nope", Binding.ForKey(Key.Enter)), "rebind: unknown action rejected");
+    hub.InjectKey(Key.Space, true);
     map.Update(hub);
     Check(!map.IsDown("jump"), "rebind replaced the old binding");
-    hub.InjectKey(GlfwKey.Enter, true);
+    hub.InjectKey(Key.Enter, true);
     map.Update(hub);
     Check(map.IsDown("jump"), "rebound key triggers");
 
@@ -148,7 +148,7 @@ static GamepadState PadWith(GamepadButton button)
     loaded.LoadBindings(path);
     loaded.Update(hub);
     Check(loaded.IsDown("jump"), "bindings round-trip: key preserved");
-    hub.InjectKey(GlfwKey.Enter, false);
+    hub.InjectKey(Key.Enter, false);
     hub.InjectGamepad(0, new GamepadState { LeftStick = new float2(0.9f, 0f) });
     loaded.Update(hub);
     Check(loaded.IsDown("move_x") && Math.Abs(loaded.GetAxis("move_x") - 0.882f) < 0.01f,
@@ -188,7 +188,7 @@ static GamepadState PadWith(GamepadButton button)
 
     // Input-driven: same physical press via map AND raw devices must move ONCE.
     graph.SetHoveredIndex(0);
-    hub.InjectKey(GlfwKey.Down, true);
+    hub.InjectKey(Key.Down, true);
     hub.InjectGamepad(0, PadWith(GamepadButton.DpadDown));
     map.Update(hub);
     graph.Update(hub, map);
@@ -200,9 +200,9 @@ static GamepadState PadWith(GamepadButton button)
 
     // Raw fallback with an EMPTY map (no bindings at all).
     var emptyMap = new ActionMap();
-    hub.InjectKey(GlfwKey.Down, false);
+    hub.InjectKey(Key.Down, false);
     hub.InjectGamepad(0, default);
-    hub.InjectKey(GlfwKey.Up, true);
+    hub.InjectKey(Key.Up, true);
     emptyMap.Update(hub);
     graph.Update(hub, emptyMap);
     Check(graph.FocusedIndex == 0, "focus: raw arrow works without any bindings");
@@ -216,7 +216,7 @@ static GamepadState PadWith(GamepadButton button)
     graph.Update(hub, map);
     Check(!graph.Activate(), "focus: held accept does not re-fire");
 
-    hub.InjectKey(GlfwKey.Escape, true);
+    hub.InjectKey(Key.Escape, true);
     map.Update(hub);
     graph.Update(hub, map);
     Check(graph.Cancel() && !graph.Cancel(), "focus: Cancel consumes once");

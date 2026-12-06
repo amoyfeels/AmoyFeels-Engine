@@ -15,7 +15,7 @@
 #:project ../src/AmoyFeels.Tween/AmoyFeels.Tween.csproj
 
 using AmoyFeels.Tween;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 var failures = 0;
 

@@ -11,7 +11,7 @@
 
 using AmoyFeels;
 using AmoyFeels.Ecs;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 var world = new World();
 var scheduler = new SystemScheduler();

@@ -1,5 +1,5 @@
 using AmoyFeels.Render;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.Feel;
 

@@ -1,5 +1,5 @@
 using System.Text;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.Tilemaps;
 

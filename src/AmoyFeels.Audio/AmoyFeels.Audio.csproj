@@ -11,11 +11,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
-    <PackageReference Include="Ahwoo.Brutal.OpenAl" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.OpenAl" Version="2026.10.3" PrivateAssets="compile" />
     <!-- Music playback (MusicPlayer): SDL3_mixer decodes WAV/OGG/MP3 and does native looping. -->
-    <PackageReference Include="Ahwoo.Brutal.Sdl" Version="2026.10.3" />
-    <PackageReference Include="Ahwoo.Brutal.Sdl.Mixer" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.Sdl" Version="2026.10.3" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Sdl.Mixer" Version="2026.10.3" PrivateAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The customer-facing math vocabulary (boundary types). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
   </ItemGroup>
 
 </Project>

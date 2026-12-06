@@ -1,3 +1,4 @@
+#:package Ahwoo.Brutal.ShaderC@2026.10.3
 // MaterialSmoke — headless verification of the M7 materials & effects layer
 // (AmoyFeels.Render): shader compilation, the custom-material contract, MaterialParams,
 // the SPIR-V gate, and blend/effect defaults. No window, no GPU, no devices: ShaderC is
@@ -15,7 +16,7 @@
 
 using System.Runtime.CompilerServices;
 using AmoyFeels.Render;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using Brutal.ShaderCApi;
 
 RunChecks();

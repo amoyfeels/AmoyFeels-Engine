@@ -13,11 +13,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Ahwoo.Brutal.Core" Version="2026.10.4" />
-    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
-    <PackageReference Include="Ahwoo.Brutal.Gltf" Version="2026.10.3" />
-    <PackageReference Include="Ahwoo.Brutal.MeshOptimizer" Version="2026.10.2" />
-    <PackageReference Include="Ahwoo.Brutal.Stb" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.Brutal.Core" Version="2026.10.4" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Gltf" Version="2026.10.3" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.MeshOptimizer" Version="2026.10.2" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Stb" Version="2026.10.3" PrivateAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The customer-facing math vocabulary (boundary types). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
   </ItemGroup>
 
 </Project>

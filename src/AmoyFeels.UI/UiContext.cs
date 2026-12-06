@@ -1,8 +1,7 @@
 using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.Text;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.UI;
 
@@ -247,12 +246,12 @@ public sealed class UiContext
     {
         var pad = hub.GetGamepad(0);
 
-        var upDown = map.IsDown("ui_up") || hub.KeyDown(GlfwKey.Up) || pad.IsDown(GamepadButton.DpadUp) || pad.LeftStick.Y > 0.5f;
-        var downDown = map.IsDown("ui_down") || hub.KeyDown(GlfwKey.Down) || pad.IsDown(GamepadButton.DpadDown) || pad.LeftStick.Y < -0.5f;
-        var leftDown = map.IsDown("ui_left") || hub.KeyDown(GlfwKey.Left) || pad.IsDown(GamepadButton.DpadLeft) || pad.LeftStick.X < -0.5f;
-        var rightDown = map.IsDown("ui_right") || hub.KeyDown(GlfwKey.Right) || pad.IsDown(GamepadButton.DpadRight) || pad.LeftStick.X > 0.5f;
-        var acceptDown = map.IsDown("ui_accept") || hub.KeyDown(GlfwKey.Enter) || hub.KeyDown(GlfwKey.Space) || pad.IsDown(GamepadButton.A);
-        var cancelDown = map.IsDown("ui_cancel") || hub.KeyDown(GlfwKey.Escape) || pad.IsDown(GamepadButton.B);
+        var upDown = map.IsDown("ui_up") || hub.KeyDown(Key.Up) || pad.IsDown(GamepadButton.DpadUp) || pad.LeftStick.Y > 0.5f;
+        var downDown = map.IsDown("ui_down") || hub.KeyDown(Key.Down) || pad.IsDown(GamepadButton.DpadDown) || pad.LeftStick.Y < -0.5f;
+        var leftDown = map.IsDown("ui_left") || hub.KeyDown(Key.Left) || pad.IsDown(GamepadButton.DpadLeft) || pad.LeftStick.X < -0.5f;
+        var rightDown = map.IsDown("ui_right") || hub.KeyDown(Key.Right) || pad.IsDown(GamepadButton.DpadRight) || pad.LeftStick.X > 0.5f;
+        var acceptDown = map.IsDown("ui_accept") || hub.KeyDown(Key.Enter) || hub.KeyDown(Key.Space) || pad.IsDown(GamepadButton.A);
+        var cancelDown = map.IsDown("ui_cancel") || hub.KeyDown(Key.Escape) || pad.IsDown(GamepadButton.B);
 
         _up = upDown && !_prevUp;
         _down = downDown && !_prevDown;

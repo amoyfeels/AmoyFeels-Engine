@@ -1,5 +1,5 @@
 using Brutal.JoltApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.Physics;
 
@@ -160,7 +160,8 @@ public sealed class PhysicsWorld : IDisposable
             shape.SetDensity(mass / volume);
         }
 
-        using var settings = BodyCreationSettings.Create(shape, pos, floatQuat.Identity, motion, layer);
+        // ENGINE SEAM: the quaternion type is Brutal plumbing (boundary law).
+        using var settings = BodyCreationSettings.Create(shape, pos, Brutal.Numerics.floatQuat.Identity, motion, layer);
         var id = _bodyInterface.CreateAndAddBody(settings, activation);
         _bodyIds.Add(id);
         return new BodyHandle { Id = _bodyIds.Count - 1 };

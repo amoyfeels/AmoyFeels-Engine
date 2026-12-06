@@ -1,5 +1,5 @@
+using AmoyFeels.Numerics;
 using Brutal.GlfwApi;
-using Brutal.Numerics;
 
 namespace AmoyFeels;
 
@@ -22,11 +22,12 @@ public static class InputState
 
         var pos = window.CursorPos;
         s_mouse = new float2((float)pos.X, (float)pos.Y);
+        // (constructed field-by-field: boundary types carry no Glfw types)
     }
 
     /// <summary>True while the key is held down (press or auto-repeat).</summary>
-    public static bool IsKeyDown(GlfwKey key)
-        => s_window is { } window && window.GetKey(key) is GlfwKeyAction.Press or GlfwKeyAction.Repeat;
+    public static bool IsKeyDown(Key key)
+        => s_window is { } window && window.GetKey(KeyMap.ToGlfw(key)) is GlfwKeyAction.Press or GlfwKeyAction.Repeat;
 
     /// <summary>Cursor position in window content coordinates, top-left origin.</summary>
     public static float2 MousePosition => s_mouse;

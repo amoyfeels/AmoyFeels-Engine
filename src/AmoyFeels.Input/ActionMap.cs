@@ -1,5 +1,4 @@
 using System.Globalization;
-using Brutal.GlfwApi;
 
 namespace AmoyFeels.Input;
 
@@ -32,14 +31,14 @@ public enum BindingKind
 public struct Binding
 {
     public BindingKind Kind;
-    public GlfwKey Key;
+    public Key Key;
     public int Button;
     public int Axis;
     public float AxisSign;
     public float Deadzone;
 
     /// <summary>Binding for a keyboard key.</summary>
-    public static Binding ForKey(GlfwKey key) => new() { Kind = BindingKind.Key, Key = key };
+    public static Binding ForKey(Key key) => new() { Kind = BindingKind.Key, Key = key };
 
     /// <summary>Binding for a mouse button (0 = left, 1 = right, 2 = middle).</summary>
     public static Binding ForMouseButton(int button) => new() { Kind = BindingKind.MouseButton, Button = button };
@@ -139,7 +138,7 @@ public sealed class ActionMap
 
                         break;
                     case BindingKind.MouseButton:
-                        if (hub.MouseDown(binding.Button))
+                        if (hub.MouseDown((MouseButton)binding.Button))
                         {
                             down = true;
                             axis += binding.AxisSign;
@@ -347,96 +346,48 @@ public sealed class ActionMap
 }
 
 /// <summary>
-/// GlfwKey ↔ name mapping for the bindings file, hand-rolled (zero reflection —
+/// Key ↔ name mapping for the bindings file, hand-rolled (zero reflection —
 /// Enum.Parse/GetName are avoided on purpose for NativeAOT). Unknown keys round-trip
 /// as <c>code:N</c>. Names use GLFW's published keycode values.
 /// </summary>
 internal static class KeyNames
 {
-    public static string ToName(GlfwKey key)
+    // Indexed by the Key enum value — hand-rolled (zero reflection, NativeAOT-safe).
+    // The names ARE the enum member names; bindings files store them verbatim
+    // (unknown/out-of-range values round-trip as `code:N` with N = the enum value).
+    private static readonly string[] Names =
+        ("A B C D E F G H I J K L M N O P Q R S T U V W X Y Z " +
+         "Number0 Number1 Number2 Number3 Number4 Number5 Number6 Number7 Number8 Number9 " +
+         "Escape Enter Tab Backspace Delete Insert Home End PageUp PageDown " +
+         "Space Minus Equal GraveAccent LeftBracket RightBracket LeftShift RightShift " +
+         "Left Right Up Down F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12").Split(' ');
+
+    public static string ToName(Key key)
     {
         var k = (int)key;
-        if (k is >= 65 and <= 90)
-            return ((char)('A' + k - 65)).ToString();
-        if (k is >= 48 and <= 57)
-            return ((char)('0' + k - 48)).ToString();
-        if (k is >= 290 and <= 301)
-            return "F" + (k - 289).ToString(CultureInfo.InvariantCulture);
-        if (k is >= 320 and <= 329)
-            return "KP" + (k - 320).ToString(CultureInfo.InvariantCulture);
-
-        return k switch
-        {
-            32 => "Space", 256 => "Escape", 257 => "Enter", 258 => "Tab", 259 => "Backspace",
-            260 => "Insert", 261 => "Delete", 262 => "Right", 263 => "Left", 264 => "Down", 265 => "Up",
-            266 => "PageUp", 267 => "PageDown", 268 => "Home", 269 => "End",
-            280 => "CapsLock", 281 => "ScrollLock", 282 => "NumLock", 283 => "PrintScreen", 284 => "Pause",
-            340 => "LeftShift", 341 => "LeftControl", 342 => "LeftAlt", 343 => "LeftSuper",
-            344 => "RightShift", 345 => "RightControl", 346 => "RightAlt", 347 => "RightSuper", 348 => "Menu",
-            96 => "GraveAccent", 45 => "Minus", 61 => "Equal", 91 => "LeftBracket", 93 => "RightBracket",
-            92 => "Backslash", 59 => "Semicolon", 39 => "Apostrophe", 44 => "Comma", 46 => "Period", 47 => "Slash",
-            _ => "code:" + k.ToString(CultureInfo.InvariantCulture),
-        };
+        return k >= 0 && k < Names.Length ? Names[k] : "code:" + k.ToString(CultureInfo.InvariantCulture);
     }
 
-    public static bool TryParse(string name, out GlfwKey key)
+    public static bool TryParse(string name, out Key key)
     {
         key = default;
         if (name.StartsWith("code:", StringComparison.Ordinal) &&
-            int.TryParse(name.AsSpan(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out var code))
+            int.TryParse(name.AsSpan(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out var code) &&
+            code >= 0 && code < Names.Length)
         {
-            key = (GlfwKey)code;
+            key = (Key)code;
             return true;
         }
 
-        if (name.Length == 1)
+        for (var i = 0; i < Names.Length; i++)
         {
-            var c = char.ToUpperInvariant(name[0]);
-            if (c is >= 'A' and <= 'Z')
+            if (Names[i].Equals(name, StringComparison.Ordinal))
             {
-                key = (GlfwKey)(65 + c - 'A');
-                return true;
-            }
-
-            if (c is >= '0' and <= '9')
-            {
-                key = (GlfwKey)(48 + c - '0');
+                key = (Key)i;
                 return true;
             }
         }
 
-        if (name.Length >= 2 && name[0] == 'F' &&
-            int.TryParse(name.AsSpan(1), NumberStyles.Integer, CultureInfo.InvariantCulture, out var fn) &&
-            fn is >= 1 and <= 12)
-        {
-            key = (GlfwKey)(289 + fn);
-            return true;
-        }
-
-        if (name.Length >= 3 && name.StartsWith("KP", StringComparison.Ordinal) &&
-            int.TryParse(name.AsSpan(2), NumberStyles.Integer, CultureInfo.InvariantCulture, out var kp) &&
-            kp is >= 0 and <= 9)
-        {
-            key = (GlfwKey)(320 + kp);
-            return true;
-        }
-
-        var code2 = name switch
-        {
-            "Space" => 32, "Escape" => 256, "Enter" => 257, "Tab" => 258, "Backspace" => 259,
-            "Insert" => 260, "Delete" => 261, "Right" => 262, "Left" => 263, "Down" => 264, "Up" => 265,
-            "PageUp" => 266, "PageDown" => 267, "Home" => 268, "End" => 269,
-            "CapsLock" => 280, "ScrollLock" => 281, "NumLock" => 282, "PrintScreen" => 283, "Pause" => 284,
-            "LeftShift" => 340, "LeftControl" => 341, "LeftAlt" => 342, "LeftSuper" => 343,
-            "RightShift" => 344, "RightControl" => 345, "RightAlt" => 346, "RightSuper" => 347, "Menu" => 348,
-            "GraveAccent" => 96, "Minus" => 45, "Equal" => 61, "LeftBracket" => 91, "RightBracket" => 93,
-            "Backslash" => 92, "Semicolon" => 59, "Apostrophe" => 39, "Comma" => 44, "Period" => 46, "Slash" => 47,
-            _ => -1,
-        };
-        if (code2 < 0)
-            return false;
-
-        key = (GlfwKey)code2;
-        return true;
+        return false;
     }
 }

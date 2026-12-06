@@ -11,7 +11,7 @@
 #:project ../src/AmoyFeels.Physics2D/AmoyFeels.Physics2D.csproj
 
 using AmoyFeels.Physics2D;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 static void Check(bool condition, string what)
 {

@@ -12,11 +12,23 @@
 
   <ItemGroup>
     <!-- Versions match the #:package pins in samples/Hello/*.cs -->
-    <PackageReference Include="Ahwoo.Brutal.Glfw" Version="2026.10.5" />
-    <PackageReference Include="Ahwoo.Brutal.Logging" Version="2026.10.3" />
-    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
+    <!-- PRIVATE COMPILE on every Ahwoo.Brutal.* (boundary level 3, docs/customer/NO-BRUTAL.md):
+         the engine compiles against Brutal; COMPILE assets never flow to consumers. -->
+    <PackageReference Include="Ahwoo.Brutal.Glfw" Version="2026.10.5" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Logging" Version="2026.10.3" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" PrivateAssets="compile" />
+    <!-- The customer-facing math vocabulary (AmoyFeels.Numerics). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
     <!-- Crash diagnostics auto-attach at window bootstrap (zero game-side wiring). -->
     <ProjectReference Include="../AmoyFeels.CrashLog/AmoyFeels.CrashLog.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ENGINE PLUMBING: Render/Input unwrap AppWindow.Native at the GLFW seam.
+         Customers never see the GLFW type (boundary law). -->
+    <InternalsVisibleTo Include="AmoyFeels.Render" />
+    <InternalsVisibleTo Include="AmoyFeels.Input" />
+    <InternalsVisibleTo Include="AmoyFeels.Hosting" />
   </ItemGroup>
 
 </Project>

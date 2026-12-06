@@ -1,6 +1,6 @@
 using AmoyFeels.Render;
 using AmoyFeels.Tween;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.Feel;
 

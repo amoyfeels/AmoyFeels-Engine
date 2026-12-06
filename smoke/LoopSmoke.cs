@@ -9,7 +9,6 @@
 #:project ../src/AmoyFeels.Hosting/AmoyFeels.Hosting.csproj
 
 using AmoyFeels;
-using Brutal.GlfwApi;
 
 var failures = 0;
 void Require(bool ok, string what)
@@ -80,19 +79,19 @@ void Require(bool ok, string what)
 // ---- 5) input edges: Pressed fires once per key-down cycle ----
 {
     var input = new GameInput();
-    input.Hub.InjectKey(GlfwKey.A, true);
+    input.Hub.InjectKey(Key.A, true);
     input.Poll();
-    Require(input.Pressed(GlfwKey.A) && input.Held(GlfwKey.A) && !input.Released(GlfwKey.A),
+    Require(input.Pressed(Key.A) && input.Held(Key.A) && !input.Released(Key.A),
         "key down: Pressed + Held on the first frame");
     input.Poll();
-    Require(!input.Pressed(GlfwKey.A) && input.Held(GlfwKey.A),
+    Require(!input.Pressed(Key.A) && input.Held(Key.A),
         "held key: Pressed does not repeat (one press = one action)");
-    input.Hub.InjectKey(GlfwKey.A, false);
+    input.Hub.InjectKey(Key.A, false);
     input.Poll();
-    Require(!input.Held(GlfwKey.A) && input.Released(GlfwKey.A),
+    Require(!input.Held(Key.A) && input.Released(Key.A),
         "key up: Released fires exactly once");
     input.Poll();
-    Require(!input.Released(GlfwKey.A), "Released does not repeat");
+    Require(!input.Released(Key.A), "Released does not repeat");
 }
 
 if (failures > 0)

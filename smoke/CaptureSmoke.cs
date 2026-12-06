@@ -30,8 +30,8 @@ using System.IO.Compression;
 using System.Text;
 using AmoyFeels.Packs;
 using AmoyFeels.Render;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels;
+using AmoyFeels.Numerics;
 
 var checks = 0;
 
@@ -118,12 +118,6 @@ byte[] StripFilters(byte[] raw, int width, int height)
     return pixels;
 }
 
-if (!Glfw.Init())
-{
-    var errorCode = Glfw.GetError(out var errorMessage);
-    throw new InvalidOperationException($"Failed to initialize GLFW: {errorCode}, {errorMessage}");
-}
-
 try
 {
     // Phase 1 — CPU round-trip on a known 4x2 pattern (every pixel distinct).
@@ -145,15 +139,11 @@ try
     Check(Png.Encode(source, 4, 2).AsSpan().SequenceEqual(png), "encoding is deterministic (two encodes identical)");
 
     // Phase 2 — GPU target → PNG → decode, byte-exact end to end.
-    Glfw.WindowHint(GlfwWindowHint.ClientApi, Glfw.Constants.GLFW_NO_API);
-    Glfw.WindowHint(GlfwWindowHint.Resizable, Glfw.Constants.GLFW_FALSE);
 
-    using var window = Glfw.CreateWindow(
-        new GlfwWindow.CreateInfo { Title = "AmoyFeels CaptureSmoke", Size = new int2(64, 64) }
-    );
+    using var window = new AppWindow("AmoyFeels CaptureSmoke", new int2(64, 64));
 
     using var renderer = new Renderer(window);
-    window.Visible = false; // surface exists now — hide it again (headless run)
+    window.SetVisible(false); // surface exists now — hide it again (headless run)
 
     var target = renderer.CreateRenderTarget(64, 64);
     renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
@@ -234,5 +224,4 @@ try
 }
 finally
 {
-    Glfw.Terminate();
 }

@@ -8,4 +8,9 @@
     <ProjectReference Include="../AmoyFeels.Render/AmoyFeels.Render.csproj" />
     <ProjectReference Include="../AmoyFeels.Physics2D/AmoyFeels.Physics2D.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The customer-facing math vocabulary (boundary types). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -12,8 +12,17 @@
 
   <ItemGroup>
     <!-- Versions match the #:package pins in samples/Hello/*.cs -->
-    <PackageReference Include="Ahwoo.Brutal.Glfw" Version="2026.10.5" />
-    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.Glfw" Version="2026.10.5" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" PrivateAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The customer-facing math vocabulary (boundary types). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AmoyFeels.Core/AmoyFeels.Core.csproj" />
   </ItemGroup>
 
 </Project>

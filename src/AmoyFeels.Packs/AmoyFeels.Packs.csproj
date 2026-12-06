@@ -8,6 +8,6 @@
       Its managed facade (Brutal.ZLib.dll) is empty, so AmoyFeels.Packs P/Invokes the
       bundled "zlib" native library directly — see Zlib.cs.
     -->
-    <PackageReference Include="Ahwoo.Brutal.ZLib" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.ZLib" Version="2026.10.2" PrivateAssets="compile" />
   </ItemGroup>
 </Project>

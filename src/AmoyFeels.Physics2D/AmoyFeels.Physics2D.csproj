@@ -3,8 +3,13 @@
     <RootNamespace>AmoyFeels.Physics2D</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Ahwoo.Brutal.Box2D" Version="2026.10.2" />
-    <PackageReference Include="Ahwoo.Brutal.Core" Version="2026.10.4" />
-    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" />
+    <PackageReference Include="Ahwoo.Brutal.Box2D" Version="2026.10.2" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Core" Version="2026.10.4" PrivateAssets="compile" />
+    <PackageReference Include="Ahwoo.Brutal.Numerics" Version="2026.10.2" PrivateAssets="compile" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The customer-facing math vocabulary (boundary types). -->
+    <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
+  </ItemGroup>
+
 </Project>

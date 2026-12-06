@@ -1,6 +1,6 @@
 using AmoyFeels.CrashLog;
+using AmoyFeels.Numerics;
 using Brutal.GlfwApi;
-using Brutal.Numerics;
 
 namespace AmoyFeels;
 
@@ -63,18 +63,29 @@ public sealed class AppWindow : IDisposable
     /// <summary>True when the user asked to close the window.</summary>
     public bool ShouldClose => _window.ShouldClose;
 
+    /// <summary>Requests the window to close (the loop's <c>ShouldClose</c> turns true).</summary>
+    public void RequestClose() => _window.ShouldClose = true;
+
+    /// <summary>Shows or hides the window (e.g. hide it in headless screenshot modes).</summary>
+    public void SetVisible(bool visible) => _window.Visible = visible;
+
+    /// <summary>Framebuffer size in pixels (differs from <see cref="Size"/> on HiDPI).</summary>
+    public int2 FramebufferSize => _window.FramebufferSize;
+
     /// <summary>Content size in pixels.</summary>
     public int2 Size => _window.Size;
 
-    /// <summary>The underlying Brutal.Glfw window, e.g. for Vulkan surface creation.</summary>
-    public GlfwWindow Native => _window;
+    /// <summary>The underlying Brutal.Glfw window — ENGINE PLUMBING (internal): customers
+    /// never see the GLFW type (boundary law, docs/customer/NO-BRUTAL.md). Engine
+    /// assemblies unwrap it via InternalsVisibleTo.</summary>
+    internal GlfwWindow Native => _window;
 
     /// <summary>
     /// Key events, forwarded from GLFW as
     /// (key, scancode, action, mods, windowIndex) where action and mods are the raw
     /// GLFW ints (1 = press, 0 = release, 2 = repeat; mods are modifier bits).
     /// </summary>
-    public event Action<GlfwKey, int, int, int, int>? OnKey;
+    public event Action<Key, int, int, int, int>? OnKey;
 
     /// <summary>Polls OS events and refreshes <see cref="InputState" /> state. Call once per frame.</summary>
     public void PollEvents()
@@ -184,7 +195,7 @@ public sealed class AppWindow : IDisposable
     };
 
     private void HandleKey(GlfwWindow window, GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods)
-        => OnKey?.Invoke(key, scancode, (int)action, (int)mods, _index);
+        => OnKey?.Invoke(KeyMap.FromGlfw(key), scancode, (int)action, (int)mods, _index);
 
     public void Dispose()
     {

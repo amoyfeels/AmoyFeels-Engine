@@ -1,4 +1,4 @@
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using AmoyFeels.Render;
 
 namespace AmoyFeels.Tilemaps;

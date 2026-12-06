@@ -12,9 +12,9 @@
 using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.UI;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
+using AmoyFeels;
 RunChecks();
 
 static void RunChecks()
@@ -77,7 +77,7 @@ static void RunChecks()
         ui.EndFrame();
     }
 
-    void Press(GlfwKey key)
+    void Press(Key key)
     {
         hub.InjectKey(key, true);
         Step();
@@ -90,49 +90,49 @@ static void RunChecks()
     Check(focus.FocusedIndex == 0, "focus starts at slot 0");
     for (var i = 1; i <= 6; i++)
     {
-        Press(GlfwKey.Down);
+        Press(Key.Down);
         Check(focus.FocusedIndex == i, $"Down x{i} -> slot {i}");
     }
-    Press(GlfwKey.Down);
+    Press(Key.Down);
     Check(focus.FocusedIndex == 0, "Down x7 wraps back to slot 0");
 
     // ---- 2. accept activates the focused button exactly once ---------------------------
-    Press(GlfwKey.Down);
-    Press(GlfwKey.Down); // -> slot 2 (Quit)
+    Press(Key.Down);
+    Press(Key.Down); // -> slot 2 (Quit)
     Check(focus.FocusedIndex == 2, "navigate to button 2");
-    Press(GlfwKey.Enter);
+    Press(Key.Enter);
     Check(b2Activations == 1, "accept activates button 2 exactly once");
     Check(b0Activations == 0 && b1Activations == 0, "no sibling button fired");
 
     // ---- 3. slider claims horizontal edges and clamps ---------------------------------
-    Press(GlfwKey.Down); // slot 2 -> slot 3 (the slider)
+    Press(Key.Down); // slot 2 -> slot 3 (the slider)
     Check(focus.FocusedIndex == 3, "navigate to slider");
 
     for (var i = 0; i < 10; i++)
-        Press(GlfwKey.Left);
+        Press(Key.Left);
     Check(slider.Value == slider.Min, $"slider clamps at Min ({slider.Value})");
     Check(focus.FocusedIndex == 3, "slider consumed left/right: focus stayed put");
     for (var i = 0; i < 20; i++)
-        Press(GlfwKey.Right);
+        Press(Key.Right);
     Check(slider.Value == slider.Max, $"slider clamps at Max ({slider.Value})");
     Check(focus.FocusedIndex == 3, "focus still on slider after right presses");
 
     // ---- 4. list rows navigate with wrap and activate ---------------------------------
-    Press(GlfwKey.Down); // -> row 0
+    Press(Key.Down); // -> row 0
     Check(focus.FocusedIndex == 4 && list.SelectedIndex == 0, "list row 0 focused, selection follows");
-    Press(GlfwKey.Down);
+    Press(Key.Down);
     Check(focus.FocusedIndex == 5 && list.SelectedIndex == 1, "list row 1 focused");
-    Press(GlfwKey.Down);
+    Press(Key.Down);
     Check(focus.FocusedIndex == 6 && list.SelectedIndex == 2, "list row 2 focused");
-    Press(GlfwKey.Down);
+    Press(Key.Down);
     Check(focus.FocusedIndex == 0, "list wraps past last row back to slot 0");
-    Press(GlfwKey.Down); // -> 1
-    Press(GlfwKey.Down); // -> 2
-    Press(GlfwKey.Down); // -> 3
-    Press(GlfwKey.Down); // -> row 0
-    Press(GlfwKey.Down); // -> row 1
+    Press(Key.Down); // -> 1
+    Press(Key.Down); // -> 2
+    Press(Key.Down); // -> 3
+    Press(Key.Down); // -> row 0
+    Press(Key.Down); // -> row 1
     Check(focus.FocusedIndex == 5, "navigate back to list row 1");
-    Press(GlfwKey.Enter);
+    Press(Key.Enter);
     Check(listActivations == 1 && list.SelectedIndex == 1, "accept activates list row 1");
 
     // ---- 5. hover moves focus ---------------------------------------------------------

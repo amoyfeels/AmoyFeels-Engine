@@ -15,7 +15,7 @@
 using AmoyFeels.Tilemaps;
 using AmoyFeels.Render;
 using AmoyFeels.Physics2D;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 static void Check(bool condition, string what)
 {

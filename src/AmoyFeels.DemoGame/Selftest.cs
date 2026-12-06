@@ -10,8 +10,7 @@
 
 using System.Globalization;
 using AmoyFeels.Input;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.DemoGame;
 
@@ -227,13 +226,13 @@ sealed class Selftest
         switch (_sub)
         {
             case 0:
-                _hub.InjectKey(GlfwKey.Escape, true);
+                _hub.InjectKey(Key.Escape, true);
                 _sub = 1;
                 _wait = 2;
                 break;
 
             case 1:
-                _hub.InjectKey(GlfwKey.Escape, false);
+                _hub.InjectKey(Key.Escape, false);
                 _sub = 2;
                 _wait = 12;
                 break;
@@ -253,13 +252,13 @@ sealed class Selftest
                 break;
 
             case 3:
-                _hub.InjectKey(GlfwKey.Escape, true);
+                _hub.InjectKey(Key.Escape, true);
                 _sub = 4;
                 _wait = 2;
                 break;
 
             case 4:
-                _hub.InjectKey(GlfwKey.Escape, false);
+                _hub.InjectKey(Key.Escape, false);
                 _sub = 5;
                 _wait = 12;
                 break;
@@ -510,7 +509,7 @@ sealed class Selftest
                 }
                 else
                 {
-                    _hub.InjectKey(GlfwKey.Space, true);
+                    _hub.InjectKey(Key.Space, true);
                     _storyStep = 3;
                     _wait = 2;
                 }
@@ -530,7 +529,7 @@ sealed class Selftest
                 break;
 
             case 3:
-                _hub.InjectKey(GlfwKey.Space, false);
+                _hub.InjectKey(Key.Space, false);
                 _storyStep = 0;
                 _wait = 25;
                 break;

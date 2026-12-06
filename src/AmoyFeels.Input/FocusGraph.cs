@@ -1,4 +1,3 @@
-using Brutal.GlfwApi;
 
 namespace AmoyFeels.Input;
 
@@ -139,23 +138,23 @@ public sealed class FocusGraph
     {
         ArgumentNullException.ThrowIfNull(map);
 
-        map.Bind("ui_up", Binding.ForKey(GlfwKey.Up));
+        map.Bind("ui_up", Binding.ForKey(Key.Up));
         map.Bind("ui_up", Binding.ForGamepadButton(GamepadButton.DpadUp));
         map.Bind("ui_up", Binding.ForGamepadAxis(1, sign: -1f, deadzone: 0.5f));
-        map.Bind("ui_down", Binding.ForKey(GlfwKey.Down));
+        map.Bind("ui_down", Binding.ForKey(Key.Down));
         map.Bind("ui_down", Binding.ForGamepadButton(GamepadButton.DpadDown));
         map.Bind("ui_down", Binding.ForGamepadAxis(1, sign: 1f, deadzone: 0.5f));
-        map.Bind("ui_left", Binding.ForKey(GlfwKey.Left));
+        map.Bind("ui_left", Binding.ForKey(Key.Left));
         map.Bind("ui_left", Binding.ForGamepadButton(GamepadButton.DpadLeft));
         map.Bind("ui_left", Binding.ForGamepadAxis(0, sign: -1f, deadzone: 0.5f));
-        map.Bind("ui_right", Binding.ForKey(GlfwKey.Right));
+        map.Bind("ui_right", Binding.ForKey(Key.Right));
         map.Bind("ui_right", Binding.ForGamepadButton(GamepadButton.DpadRight));
         map.Bind("ui_right", Binding.ForGamepadAxis(0, sign: 1f, deadzone: 0.5f));
         map.Bind("ui_accept", Binding.ForGamepadButton(GamepadButton.A));
-        map.Bind("ui_accept", Binding.ForKey(GlfwKey.Enter));
-        map.Bind("ui_accept", Binding.ForKey(GlfwKey.Space));
+        map.Bind("ui_accept", Binding.ForKey(Key.Enter));
+        map.Bind("ui_accept", Binding.ForKey(Key.Space));
         map.Bind("ui_cancel", Binding.ForGamepadButton(GamepadButton.B));
-        map.Bind("ui_cancel", Binding.ForKey(GlfwKey.Escape));
+        map.Bind("ui_cancel", Binding.ForKey(Key.Escape));
     }
 
     private bool Move(int step)
@@ -170,12 +169,12 @@ public sealed class FocusGraph
 
     private static RawState SampleRaw(InputHub hub)
     {
-        var up = hub.KeyDown(GlfwKey.Up);
-        var down = hub.KeyDown(GlfwKey.Down);
-        var left = hub.KeyDown(GlfwKey.Left);
-        var right = hub.KeyDown(GlfwKey.Right);
-        var accept = hub.KeyDown(GlfwKey.Enter);
-        var cancel = hub.KeyDown(GlfwKey.Escape);
+        var up = hub.KeyDown(Key.Up);
+        var down = hub.KeyDown(Key.Down);
+        var left = hub.KeyDown(Key.Left);
+        var right = hub.KeyDown(Key.Right);
+        var accept = hub.KeyDown(Key.Enter);
+        var cancel = hub.KeyDown(Key.Escape);
         GamepadState firstPad = default;
         var havePad = false;
 

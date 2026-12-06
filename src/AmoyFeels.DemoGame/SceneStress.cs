@@ -28,8 +28,7 @@ using System.Globalization;
 using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.Time;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.DemoGame;
 
@@ -228,13 +227,13 @@ sealed class SceneStress : IDemoScene
 
     void HandleInput(float realDt)
     {
-        if (Edge(ref _prevHalve, _hub.KeyDown(GlfwKey.LeftBracket) | PadDown(GamepadButton.DpadLeft)))
+        if (Edge(ref _prevHalve, _hub.KeyDown(Key.LeftBracket) | PadDown(GamepadButton.DpadLeft)))
             SetCountKey(_count <= 0 ? DefaultCount : Math.Max(MinCount, _count / 2));
-        if (Edge(ref _prevDouble, _hub.KeyDown(GlfwKey.RightBracket) | PadDown(GamepadButton.DpadRight)))
+        if (Edge(ref _prevDouble, _hub.KeyDown(Key.RightBracket) | PadDown(GamepadButton.DpadRight)))
             SetCountKey(_count <= 0 ? DefaultCount : Math.Min(MaxCount, _count * 2));
-        if (Edge(ref _prevMinus, _hub.KeyDown(GlfwKey.Minus)))
+        if (Edge(ref _prevMinus, _hub.KeyDown(Key.Minus)))
             SetCountKey(_count - 500);
-        if (Edge(ref _prevEqual, _hub.KeyDown(GlfwKey.Equal)))
+        if (Edge(ref _prevEqual, _hub.KeyDown(Key.Equal)))
             SetCountKey(_count + 500);
 
         // Camera pan: WASD/arrows (ActionMap) + gamepad left stick.
@@ -245,8 +244,8 @@ sealed class SceneStress : IDemoScene
         _camera.Position += new float2(panX * panSpeed * realDt, panY * panSpeed * realDt);
 
         // Zoom: Q/E held (or the analog triggers), 0.25..4.
-        var zoomRate = (_hub.KeyDown(GlfwKey.E) ? 1f : 0f) + pad.RightTrigger
-                       - (_hub.KeyDown(GlfwKey.Q) ? 1f : 0f) - pad.LeftTrigger;
+        var zoomRate = (_hub.KeyDown(Key.E) ? 1f : 0f) + pad.RightTrigger
+                       - (_hub.KeyDown(Key.Q) ? 1f : 0f) - pad.LeftTrigger;
         if (zoomRate != 0f)
             _camera.Zoom = Math.Clamp(_camera.Zoom * MathF.Pow(2f, zoomRate * realDt), 0.25f, 4f);
     }

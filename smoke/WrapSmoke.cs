@@ -21,8 +21,8 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels.Render;
-using Brutal.GlfwApi;
-using Brutal.Numerics;
+using AmoyFeels;
+using AmoyFeels.Numerics;
 
 var checks = 0;
 
@@ -36,23 +36,13 @@ void CheckPixel(byte[] px, int width, int x, int y, int r, int g, int b, int a, 
     Console.WriteLine($"  ok: {what}");
 }
 
-if (!Glfw.Init())
-{
-    var errorCode = Glfw.GetError(out var errorMessage);
-    throw new InvalidOperationException($"Failed to initialize GLFW: {errorCode}, {errorMessage}");
-}
-
 try
 {
-    Glfw.WindowHint(GlfwWindowHint.ClientApi, Glfw.Constants.GLFW_NO_API);
-    Glfw.WindowHint(GlfwWindowHint.Resizable, Glfw.Constants.GLFW_FALSE);
 
-    using var window = Glfw.CreateWindow(
-        new GlfwWindow.CreateInfo { Title = "AmoyFeels WrapSmoke", Size = new int2(64, 64) }
-    );
+    using var window = new AppWindow("AmoyFeels WrapSmoke", new int2(64, 64));
 
     using var renderer = new Renderer(window);
-    window.Visible = false;
+    window.SetVisible(false);
 
     // 2×2 quadrant texture: (0,0) red, (1,0) green, (0,1) blue, (1,1) white.
     var quad4 = new byte[2 * 2 * 4];
@@ -173,5 +163,4 @@ try
 }
 finally
 {
-    Glfw.Terminate();
 }

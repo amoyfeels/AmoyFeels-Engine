@@ -14,7 +14,8 @@
     <ProjectReference Include="..\..\src\AmoyFeels.Hosting\AmoyFeels.Hosting.csproj" />
     <!-- the entry point is GENERATED from the single Game subclass -->
     <ProjectReference Include="..\..\src\AmoyFeels.Generator\AmoyFeels.Generator.csproj"
-                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"
+                      GlobalPropertiesToRemove="PublishAot;PublishTrimmed;PublishSingleFile;PublishReadyToRun" />
   </ItemGroup>
 
 </Project>

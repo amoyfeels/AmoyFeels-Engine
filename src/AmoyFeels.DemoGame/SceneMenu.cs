@@ -6,7 +6,7 @@ using AmoyFeels.Input;
 using AmoyFeels.Render;
 using AmoyFeels.Text;
 using AmoyFeels.UI;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 namespace AmoyFeels.DemoGame;
 

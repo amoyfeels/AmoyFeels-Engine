@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 using Brutal.VulkanApi;
 
 namespace AmoyFeels.Render;

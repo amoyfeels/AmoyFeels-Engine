@@ -16,7 +16,7 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels.Render;
-using Brutal.Numerics;
+using AmoyFeels.Numerics;
 
 var checks = 0;
 
