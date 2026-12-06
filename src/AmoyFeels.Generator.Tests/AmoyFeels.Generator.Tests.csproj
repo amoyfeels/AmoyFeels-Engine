@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Text-snapshot tests for AmoyFeels.Generator — feeds sample compilations to the
+    generator and asserts the emitted source exactly. Plain console (no test framework
+    dependency): run with `dotnet run` from this directory (or pass this csproj path).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AmoyFeels.Generator.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AmoyFeels.Generator/AmoyFeels.Generator.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+  </ItemGroup>
+
+</Project>
