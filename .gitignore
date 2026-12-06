@@ -19,7 +19,6 @@ panel-ui/dist/
 music/
 
 # workspace metadata + upstream tenant (not engine content)
-BrutalFramework/
 .agents/
 tasks.csv
 .DS_Store
