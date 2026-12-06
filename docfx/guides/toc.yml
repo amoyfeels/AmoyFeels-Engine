@@ -6,6 +6,10 @@
   href: ../../docs/guides/NO-PROGRAM-CS.md
 - name: Plain Classes or ECS
   href: ../../docs/guides/PLAIN-VS-ECS.md
+- name: Audio Mixer
+  href: ../../docs/guides/AUDIO-MIXER.md
+- name: Value Bindings
+  href: ../../docs/guides/VALUE-BINDINGS.md
 - name: Settings Screen
   href: ../../docs/guides/SETTINGS-SCREEN.md
 - name: No Brutal (the boundary)

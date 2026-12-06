@@ -138,6 +138,34 @@ foreach (var group in world.QuerySoa<Position, Velocity>())
 Spawning thousands at once: `world.CreateBulk(count, entities)` +
 `world.AddBulk(entities, values)` — one call each, no per-entity overhead.
 
+## More cores — parallel sweeps and batches
+
+Row-independent math can fan across CPU cores. Two shapes:
+
+```csharp
+// 1) one sweep, many cores — rows are independent (each writes only its own)
+world.QuerySpans<Pos, Vel>().Parallel(jobs, (pos, vel) =>
+{
+    for (int i = 0; i < pos.Length; i++) { pos[i].X += vel[i].X * time.Delta; pos[i].Y += vel[i].Y * time.Delta; }
+});
+
+// 2) independent systems in one batch — they run together, the frame waits for all
+var scheduler = new SystemScheduler();
+scheduler.Add(new AiSystem(), parallel: true);
+scheduler.Add(new ParticleSystem(), parallel: true);   // these two share a batch
+scheduler.Add(new SaveSystem());                       // sequential — order preserved
+```
+
+The contract is one line: **a parallel kernel writes only its own rows** — then
+results are bit-identical to sequential, whatever the chunking (the scorecard
+asserts exactly that). Parallel *systems* must likewise not touch each other's
+data; the default stays sequential and deterministic.
+
+Honest numbers (same scorecard): parallel batches win at every size tested
+(1.4–2.6×). One parallel *sweep* pays a handoff cost — below roughly 75k rows it
+loses to sequential; at 100k+ it is around 3×, and the gains grow with the work
+per row. Small scenes stay single-threaded and never notice.
+
 ## The rules worth knowing
 
 - **`Get<T>` refuses SoA types** — a `ref` needs the value's contiguous bytes, and
