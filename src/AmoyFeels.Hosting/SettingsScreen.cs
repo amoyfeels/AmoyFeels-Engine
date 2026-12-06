@@ -8,8 +8,10 @@ namespace AmoyFeels;
 /// config (<see cref="GameConfig"/>: window mode, resolution, vsync). A game does not
 /// build one; the owned loop creates and drives it. The whole integration is one line:
 /// <code>if (Input.Pressed(Key.P)) Settings.Toggle();</code>
-/// LESS IS BETTER: basic platform facts only — feature settings (text speed and friends)
-/// are feature-owned and arrive with their feature, never here.
+/// LESS IS BETTER: basic platform facts — plus, by game opt-in, the mixer's
+/// player-facing audio rows (the FIRST feature settings: volumes are live and persist
+/// through <c>SettingsAppliers.BindMixer</c>; see <see cref="ShowAudioBuses"/>). Other
+/// feature settings are feature-owned and arrive with their feature.
 /// </summary>
 /// <remarks>
 /// Behaviour, chosen to be the simplest honest thing: <b>Apply</b> applies the pending
@@ -17,7 +19,8 @@ namespace AmoyFeels;
 /// edge — Esc / gamepad B) hides the screen and DISCARDS unapplied changes — the next
 /// <see cref="Show"/> re-reads the saved config. While visible, the game's Update keeps
 /// running; check <see cref="Visible"/> to pause gameplay (the game's Draw output sits
-/// UNDER this overlay).
+/// UNDER this overlay). The audio rows are LIVE and sit outside the Apply/Done contract:
+/// hearing is instant, and persistence belongs to the mixer (<c>SettingsAppliers.BindMixer</c>).
 /// </remarks>
 public sealed class SettingsScreen
 {
@@ -30,8 +33,13 @@ public sealed class SettingsScreen
         (2560, 1440),
     ];
 
-    /// <summary>Focusable slots in tab order: 2 mode rows, 4 resolution rows, vsync, Apply, Done.</summary>
-    public const int FocusableSlots = 9;
+    /// <summary>Focusable slots in tab order: 2 mode rows, 4 resolution rows, vsync,
+    /// + 2 per audio row (gain slider, mute), Apply, Done.</summary>
+    public int FocusableSlots => 9 + _audioRows.Count * 2;
+
+    /// <summary>The most audio rows the screen ever shows — master plus this many buses.
+    /// Register what the player tweaks; this is a settings page, not a mixer.</summary>
+    public const int MaxAudioRows = 8;
 
     private readonly UiContext _ui;
     private readonly FocusGraph _focus = new();
@@ -51,6 +59,20 @@ public sealed class SettingsScreen
     private readonly UiButton _applyButton = new("Apply", float2.Zero, float2.Zero);
     private readonly UiButton _doneButton = new("Done", float2.Zero, float2.Zero);
     private readonly UiLabel _summary = new("", float2.Zero);
+    private readonly UiLabel _audioHeading = new("AUDIO", float2.Zero);
+    private readonly Audio? _mixer;
+    private readonly List<AudioRow> _audioRows = [];
+
+    /// <summary>One player-facing audio row: name label, live gain slider, live mute.</summary>
+    sealed class AudioRow
+    {
+        public required Bus Bus;
+        public required UiLabel Label;
+        public required UiSlider Slider;
+        public required UiButton MuteButton;
+        public required Value<float> Gain;
+        public required Value<bool> Muted;
+    }
 
     private WindowMode _pendingMode;
     private int _pendingWidth;
@@ -67,6 +89,7 @@ public sealed class SettingsScreen
         string appName,
         GameConfig config,
         Action<GameConfig>? applyChanges = null,
+        Audio? audio = null,
         string? directory = null)
     {
         ArgumentNullException.ThrowIfNull(ui);
@@ -78,6 +101,20 @@ public sealed class SettingsScreen
         _directory = directory;
         _config = config;
         _applyChanges = applyChanges;
+        _mixer = audio;
+        if (audio is not null)
+        {
+            // Rows mirror the mixer: external changes (game code, GameLink) flow back
+            // into the widgets. The equal-value rule keeps this loop-free by construction.
+            audio.TreeChanged += () =>
+            {
+                foreach (var row in _audioRows)
+                {
+                    row.Gain.Current = row.Bus.Gain;
+                    row.Muted.Current = row.Bus.Mute;
+                }
+            };
+        }
 
         FocusGraph.BindUiDefaults(_map);
 
@@ -132,6 +169,71 @@ public sealed class SettingsScreen
     }
 
     /// <summary>
+    /// Adds the player-facing audio rows: the master volume (always) plus one row per
+    /// registered bus — name label, gain slider and a mute toggle — all LIVE (the
+    /// mixer's own semantics: playing voices follow instantly; persistence belongs to
+    /// <c>SettingsAppliers.BindMixer</c>). The game decides what the player tweaks:
+    /// <code>Settings.ShowAudioBuses(music, sfx, ui);</code>
+    /// Call once, before the first frame.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The mixer was not passed to the
+    /// constructor, or the rows were already added.</exception>
+    /// <exception cref="ArgumentException">A bus is null, is master (its row is automatic),
+    /// belongs to another mixer, or the screen would exceed <see cref="MaxAudioRows"/>.</exception>
+    public void ShowAudioBuses(params Bus[] buses)
+    {
+        ArgumentNullException.ThrowIfNull(buses);
+        if (_mixer is null)
+            throw new InvalidOperationException(
+                "AmoyFeels.SettingsScreen: audio rows need the mixer — pass the Audio to the constructor (Game.Settings does).");
+        if (_audioRows.Count > 0)
+            throw new InvalidOperationException(
+                "AmoyFeels.SettingsScreen: ShowAudioBuses was already called — the audio rows are fixed at startup.");
+        if (1 + buses.Length > MaxAudioRows)
+            throw new ArgumentException(
+                $"AmoyFeels.SettingsScreen: register what the player tweaks — at most {MaxAudioRows - 1} buses plus master.", nameof(buses));
+
+        // Validate everything BEFORE building anything (a refused call changes nothing).
+        foreach (var bus in buses)
+        {
+            ArgumentNullException.ThrowIfNull(bus);
+            if (ReferenceEquals(bus, _mixer.Master))
+                throw new ArgumentException("AmoyFeels.SettingsScreen: master gets its own row automatically.", nameof(buses));
+            if (!_mixer.Buses.Contains(bus))
+                throw new ArgumentException($"AmoyFeels.SettingsScreen: bus '{bus.Name}' is not in this mixer.", nameof(buses));
+        }
+
+        AddAudioRow(_mixer.Master);
+        foreach (var bus in buses)
+            AddAudioRow(bus);
+    }
+
+    void AddAudioRow(Bus bus)
+    {
+        var gain = new Value<float>(bus.Gain);
+        var muted = new Value<bool>(bus.Mute);
+        var slider = new UiSlider(float2.Zero, float2.Zero, 0f, 1f, 0.05f, bus.Gain);
+        slider.BindValue(gain);
+        gain.Changed(v => bus.Gain = v);   // live: playing voices follow
+        var muteButton = new UiButton(bus.Mute ? "Mute: On" : "Mute: Off", float2.Zero, float2.Zero);
+        muteButton.BindToggle(muted);
+        muted.Changed(v =>
+        {
+            bus.Mute = v;
+            muteButton.Text = v ? "Mute: On" : "Mute: Off";
+        });
+        _audioRows.Add(new AudioRow
+        {
+            Bus = bus,
+            Label = new UiLabel(bus.Name, float2.Zero),
+            Slider = slider,
+            MuteButton = muteButton,
+            Gain = gain,
+            Muted = muted,
+        });
+    }
+
+    /// <summary>
     /// One UI frame: samples input, updates and draws the widgets — called by the owned
     /// loop after the game's <c>Draw</c> while <see cref="Visible"/>. The camera must map
     /// the viewport 1:1 in pixels (the loop passes exactly that).
@@ -150,6 +252,11 @@ public sealed class SettingsScreen
         _modeList.Update(_ui);
         _resolutionList.Update(_ui);
         _vsyncButton.Update(_ui);
+        foreach (var row in _audioRows)
+        {
+            row.Slider.Update(_ui);
+            row.MuteButton.Update(_ui);
+        }
         _applyButton.Update(_ui);
         _doneButton.Update(_ui);
 
@@ -170,7 +277,11 @@ public sealed class SettingsScreen
     private void Layout(int2 viewport)
     {
         const float panelW = 460f;
-        const float panelH = 400f;
+        const float rowH = 36f;
+        // The audio block (heading + rows) pushes Apply/Done/summary down; without
+        // registered buses the screen keeps its original 400px layout exactly.
+        var shift = _audioRows.Count > 0 ? 32f + _audioRows.Count * rowH : 0f;
+        var panelH = 400f + shift;
         var left = (viewport.X - panelW) * 0.5f;
         var top = (viewport.Y + panelH) * 0.5f;   // top-left corner, Y-up
 
@@ -185,11 +296,25 @@ public sealed class SettingsScreen
         _resolutionList.ItemSize = new float2(190f, 34f);
         _vsyncButton.Position = new float2(left + 24f, top - 240f);
         _vsyncButton.Size = new float2(190f, 38f);
-        _applyButton.Position = new float2(left + 24f, top - 306f);
+        if (_audioRows.Count > 0)
+        {
+            _audioHeading.Position = new float2(left + 24f, top - 288f);
+            for (var i = 0; i < _audioRows.Count; i++)
+            {
+                var row = _audioRows[i];
+                var ry = top - 308f - i * rowH;
+                row.Label.Position = new float2(left + 24f, ry + 6f);
+                row.Slider.Position = new float2(left + 110f, ry);
+                row.Slider.Size = new float2(190f, 30f);
+                row.MuteButton.Position = new float2(left + 316f, ry);
+                row.MuteButton.Size = new float2(116f, 30f);
+            }
+        }
+        _applyButton.Position = new float2(left + 24f, top - 306f - shift);
         _applyButton.Size = new float2(190f, 42f);
-        _doneButton.Position = new float2(left + 246f, top - 306f);
+        _doneButton.Position = new float2(left + 246f, top - 306f - shift);
         _doneButton.Size = new float2(190f, 42f);
-        _summary.Position = new float2(left + 24f, top - 372f);
+        _summary.Position = new float2(left + 24f, top - 372f - shift);
     }
 
     private void DrawWidgets()
@@ -206,6 +331,16 @@ public sealed class SettingsScreen
         _resolutionList.Draw(_ui);
         // (the vsync caption binds to _pendingVsync — no hand-refresh in the draw path)
         _vsyncButton.Draw(_ui);
+        if (_audioRows.Count > 0)
+        {
+            _audioHeading.Draw(_ui);
+            foreach (var row in _audioRows)
+            {
+                row.Label.Draw(_ui);
+                row.Slider.Draw(_ui);
+                row.MuteButton.Draw(_ui);
+            }
+        }
         _applyButton.Draw(_ui);
         _doneButton.Draw(_ui);
 

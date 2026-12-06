@@ -221,11 +221,11 @@ public abstract class Game : IDisposable
     {
         // Headless runs have no renderer: a no-op draw keeps the API uniform.
         if (_renderer is not { } renderer)
-            return new SettingsScreen(new UiContext(NullDraw.Instance), _title, _config);
+            return new SettingsScreen(new UiContext(NullDraw.Instance), _title, _config, audio: Audio);
 
         // Textures may not be created inside an open frame — this runs before any.
         _font ??= new FontAtlas(SystemFont.FindSystemFont() ?? string.Empty, 16);
-        return new SettingsScreen(new UiContext(renderer, _font), _title, _config, ApplySettings);
+        return new SettingsScreen(new UiContext(renderer, _font), _title, _config, ApplySettings, audio: Audio);
     }
 
     private void ApplySettings(GameConfig config)

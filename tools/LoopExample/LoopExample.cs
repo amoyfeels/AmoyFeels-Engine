@@ -15,7 +15,7 @@ public sealed class LoopExample : Game
     private string? _shotPath;
 
     public LoopExample()
-        : base("AmoyFeels Loop Example", 640, 360, resizable: true)
+        : base("AmoyFeels Loop Example", 800, 600, resizable: true)   // room for the settings panel
     {
     }
 
@@ -25,6 +25,16 @@ public sealed class LoopExample : Game
             $"initialized: {Config.Width}x{Config.Height} vsync={Config.Vsync}"));
 
         _shotPath = Environment.GetEnvironmentVariable("AMOYFEELS_SHOT");
+
+        // the mixer's player-facing rows — the game picks what the player tweaks
+        // (this is the whole audio-settings integration):
+        var music = Audio.CreateBus("music");
+        var sfx = Audio.CreateBus("sfx");
+        Audio.CreateBus("steps", sfx);   // in the tree, but not player-facing — stays hidden
+        music.Gain = 0.6f;
+        sfx.Gain = 0.8f;
+        Settings.ShowAudioBuses(music, sfx);
+
         if (Args.Contains("--settings-demo"))
             Settings.Toggle();   // the one-liner integration, live
     }
