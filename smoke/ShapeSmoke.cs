@@ -142,6 +142,73 @@ try
     CheckPixel(pxD, 48, 16, 0, 0, 0, 255, "outline centre hole is clear");
     CheckPixel(pxD, 48, 26, 0, 0, 0, 255, "outside the ring is clear");
 
+    // Phase 5 — fractional radii (E2 regression): the fan math must be exact at any
+    // positive radius. r=4.2 at world (16, 16) → screen (48, 16): the probe at dx=3 is
+    // covered (3.54 < 4.2), dx=6 is not (6.5 > 4.2), and NOTHING lands outside the disc
+    // (corner probes — screen-filling garbage was the fractional-radius failure mode).
+    var rtE = renderer.CreateRenderTarget(64, 64);
+    renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
+    renderer.BeginTarget(rtE, clearColor: new float4(0, 0, 0, 1));
+    renderer.Begin2D(camera);
+    shapes.Circle(new float2(16, 16), 4.2f, green);
+    shapes.Circle(new float2(0, 16), 2.75f, yellow);
+    shapes.Circle(new float2(-15.5f, 15.5f), 0.5f, blue);
+    renderer.End2D();
+    renderer.EndTarget();
+    renderer.EndFrame();
+
+    var pxE = renderer.Readback(rtE);
+    CheckPixel(pxE, 48, 16, 0, 255, 0, 255, "r=4.2 centre is lit");
+    CheckPixel(pxE, 51, 16, 0, 255, 0, 255, "r=4.2 covers dx=3 (3.54 < 4.2)");
+    CheckPixel(pxE, 54, 16, 0, 0, 0, 255, "r=4.2 stops before dx=6 (6.5 > 4.2)");
+    CheckPixel(pxE, 32, 16, 255, 255, 0, 255, "r=2.75 centre is lit");
+    CheckPixel(pxE, 35, 16, 0, 0, 0, 255, "r=2.75 stops before dx=3 (3.54 > 2.75)");
+    CheckPixel(pxE, 16, 16, 0, 0, 255, 255, "r=0.5 dot covers its centre pixel");
+    CheckPixel(pxE, 19, 16, 0, 0, 0, 255, "r=0.5 dot stops within 2px");
+    CheckPixel(pxE, 0, 0, 0, 0, 0, 255, "fractional discs are bounded (corner 0,0 clear)");
+    CheckPixel(pxE, 63, 0, 0, 0, 0, 255, "fractional discs are bounded (corner 63,0 clear)");
+    CheckPixel(pxE, 0, 63, 0, 0, 0, 255, "fractional discs are bounded (corner 0,63 clear)");
+    CheckPixel(pxE, 63, 63, 0, 0, 0, 255, "fractional discs are bounded (corner 63,63 clear)");
+
+    // Phase 6 — the P7 game repro: fractional radius WITH a high segment count (the
+    // call sites passed a layer in the segments slot). 650 segments must stay bounded.
+    var rtF = renderer.CreateRenderTarget(64, 64);
+    renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
+    renderer.BeginTarget(rtF, clearColor: new float4(0, 0, 0, 1));
+    renderer.Begin2D(camera);
+    shapes.Circle(new float2(16, 16), 4.2f, red, 650);
+    renderer.End2D();
+    renderer.EndTarget();
+    renderer.EndFrame();
+
+    var pxF = renderer.Readback(rtF);
+    CheckPixel(pxF, 48, 16, 255, 0, 0, 255, "r=4.2 segments=650 centre is lit");
+    CheckPixel(pxF, 54, 16, 0, 0, 0, 255, "r=4.2 segments=650 stops before dx=6");
+    CheckPixel(pxF, 0, 0, 0, 0, 0, 255, "segments=650 fan is bounded (corner 0,0 clear)");
+    CheckPixel(pxF, 63, 63, 0, 0, 0, 255, "segments=650 fan is bounded (corner 63,63 clear)");
+
+    // Phase 7 — validation: non-finite input is rejected loudly (NaN corners used to
+    // rasterize as screen-filling garbage).
+    static void ExpectCircleThrow(Action act, string what, ref int checks)
+    {
+        try
+        {
+            act();
+            throw new Exception($"CHECK FAILED: {what} — no exception thrown");
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            checks++;
+            Console.WriteLine($"  ok: {what}");
+        }
+    }
+
+    var nan = float.NaN;
+    ExpectCircleThrow(() => shapes.Circle(new float2(16, 16), nan, red), "NaN radius is rejected", ref checks);
+    ExpectCircleThrow(() => shapes.Circle(new float2(16, 16), float.PositiveInfinity, red), "infinite radius is rejected", ref checks);
+    ExpectCircleThrow(() => shapes.Circle(new float2(nan, 16), 4f, red), "NaN centre is rejected", ref checks);
+    ExpectCircleThrow(() => shapes.Circle(new float2(16, 16), -1f, red), "negative radius is rejected", ref checks);
+
     Console.WriteLine($"ShapeSmoke OK ({checks} checks)");
 }
 finally

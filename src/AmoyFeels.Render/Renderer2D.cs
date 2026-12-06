@@ -76,6 +76,16 @@ public sealed partial class Renderer
     private unsafe SpriteVertex* _spriteVertexPtr;
     private unsafe uint* _spriteIndexPtr;
 
+    // Per-frame write cursor (quads): every flush claims its OWN region of the batch
+    // buffers, because the GPU reads a recorded draw's vertex data at SUBMIT time — a
+    // later flush overwriting an earlier region clobbers earlier draws (multi-block
+    // frames and >MaxSpritesPerFlush batches both hit this). Reset each BeginFrame
+    // after the frame fence wait; growth retires the old buffers (see
+    // EnsureSpriteQuadCapacity) instead of rebinding recorded draws.
+    private int _spriteQuadCursor;
+    private int _spriteQuadCapacity;
+    private readonly List<(VkBuffer VertexBuffer, VmaAllocation VertexAllocation, VkBuffer IndexBuffer, VmaAllocation IndexAllocation)> _retiredSpriteBuffers = [];
+
     private readonly List<SpriteQueued> _sprites = [];
     private bool _spriteActive;
     private bool _spriteSkip;
@@ -272,6 +282,7 @@ public sealed partial class Renderer
                 out var indexInfo
             );
             _spriteIndexPtr = (uint*)indexInfo.PMappedData;
+            _spriteQuadCapacity = MaxSpritesPerFlush;
 
             if (Unsafe.SizeOf<SpriteVertex>() != SpriteVertexStride)
                 throw new InvalidOperationException("SpriteVertex layout changed; update the explicit vertex input descriptions.");
