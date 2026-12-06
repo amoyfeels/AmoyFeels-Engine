@@ -38,6 +38,15 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/$NAME-bin"
 chmod +x "$APP/Contents/MacOS/$NAME-bin"
+# Bring the publish output's siblings along: natives (OpenAL/FreeType/zlib/...) resolve
+# next to the binary and game assets ride the same folder (publish-matrix.sh stages both
+# beside it). Without this the bundle launches and dies on the first dlopen miss.
+srcdir="$(dirname "$BIN")"
+for f in "$srcdir"/*; do
+  base="$(basename "$f")"
+  [ "$base" = "$(basename "$BIN")" ] && continue
+  cp -R "$f" "$APP/Contents/MacOS/"
+done
 
 # Bundle the KosmicKrisp Vulkan runtime (Apple silicon + macOS 26+; MoltenVK is
 # deprecated by Khronos and is NOT bundled — see ARCHITECTURE.md 'Vulkan on
