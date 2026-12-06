@@ -140,13 +140,17 @@ public sealed partial class Renderer
         _readbackCapacity = byteCount;
     }
 
-    /// <summary>Copies the pooled readback bytes out as logically-ordered RGBA8 —
-    /// swizzled when the surface format stores B first (BGRA surfaces read back RGBA).</summary>
+    /// <summary>Copies the pooled readback bytes out as logically-ordered RGBA8 — swizzled
+    /// when the surface stores B first (BGRA surfaces read back RGBA, UNORM and sRGB alike).
+    /// CONTRACT: the bytes are what the surface STORES. On a UNORM surface (preferred at init)
+    /// that is exactly what the shaders wrote; on an sRGB fallback surface they are the
+    /// sRGB-encoded display values (decoding them would make screenshots lie about what is on
+    /// screen). Alpha of swapchain captures is pinned opaque by FinishCapture.</summary>
     private unsafe byte[] SwizzleReadback(VkFormat format, int byteCount)
     {
         var pixels = new byte[byteCount];
         var source = new ReadOnlySpan<byte>(_readbackPtr, byteCount);
-        if (format == VkFormat.B8G8R8A8UNorm)
+        if (format == VkFormat.B8G8R8A8UNorm || format == VkFormat.B8G8R8A8SRGB)
         {
             for (var i = 0; i < byteCount; i += 4)
             {

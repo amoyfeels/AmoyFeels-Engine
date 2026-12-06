@@ -129,3 +129,12 @@ backends are pending. **Read [PERMISSIONS.md](PERMISSIONS.md) before shipping on
 See also: [GETTING-STARTED.md](GETTING-STARTED.md) · [PERMISSIONS.md](PERMISSIONS.md) ·
 [LICENSING-AND-ATTRIBUTION.md](LICENSING-AND-ATTRIBUTION.md) ·
 [VERSIONING.md](VERSIONING.md)
+
+## macOS platform requirement (2026-12)
+
+AmoyFeels games on macOS require **Apple silicon (M-series) and macOS 26 or
+later**. Intel Macs and older macOS releases are unsupported: the bundled
+KosmicKrisp Vulkan driver is built on Apple's Metal 4 API. Windows and Linux
+have native Vulkan drivers and need nothing bundled. The KosmicKrisp runtime
+itself ships with every SDK install, `.app` bundle and the `AmoyFeels.VulkanMac`
+NuGet package — players never install a graphics SDK.

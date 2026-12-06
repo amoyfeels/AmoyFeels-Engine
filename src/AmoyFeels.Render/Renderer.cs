@@ -127,6 +127,11 @@ public sealed partial class Renderer : IDisposable
 
     internal VkFormat ColorFormat => _colorFormat;
 
+    /// <summary>The swapchain surface format chosen at init (B8G8R8A8_UNORM is preferred —
+    /// see the init notes). Capture/readback semantics depend on it (RendererCapture), and
+    /// the smokes assert it so the preference cannot silently regress.</summary>
+    public VkFormat SurfaceFormat => _surfaceFormat.Format;
+
     internal int SwapchainImageCount => _swapchainImages.Length;
 
     public unsafe Renderer(GlfwWindow window)
@@ -163,17 +168,27 @@ public sealed partial class Renderer : IDisposable
             throw new InvalidOperationException("Failed to create a Vulkan surface for the window");
         _surface = new VkSurfaceKHR((nint)surfaceHandle);
 
-        // One queue draws and presents: pick the first device with a family that does both.
+        // One queue draws and presents. Among capable devices prefer the CONFORMANT one: a
+        // device advertising VK_KHR_portability_subset is a translation layer (MoltenVK-class),
+        // and a conformant driver (KosmicKrisp) must outrank it — with both ICDs registered the
+        // enumeration order must never decide. Ties break on discrete GPU, then order.
         PhysicalDevice? chosen = null;
         var family = -1;
+        var bestScore = int.MinValue;
         foreach (var candidate in _instance.PhysicalDevices)
         {
             var families = new VkQueueFamilyProperties[candidate.GetQueueFamilyProperties_Count()];
             candidate.GetQueueFamilyProperties_Write(families);
-            for (var i = 0; i < families.Length && chosen is null; i++)
+            for (var i = 0; i < families.Length; i++)
             {
                 if ((families[i].QueueFlags & VkQueueFlags.GraphicsBit) != 0 && candidate.GetSurfaceSupportKHR(i, _surface))
-                    (chosen, family) = (candidate, i);
+                {
+                    var score = 0;
+                    if (!candidate.SupportsExtension(VK.KHR_PORTABILITY_SUBSET_EXTENSION_NAME)) score += 2;
+                    if (candidate.GetProperties().DeviceType == VkPhysicalDeviceType.DiscreteGpu) score += 1;
+                    if (score > bestScore) (chosen, family, bestScore) = (candidate, i, score);
+                    break; // first capable queue family per device
+                }
             }
         }
 
@@ -216,11 +231,22 @@ public sealed partial class Renderer : IDisposable
             }
         );
 
-        // Surface format is chosen once; swapchain rebuilds keep it.
+        // Surface format is chosen once; swapchain rebuilds keep it. Prefer B8G8R8A8_UNORM
+        // outright: an sRGB surface hardware-encodes every shader write, so exact-value
+        // readback and capture semantics silently change per driver (KosmicKrisp lists _SRGB
+        // first — the old blind formats[0] pick made captures R/B-swapped AND gamma-encoded).
         Span<VkSurfaceFormatKHR> surfaceFormats =
             stackalloc VkSurfaceFormatKHR[_physicalDevice.GetSurfaceFormatsKHR_Count(_surface)];
         _physicalDevice.GetSurfaceFormatsKHR_Write(_surface, surfaceFormats);
         _surfaceFormat = surfaceFormats[0];
+        for (var i = 0; i < surfaceFormats.Length; i++)
+        {
+            if (surfaceFormats[i].Format == VkFormat.B8G8R8A8UNorm)
+            {
+                _surfaceFormat = surfaceFormats[i];
+                break;
+            }
+        }
         _colorFormat = _surfaceFormat.Format;
 
         CreateSwapchainResources(VkPresentModeKHR.FifoKHR);

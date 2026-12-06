@@ -41,6 +41,16 @@ cp installer/starter/AmoyFeelsStarter.csproj installer/starter/Program.cs \
 sed "s/__VERSION__/$VERSION/g" installer/starter/AmoyFeelsStarter.csproj > "$DEST/sdk/starter/.csproj.tmp"
 mv "$DEST/sdk/starter/.csproj.tmp" "$DEST/sdk/starter/AmoyFeelsStarter.csproj"
 
+# (b2) bundled macOS Vulkan runtime (KosmicKrisp + loader, raw copy; the
+#      AmoyFeels.VulkanMac nupkg in feed/ is the NuGet route). The .pkg is the
+#      only installer that needs it — .msi/.deb/.rpm install on OSes with
+#      native Vulkan and bundle NOTHING Vulkan-related.
+if [ -d native/vulkan-osx-arm64 ]; then
+  mkdir -p "$DEST/sdk/vulkan-runtime"
+  cp -R native/vulkan-osx-arm64/. "$DEST/sdk/vulkan-runtime/"
+  echo "staged vulkan runtime: $(ls "$DEST/sdk/vulkan-runtime" | wc -l | tr -d ' ') entries"
+fi
+
 # (c) offline docs — _site when built, else build it, else markdown fallback
 if [ ! -f _site/index.html ]; then
   (cd docfx && dotnet tool restore > /dev/null 2>&1 && dotnet tool run docfx > /dev/null 2>&1) \

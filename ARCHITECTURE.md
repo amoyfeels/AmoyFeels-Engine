@@ -138,6 +138,42 @@ the main thread exactly like the in-game console's (the marshal in `AmoyFeels.Ga
    fix and matters as soon as humans/agents parse those strings (see also the
    milestone-2 culture-sensitive parser note).
 
+## Vulkan on macOS
+
+**Official Mac requirement: Apple silicon, macOS 26 or later.** Intel Macs and
+macOS releases older than 26 are NOT supported (the driver is built on Metal 4
+and exists only for Apple silicon).
+
+- **KosmicKrisp only (2026-12 decision).** Khronos deprecated MoltenVK on
+  2026-11-25 when LunarG's KosmicKrisp reached full Vulkan 1.4 conformance
+  (Mesa-based, MIT). We bundle KosmicKrisp + the Vulkan loader (Apache-2.0) in
+  `native/vulkan-osx-arm64/`. No MoltenVK is bundled, scripted, or tested; a
+  system loader that happens to find something else is user-land, not support.
+- **How the driver is found** — `build/vk-driver.sh` (sourced by
+  `with-vulkan.sh` / `with-natives.sh`): bundled repo runtime → scoped installs
+  (`~/Tools/kosmickrisp`, `~/VulkanSDK/*`) → system loader. `AMOYFEELS_VK_DRIVER=<icd.json>`
+  overrides the choice; `=system` opts out. The runtime's lib dir is placed
+  FIRST on the loader path so the bundled `libvulkan.1.dylib` wins the
+  `dlopen`, and `VK_DRIVER_FILES`/`VK_ICD_FILENAMES` pin the ICD manifest.
+  Missing runtime → a clear warning ("install the LunarG SDK") and the run
+  proceeds (and fails with that reason).
+- **Shipping** — the same runtime travels three ways: the `AmoyFeels.VulkanMac`
+  NuGet runtime package (`runtimes/osx-arm64/native/` + licenses), macOS `.app`
+  bundles (`Contents/Resources/vulkan-runtime/` + a launcher that pins
+  `VK_DRIVER_FILES`; an added rpath covers dylib lookup when hardened-runtime
+  signing strips `DYLD_*`), and the macOS `.pkg` (`sdk/vulkan-runtime/` + the
+  nupkg in `feed/`). Windows and Linux have native Vulkan — their installers
+  bundle nothing Vulkan-related.
+- **Renderer-side hardening** — the surface format prefers `B8G8R8A8_UNORM`
+  (an sRGB surface gamma-encodes every write and breaks exact-value readback —
+  the `formats[0]` pitfall KosmicKrisp exposed), and the device pick prefers
+  conformant (non-portability) devices, then discrete GPUs.
+- **Licensing** — `NOTICE.txt` + `LICENSES/` (Apache-2.0 loader, MIT Mesa/KosmicKrisp)
+  ship with every copy of the runtime, per the Apache-2.0 NOTICE requirement.
+- **Regenerating BRUTAL bindings caveat** — the Vulkan SDK planned for
+  mid-December 2026 removes `VK_KHR_portability_subset` from the headers: pin
+  pre-December headers or drop the portability usages when regenerating.
+
 ## Verification
 
 - Smokes per area (`smoke/`), headless where possible; input/UI/save/time/
