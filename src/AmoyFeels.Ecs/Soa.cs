@@ -87,6 +87,40 @@ public ref struct SoaQuery<T1, T2>
     /// <summary>Struct enumerator — zero allocation.</summary>
     public Enumerator GetEnumerator() => new(_world.Groups, _key1, _key2);
 
+    /// <summary>
+    /// DATA-PARALLEL SoA sweep: field spans are chunked across <paramref name="jobs"/>'
+    /// workers and joined before returning (the loop-attachment law). THE KERNEL
+    /// CONTRACT (see <see cref="SoaKernel"/>): rows are independent — write only your
+    /// own rows and the result is bit-identical to the sequential loop. Small groups
+    /// and single-worker pools run inline. Do NOT add/remove components mid-sweep.
+    /// DEBUG HAZARD: writing outside your spans races the other chunks — a kernel bug,
+    /// not an engine one.
+    /// </summary>
+    public void Parallel(JobSystem jobs, SoaKernel kernel, int minChunkRows = 4096)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        ArgumentNullException.ThrowIfNull(kernel);
+
+        foreach (var group in _world.Groups)
+        {
+            if (!World.ContainsBoth(group, _key1, _key2))
+                continue;
+
+            var n = group.Count;
+            if (n == 0)
+                continue;
+
+            var first = (SoaColumn<T1>)group.Columns[_key1]!;
+            var second = (SoaColumn<T2>)group.Columns[_key2]!;
+            var entities = group.Entities;
+            ParallelSweep.Run(jobs, n, minChunkRows, (s, e) => kernel(
+                new SoaSpans(new ReadOnlySpan<Entity>(entities, s, e - s),
+                    new Span<float>(first.X, s, e - s), new Span<float>(first.Y, s, e - s)),
+                new SoaSpans(new ReadOnlySpan<Entity>(entities, s, e - s),
+                    new Span<float>(second.X, s, e - s), new Span<float>(second.Y, s, e - s))));
+        }
+    }
+
     /// <summary>The per-group enumerator (used by <c>foreach</c>).</summary>
     public ref struct Enumerator
     {

@@ -62,6 +62,38 @@ public ref struct QuerySpans<T1, T2>
     /// <summary>Struct enumerator — zero allocation.</summary>
     public Enumerator GetEnumerator() => new(_world.Groups, _key1, _key2);
 
+    /// <summary>
+    /// DATA-PARALLEL sweep of every qualifying group: rows are split into chunks and
+    /// run across <paramref name="jobs"/>' workers, joined before returning (the
+    /// loop-attachment law). THE KERNEL CONTRACT (see <see cref="SpanKernel{T1, T2}"/>):
+    /// rows are independent — write only your own rows and the result is
+    /// bit-identical to the sequential <c>foreach</c>, whatever the chunking.
+    /// Groups sweep one after another (each parallel inside); small groups and
+    /// single-worker pools run inline. Do NOT add/remove components during the sweep.
+    /// DEBUG HAZARD: a kernel that writes outside its spans races the other chunks —
+    /// that is a game bug, not an engine one; keep kernels local.
+    /// </summary>
+    public void Parallel(JobSystem jobs, SpanKernel<T1, T2> kernel, int minChunkRows = 4096)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        ArgumentNullException.ThrowIfNull(kernel);
+
+        foreach (var group in _world.Groups)
+        {
+            if (!World.ContainsBoth(group, _key1, _key2))
+                continue;
+
+            var n = group.Count;
+            if (n == 0)
+                continue;
+
+            var first = ((GroupColumn<T1>)group.Columns[_key1]!).Items;
+            var second = ((GroupColumn<T2>)group.Columns[_key2]!).Items;
+            ParallelSweep.Run(jobs, n, minChunkRows,
+                (s, e) => kernel(new Span<T1>(first, s, e - s), new Span<T2>(second, s, e - s)));
+        }
+    }
+
     /// <summary>The per-group enumerator (used by <c>foreach</c>).</summary>
     public ref struct Enumerator
     {

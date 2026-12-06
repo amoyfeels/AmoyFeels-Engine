@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../AmoyFeels.Core/AmoyFeels.Core.csproj" />
+    <ProjectReference Include="../AmoyFeels.Jobs/AmoyFeels.Jobs.csproj" />
   </ItemGroup>
 
 </Project>

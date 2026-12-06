@@ -27,6 +27,7 @@
  */
 #:project ../src/AmoyFeels.Hosting/AmoyFeels.Hosting.csproj
 #:project ../src/AmoyFeels.Ecs/AmoyFeels.Ecs.csproj
+#:project ../src/AmoyFeels.Jobs/AmoyFeels.Jobs.csproj
 
 using System.Diagnostics;
 using System.Globalization;
@@ -326,6 +327,132 @@ for (var li = 0; li < ladder.Length; li++)
     rows.Add(("E SoA", n, setupE, msE, msE > 0 ? 1000.0 / msE : 0, msE > 0 ? n * 1000.0 / msE : 0));
     var msE2 = gameE2.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
     rows.Add(("E2 SIMD", n, setupE2, msE2, msE2 > 0 ? 1000.0 / msE2 : 0, msE2 > 0 ? n * 1000.0 / msE2 : 0));
+
+    // ---------- Model P1: data-parallel SoA SIMD (chunks across Jobs workers) ----------
+    using var jobs = new JobSystem();
+    var swP1 = Stopwatch.StartNew();
+    var worldP1 = new World();
+    worldP1.UseSoa<SoaPos>(p => p.X, p => p.Y, (x, y) => new SoaPos { X = x, Y = y });
+    worldP1.UseSoa<SoaVel>(v => v.X, v => v.Y, (x, y) => new SoaVel { X = x, Y = y });
+    var entitiesP1 = new Entity[n];
+    worldP1.CreateBulk(n, entitiesP1);
+    worldP1.AddBulk(new ReadOnlySpan<Entity>(entitiesP1), soaPosBulk);
+    worldP1.AddBulk(new ReadOnlySpan<Entity>(entitiesP1), soaVelBulk);
+    swP1.Stop();
+    var setupP1 = swP1.Elapsed.TotalMilliseconds;
+
+    long visitsP1 = 0;
+    var gameP1 = new BenchGame("BenchSoaPar", () =>
+    {
+        var lanes = Vector<float>.Count;
+        var vdt = new Vector<float>(Dt);
+        worldP1.QuerySoa<SoaPos, SoaVel>().Parallel(jobs, (first, second) =>
+        {
+            var px = first.X;
+            var py = first.Y;
+            var vx = second.X;
+            var vy = second.Y;
+            var i = 0;
+            for (; i + lanes <= px.Length; i += lanes)
+            {
+                var p = new Vector<float>(px.Slice(i, lanes)) + new Vector<float>(vx.Slice(i, lanes)) * vdt;
+                p.CopyTo(px.Slice(i, lanes));
+                var q = new Vector<float>(py.Slice(i, lanes)) + new Vector<float>(vy.Slice(i, lanes)) * vdt;
+                q.CopyTo(py.Slice(i, lanes));
+            }
+
+            for (; i < px.Length; i++)
+            {
+                px[i] += vx[i] * Dt;
+                py[i] += vy[i] * Dt;
+            }
+
+            Interlocked.Add(ref visitsP1, px.Length);
+        });
+    });
+    gameP1.RunFrames(Frames, Dt);
+    Require(gameP1.Ticks == Frames, $"data-parallel SIMD {n:N0}: ran exactly {Frames} Update frames");
+    Require(visitsP1 == framesTimesN,
+        $"data-parallel SIMD {n:N0}: visited {framesTimesN:N0} chunk rows ({n:N0} x {Frames}, Interlocked count)");
+    foreach (var s in samples)
+    {
+        worldE2.TryGet<SoaPos>(entitiesE2[s], out var a);
+        worldP1.TryGet<SoaPos>(entitiesP1[s], out var b);
+        var rel = Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) / Math.Max(1.0f, Math.Max(MathF.Abs(a.X), MathF.Abs(a.Y)));
+        Require(rel < 1e-5,
+            $"sample {s:N0}: parallel SIMD == sequential SIMD within 1e-5 (chunking cannot change row math; rel {rel:e2})");
+    }
+
+    // ---------- Model P2: parallel system batches (4 independent systems) ----------
+    // Two IDENTICAL world sets (same seeds): the sequential scheduler drives set A,
+    // the parallel scheduler drives set B — determinism asserts they land
+    // bit-identical, which proves batch interleaving cannot change results for
+    // row-independent systems.
+    var swP2 = Stopwatch.StartNew();
+    var worldsSeq = new World[4];
+    var worldsPar = new World[4];
+    var entsSeq = new Entity[4][];
+    var entsPar = new Entity[4][];
+    var systemsSeq = new SoaPairSystem[4];
+    var systemsPar = new SoaPairSystem[4];
+    for (var s = 0; s < 4; s++)
+    {
+        worldsSeq[s] = new World();
+        worldsPar[s] = new World();
+        foreach (var w in new[] { worldsSeq[s], worldsPar[s] })
+        {
+            w.UseSoa<SoaPos>(p => p.X, p => p.Y, (x, y) => new SoaPos { X = x, Y = y });
+            w.UseSoa<SoaVel>(v => v.X, v => v.Y, (x, y) => new SoaVel { X = x, Y = y });
+        }
+
+        entsSeq[s] = new Entity[n];
+        entsPar[s] = new Entity[n];
+        worldsSeq[s].CreateBulk(n, entsSeq[s]);
+        worldsSeq[s].AddBulk(new ReadOnlySpan<Entity>(entsSeq[s]), soaPosBulk);
+        worldsSeq[s].AddBulk(new ReadOnlySpan<Entity>(entsSeq[s]), soaVelBulk);
+        worldsPar[s].CreateBulk(n, entsPar[s]);
+        worldsPar[s].AddBulk(new ReadOnlySpan<Entity>(entsPar[s]), soaPosBulk);
+        worldsPar[s].AddBulk(new ReadOnlySpan<Entity>(entsPar[s]), soaVelBulk);
+        systemsSeq[s] = new SoaPairSystem(worldsSeq[s], Dt);
+        systemsPar[s] = new SoaPairSystem(worldsPar[s], Dt);
+    }
+
+    swP2.Stop();
+    var setupP2 = swP2.Elapsed.TotalMilliseconds;
+    var schedSeq = new SystemScheduler();
+    var schedPar = new SystemScheduler(jobs);
+    for (var s = 0; s < 4; s++)
+    {
+        schedSeq.Add(systemsSeq[s]);
+        schedPar.Add(systemsPar[s], parallel: true);
+    }
+
+    var tinfo = new TimeInfo { Delta = Dt, Total = 0, Frame = 0 };
+    var gameP2Seq = new BenchGame("BenchSysSeq", () => schedSeq.Update(worldsSeq[0], tinfo));
+    gameP2Seq.RunFrames(Frames, Dt);
+    var gameP2Par = new BenchGame("BenchSysPar", () => schedPar.Update(worldsPar[0], tinfo));
+    gameP2Par.RunFrames(Frames, Dt);
+    Require(systemsSeq.All(x => x.Visits == framesTimesN) && systemsPar.All(x => x.Visits == framesTimesN),
+        $"system batches {n:N0}: all 8 system runs visited {framesTimesN:N0} rows (batch completion)");
+    var p2SampleOk = true;
+    for (var s = 0; s < 4; s++)
+        foreach (var k in samples)
+        {
+            worldsSeq[s].TryGet<SoaPos>(entsSeq[s][k], out var a);
+            worldsPar[s].TryGet<SoaPos>(entsPar[s][k], out var b);
+            if (a.X != b.X || a.Y != b.Y)
+                p2SampleOk = false;
+        }
+
+    Require(p2SampleOk,
+        $"system batches {n:N0}: parallel batches land BIT-IDENTICAL positions to sequential (row-independent law)");
+
+    var msP1 = gameP1.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
+    rows.Add(("P1 parSIMD", n, setupP1, msP1, msP1 > 0 ? 1000.0 / msP1 : 0, msP1 > 0 ? n * 1000.0 / msP1 : 0));
+    var msP2Seq = gameP2Seq.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
+    rows.Add(("P2 seq4", n, setupP2, msP2Seq, msP2Seq > 0 ? 1000.0 / msP2Seq : 0, msP2Seq > 0 ? 4 * n * 1000.0 / msP2Seq : 0));
+    var msP2Par = gameP2Par.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
+    rows.Add(("P2 par4", n, setupP2, msP2Par, msP2Par > 0 ? 1000.0 / msP2Par : 0, msP2Par > 0 ? 4 * n * 1000.0 / msP2Par : 0));
 }
 
 // ---- determinism: the smallest N twice, positions must be identical -------
@@ -489,7 +616,7 @@ foreach (var n in ladder)
     var a = rows.First(r => r.Model == "A plain" && r.N == n);
     var d = rows.First(r => r.Model == "D aligned" && r.N == n);
     var ratio = d.UpdatesPerSec / a.UpdatesPerSec;
-    Console.WriteLine(Inv($"  {n,8:N0}:  D/A = {ratio:F2}  {(ratio >= 1.0 ? "WIN" : $"SHORTFALL x{1.0 / ratio:F2}")}"));
+    Console.WriteLine(Inv($"  {n,8:N0}:  D/A = {ratio:F2}  {(ratio >= 1.0 ? "WIN" : Inv($"SHORTFALL x{1.0 / ratio:F2}"))}"));
 }
 
 Console.WriteLine();
@@ -503,7 +630,27 @@ foreach (var n in ladder)
     var ed = e.UpdatesPerSec / d.UpdatesPerSec;
     var ea = e.UpdatesPerSec / a.UpdatesPerSec;
     var e2a = e2.UpdatesPerSec / a.UpdatesPerSec;
-    Console.WriteLine(Inv($"  {n,8:N0}:  E/D = {ed:F2} {(ed >= 1.0 ? "WIN" : $"x{1.0 / ed:F2} behind")} | E/A = {ea:F2} {(ea >= 1.0 ? "WIN" : $"x{1.0 / ea:F2} behind")} | E2/A = {e2a:F2} {(e2a >= 1.0 ? "WIN" : $"x{1.0 / e2a:F2} behind")}"));
+    Console.WriteLine(Inv($"  {n,8:N0}:  E/D = {ed:F2} {(ed >= 1.0 ? "WIN" : Inv($"x{1.0 / ed:F2} behind"))} | E/A = {ea:F2} {(ea >= 1.0 ? "WIN" : Inv($"x{1.0 / ea:F2} behind"))} | E2/A = {e2a:F2} {(e2a >= 1.0 ? "WIN" : Inv($"x{1.0 / e2a:F2} behind"))}"));
+}
+
+Console.WriteLine();
+Console.WriteLine("verdict — P1 parallel SIMD vs E2 sequential SIMD (the multicore row):");
+foreach (var n in ladder)
+{
+    var e2r = rows.First(r => r.Model == "E2 SIMD" && r.N == n);
+    var p1 = rows.First(r => r.Model == "P1 parSIMD" && r.N == n);
+    var ratio = p1.UpdatesPerSec / e2r.UpdatesPerSec;
+    Console.WriteLine(Inv($"  {n,8:N0}:  P1/E2 = {ratio:F2}  {(ratio >= 1.0 ? "WIN" : Inv($"SHORTFALL x{1.0 / ratio:F2}"))}"));
+}
+
+Console.WriteLine();
+Console.WriteLine("verdict — P2 parallel system batches vs sequential (4 independent systems):");
+foreach (var n in ladder)
+{
+    var seq = rows.First(r => r.Model == "P2 seq4" && r.N == n);
+    var par = rows.First(r => r.Model == "P2 par4" && r.N == n);
+    var ratio = par.UpdatesPerSec / seq.UpdatesPerSec;
+    Console.WriteLine(Inv($"  {n,8:N0}:  P2par/P2seq = {ratio:F2}  {(ratio >= 1.0 ? "WIN" : Inv($"SHORTFALL x{1.0 / ratio:F2}"))}"));
 }
 
 Console.WriteLine();
@@ -552,6 +699,31 @@ sealed class MoveSystem(float dt, int capacity) : ISystem
         }
 
         Visits += count;
+    }
+}
+
+// Model P2: one independent system = one SoA pair sweep over its own world
+// (disjoint data by construction — the parallel-batch contract at its simplest).
+sealed class SoaPairSystem(World world, float dt) : ISystem
+{
+    public long Visits;
+
+    public void Update(World w, in TimeInfo time)
+    {
+        foreach (var g in world.QuerySoa<SoaPos, SoaVel>())
+        {
+            var px = g.First.X;
+            var py = g.First.Y;
+            var vx = g.Second.X;
+            var vy = g.Second.Y;
+            for (var i = 0; i < px.Length; i++)
+            {
+                px[i] += vx[i] * dt;
+                py[i] += vy[i] * dt;
+            }
+
+            Visits += px.Length;
+        }
     }
 }
 
