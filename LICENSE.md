@@ -32,7 +32,7 @@ There is **no fee and no paid tier** to use the Engine.
 The Engine places **no obligations on your Outputs**. You own them entirely:
 sell them, license them, keep them closed — your choice. The only obligations
 on an Output are those of third-party components the Engine itself passes
-through (see THIRD-PARTY.md and the customer licensing guide — for example the
+through (see THIRD-PARTY.md and the licensing guide — for example the
 BRUTAL framework's attribution requirements, which only that project's owner
 may waive).
 

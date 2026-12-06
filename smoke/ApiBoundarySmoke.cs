@@ -1,9 +1,9 @@
 /*
  * ApiBoundarySmoke
  *
- * THE BOUNDARY, ENFORCED (docs/customer/NO-BRUTAL.md, level 2): reflects the
+ * THE BOUNDARY, ENFORCED (docs/guides/NO-BRUTAL.md, level 2): reflects the
  * PUBLIC surface of every AmoyFeels.* assembly and fails if any parameter,
- * return, field or property type lives in a Brutal.* assembly. Customer code
+ * return, field or property type lives in a Brutal.* assembly. Game code
  * must never be forced to name Brutal — the vocabulary is AmoyFeels's alone.
  *
  * ENGINE PLUMBING EXCEPTION: the implicit/explicit conversion operators on the

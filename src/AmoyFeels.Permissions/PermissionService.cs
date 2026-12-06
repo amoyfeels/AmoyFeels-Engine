@@ -5,7 +5,7 @@ namespace AmoyFeels;
 /// <summary>
 /// Detects and requests OS permissions for a game.
 /// <para>
-/// <b>Customer checklist (macOS) — read before shipping:</b>
+/// <b>Game checklist (macOS) — read before shipping:</b>
 /// </para>
 /// <list type="bullet">
 /// <item>

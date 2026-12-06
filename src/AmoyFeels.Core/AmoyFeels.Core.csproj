@@ -25,7 +25,7 @@
 
   <ItemGroup>
     <!-- ENGINE PLUMBING: Render/Input unwrap AppWindow.Native at the GLFW seam.
-         Customers never see the GLFW type (boundary law). -->
+         Game code never sees the GLFW type (boundary law). -->
     <InternalsVisibleTo Include="AmoyFeels.Render" />
     <InternalsVisibleTo Include="AmoyFeels.Input" />
     <InternalsVisibleTo Include="AmoyFeels.Hosting" />

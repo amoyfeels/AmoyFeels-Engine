@@ -1,5 +1,5 @@
 /*
- * LoopExampleGame — the customer experience, end to end.
+ * LoopExampleGame — the game-author experience, end to end.
  *
  * A game is a class: derive, override the verbs, run it. This example drives
  * three headless frames so it can live in the smoke set; the real entry point
@@ -10,7 +10,7 @@
 
 using AmoyFeels;
 
-// The customer's whole entry point (generated in a real project):
+// The game's whole entry point (generated in a real project):
 //   return Game.Run<LoopExampleGame>(args);
 // Here we run three headless frames to prove the experience, then exit.
 var game = new LoopExampleGame();

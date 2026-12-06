@@ -88,7 +88,7 @@ static unsafe void RunChecks()
     Check(BuiltInMaterials.PaletteSwapFragmentGlsl.IndexOf("params[4]"u8) >= 0,
         "palette fragment declares the MaterialParams push block");
 
-    // ---- 3. Bad GLSL fails loudly with the compiler's own message (customer DX).
+    // ---- 3. Bad GLSL fails loudly with the compiler's own message (developer DX).
     var threw = false;
     var message = "";
     try

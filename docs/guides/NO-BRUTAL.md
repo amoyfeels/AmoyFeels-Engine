@@ -1,6 +1,6 @@
 # No Brutal — the boundary law
 
-Customer code never names **Brutal** (the low-level framework under the engine).
+Your game's code never names **Brutal** (the low-level framework under the engine).
 The vocabulary is AmoyFeels's alone:
 
 ```csharp
@@ -10,7 +10,7 @@ using AmoyFeels.Render;
 // ... and never `using Brutal...` — it fails to compile.
 ```
 
-Architecture: **Customer ↔ AmoyFeels ← Brutal.** Brutal is engine plumbing —
+Architecture: **Your game ↔ AmoyFeels ← Brutal.** Brutal is engine plumbing —
 the engine compiles against it; games speak AmoyFeels types (and `Key`,
 `MouseButton`, `PixelFormat`, `PresentMode`-class enums where the raw framework
 types used to leak).
@@ -34,7 +34,7 @@ an assembly that never reaches them — level 3). `ApiBoundarySmoke` exempts and
 ## Notes for engine developers
 
 - The GLFW seam (`AppWindow.Native`) is `internal`; engine assemblies unwrap it
-  via `InternalsVisibleTo`. Customers use `RequestClose()`, `SetVisible()`,
+  via `InternalsVisibleTo`. Games use `RequestClose()`, `SetVisible()`,
   `FramebufferSize`.
 - `KeyMap` (Core, internal) converts `Key` ↔ `GlfwKey` at the seam.
 - Raw byte casts of math types remain valid: `AmoyFeels.Numerics` layouts mirror

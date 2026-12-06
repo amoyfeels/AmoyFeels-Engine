@@ -58,7 +58,7 @@ pins **exact upstream versions** per engine release:
 
 - Every release gets a `CHANGELOG.md` entry: Added / Changed / Deprecated / Fixed /
   Removed, plus the pinned `Ahwoo.Brutal.*` versions.
-- Customer-visible behaviour changes are called out explicitly, even when the API
+- Developer-visible behaviour changes are called out explicitly, even when the API
   surface is unchanged.
 
 ## Support window
