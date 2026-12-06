@@ -470,30 +470,33 @@ public sealed partial class Renderer : IDisposable
         if (_swapchainDirty || framebuffer.X != _extent.Width || framebuffer.Y != _extent.Height)
             RecreateSwapchain();
 
-        // Acquire BEFORE waiting on the frame fence: if acquire fails even after a rebuild,
-        // an already-reset fence would deadlock the next WaitForFence. ErrorOutOfDateKHR
-        // THROWS from the binding; SuboptimalKHR is returned and just marks a rebuild.
+        // The acquire semaphore is reused, so the previous submission's wait on it
+        // must finish before another acquire can signal it. The fence is reset only
+        // after a successful acquire: a failed acquire must not strand it unsignaled.
+        _device.WaitForFence(_frameFence, -1);
+        DestroyRetiredMaterials();
         try
         {
-            if (_device.AcquireNextImageKHR(_swapchain, -1, _imageAvailable, VkFence.NullHandle, out _imageIndex)
-                == VkResult.SuboptimalKHR)
-                _swapchainDirty = true;
-        }
-        catch
-        {
-            RecreateSwapchain();
             try
             {
-                _device.AcquireNextImageKHR(_swapchain, -1, _imageAvailable, VkFence.NullHandle, out _imageIndex);
+                if (_device.AcquireNextImageKHR(_swapchain, -1, _imageAvailable, VkFence.NullHandle, out _imageIndex)
+                    == VkResult.SuboptimalKHR)
+                    _swapchainDirty = true;
             }
             catch
             {
-                _frameOpen = false;
-                throw;
+                // Out-of-date acquire: rebuild and retry once. Any second failure is
+                // surfaced with _frameOpen restored, never converted into a fence deadlock.
+                RecreateSwapchain();
+                _device.AcquireNextImageKHR(_swapchain, -1, _imageAvailable, VkFence.NullHandle, out _imageIndex);
             }
         }
+        catch
+        {
+            _frameOpen = false;
+            throw;
+        }
 
-        _device.WaitForFence(_frameFence, -1);
         _device.ResetFences([_frameFence]);
         ResetSpriteBatchFrame();
 

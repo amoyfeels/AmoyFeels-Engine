@@ -38,6 +38,7 @@ public sealed partial class Renderer
 
     private VkPipelineLayout _materialPipelineLayout;
     private readonly List<Material2D> _materials = [];
+    private readonly List<Material2D> _retiredMaterials = [];
     private bool _materialReady;
 
     /// <summary>
@@ -107,14 +108,22 @@ public sealed partial class Renderer
         return material;
     }
 
-    /// <summary>Destroys a disposed material's pipeline. Called by <see cref="Material2D.Dispose"/>.</summary>
+    /// <summary>Defers a disposed material's pipeline until the previous frame fence
+    /// has signaled. This also covers disposal while the current frame is recording.</summary>
     internal void DestroyMaterial(Material2D material)
     {
-        // Destroyed exactly once: Material2D.Dispose is idempotent and removes the
-        // material from _materials, and DisposeMaterialSupport sweeps what remains.
         _materials.Remove(material);
         if (_materialReady && !_disposed)
+            _retiredMaterials.Add(material);
+    }
+
+    /// <summary>Called from BeginFrame after the previous frame fence. At that point
+    /// every recorded command that could reference a retired pipeline has completed.</summary>
+    private void DestroyRetiredMaterials()
+    {
+        foreach (var material in _retiredMaterials)
             _device.DestroyPipeline(material.Pipeline, null);
+        _retiredMaterials.Clear();
     }
 
     /// <summary>Creates the two-texture material pipeline layout. Called from Init2DSupport.</summary>
@@ -155,6 +164,7 @@ public sealed partial class Renderer
         foreach (var material in _materials)
             _device.DestroyPipeline(material.Pipeline, null);
         _materials.Clear();
+        DestroyRetiredMaterials();
 
         _device.DestroyPipelineLayout(_materialPipelineLayout, null);
     }

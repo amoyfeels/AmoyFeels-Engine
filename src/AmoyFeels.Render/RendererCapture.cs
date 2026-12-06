@@ -40,6 +40,12 @@ public sealed partial class Renderer
         if (!_frameOpen) throw new InvalidOperationException("CaptureFrame must be called between BeginFrame and EndFrame.");
         if (_targetOpen is not null) throw new InvalidOperationException("CaptureFrame cannot run inside BeginTarget/EndTarget; call EndTarget first.");
         if (_frameSkipped) throw new InvalidOperationException("CaptureFrame on a skipped frame (the window is minimized).");
+        if (!_swapchainCaptureSupported)
+        {
+            throw new NotSupportedException(
+                "This surface does not support transfer reads from swapchain images. " +
+                "Render into a RenderTarget2D and use Readback or SaveTargetPng instead.");
+        }
 
         // Close the swapchain block, copy the image out, reopen the block — EndFrame's
         // overlay pass and present transition then find it exactly as EndTarget leaves it.
@@ -123,7 +129,12 @@ public sealed partial class Renderer
             return;
 
         if (_readbackCapacity > 0)
+        {
+            // A previous frame's capture may still be copying into the old buffer.
+            // Never free it until that submission has completed.
+            _device.WaitIdle();
             _allocator.DestroyBuffer(_readbackBuffer, _readbackAllocation);
+        }
         _allocator.CreateBuffer(
             new VkBufferCreateInfo { Size = new ByteSize64((ulong)byteCount), Usage = VkBufferUsageFlags.TransferDstBit },
             new VmaAllocationCreateInfo

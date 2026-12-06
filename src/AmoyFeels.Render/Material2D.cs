@@ -99,7 +99,8 @@ public sealed class Material2D : IDisposable
         return renderer.CreateMaterialFromSpirv(fragmentSpirv, blend, usesSecondTexture);
     }
 
-    /// <summary>Destroys the material's pipeline. Safe to call twice.</summary>
+    /// <summary>Releases the material. Its pipeline is destroyed after any recorded GPU work
+    /// that could reference it has completed. Safe to call twice, including inside a frame.</summary>
     public void Dispose()
     {
         if (_disposed)

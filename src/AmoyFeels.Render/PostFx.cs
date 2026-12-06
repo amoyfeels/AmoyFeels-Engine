@@ -233,22 +233,39 @@ public sealed class PostFx : IDisposable
 
     private void CreateTargets(int width, int height)
     {
-        Width = width;
-        Height = height;
-        _scene = _renderer.CreateRenderTarget(width, height);
-        _ping0 = _renderer.CreateRenderTarget(width, height);
-        _ping1 = _renderer.CreateRenderTarget(width, height);
+        RenderTarget2D? scene = null;
+        RenderTarget2D? ping0 = null;
+        RenderTarget2D? ping1 = null;
+        try
+        {
+            scene = _renderer.CreateRenderTarget(width, height);
+            ping0 = _renderer.CreateRenderTarget(width, height);
+            ping1 = _renderer.CreateRenderTarget(width, height);
+            (_scene, _ping0, _ping1) = (scene, ping0, ping1);
+            Width = width;
+            Height = height;
+        }
+        catch
+        {
+            if (scene is not null) _renderer.DestroyRenderTarget(scene);
+            if (ping0 is not null) _renderer.DestroyRenderTarget(ping0);
+            if (ping1 is not null) _renderer.DestroyRenderTarget(ping1);
+            throw;
+        }
     }
 
     private void DestroyTargets()
     {
-        if (_scene is null)
-            return;
-        _renderer.DestroyRenderTarget(_scene);
-        _renderer.DestroyRenderTarget(_ping0);
-        _renderer.DestroyRenderTarget(_ping1);
+        // Clear first: every target is optional after a partial creation failure,
+        // and a second Dispose must never revisit an already-destroyed target.
+        var scene = _scene;
+        var ping0 = _ping0;
+        var ping1 = _ping1;
         _scene = null!;
         _ping0 = null!;
         _ping1 = null!;
+        if (scene is not null) _renderer.DestroyRenderTarget(scene);
+        if (ping0 is not null) _renderer.DestroyRenderTarget(ping0);
+        if (ping1 is not null) _renderer.DestroyRenderTarget(ping1);
     }
 }

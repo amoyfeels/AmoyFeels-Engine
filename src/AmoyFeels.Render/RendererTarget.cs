@@ -146,17 +146,29 @@ public sealed partial class Renderer
         );
 
         // Sampling sets: the 3D path set plus every (filter, wrap) 2D set — a target samples
-        // like any texture (the post-FX chain reads through these).
-        target.Set = AllocateTextureSet(target, _textureSampler);
-        for (var i = 0; i < target.Sets2D.Length; i++)
-            target.Sets2D[i] = AllocateTextureSet(target, _texture2DSamplers[i]);
+        // like any texture (the post-FX chain reads through these). If allocation fails partway,
+        // release both the sets already allocated and the images created above.
+        try
+        {
+            target.Set = AllocateTextureSet(target, _textureSampler);
+            for (var i = 0; i < target.Sets2D.Length; i++)
+                target.Sets2D[i] = AllocateTextureSet(target, _texture2DSamplers[i]);
+        }
+        catch
+        {
+            FreeTextureDescriptors(target);
+            _allocator.DestroyImage(target.DepthImage, target.DepthAllocation);
+            _device.DestroyImageView(target.DepthView, null);
+            _allocator.DestroyImage(target.Image, target.Allocation);
+            _device.DestroyImageView(target.View, null);
+            throw;
+        }
 
         _textures.Add(target);
         return target;
     }
 
-    /// <summary>
-    /// Destroys one render target early (the post-FX chain does this on resize). Outside
+    /// <summary>Destroys one render target early (the post-FX chain does this on resize). Outside
     /// an open frame only; the renderer's own disposal covers whatever is left.
     /// </summary>
     internal void DestroyRenderTarget(RenderTarget2D target)
@@ -165,11 +177,31 @@ public sealed partial class Renderer
         ArgumentNullException.ThrowIfNull(target);
         if (!_textures.Remove(target))
             return;
+
+        // Recorded work may still reference both the sets and their images.
         _device.WaitIdle();
+        FreeTextureDescriptors(target);
         _allocator.DestroyImage(target.DepthImage, target.DepthAllocation);
         _device.DestroyImageView(target.DepthView, null);
         _allocator.DestroyImage(target.Image, target.Allocation);
         _device.DestroyImageView(target.View, null);
+    }
+
+    private void FreeTextureDescriptors(Texture2D texture)
+    {
+        if (!texture.Set.IsNull())
+        {
+            _device.FreeDescriptorSet(_texturePool, texture.Set);
+            texture.Set = default;
+        }
+
+        for (var i = 0; i < texture.Sets2D.Length; i++)
+        {
+            if (texture.Sets2D[i].IsNull())
+                continue;
+            _device.FreeDescriptorSet(_texturePool, texture.Sets2D[i]);
+            texture.Sets2D[i] = default;
+        }
     }
 
     /// <summary>

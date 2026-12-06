@@ -17,6 +17,12 @@ namespace AmoyFeels;
 /// </summary>
 public sealed partial class Renderer
 {
+    private bool _swapchainCaptureSupported;
+
+    /// <summary>True when the surface supports reading swapchain images. When false,
+    /// capture through a <see cref="RenderTarget2D"/> and <see cref="Readback"/> instead.</summary>
+    public bool CanCaptureFrame => _swapchainCaptureSupported;
+
     private void CreateSwapchainResources(VkPresentModeKHR presentMode)
     {
         unsafe
@@ -43,6 +49,10 @@ public sealed partial class Renderer
             ];
             var compositeAlpha = alphaModes.First(mode => (capabilities.SupportedCompositeAlpha & mode) != 0);
 
+            var captureUsage = (capabilities.SupportedUsageFlags & VkImageUsageFlags.TransferSrcBit) != 0
+                ? VkImageUsageFlags.TransferSrcBit
+                : VkImageUsageFlags.None;
+            _swapchainCaptureSupported = captureUsage != 0;
             _swapchain = _device.CreateSwapchainKHR(
                 new VkSwapchainCreateInfoKHR
                 {
@@ -52,7 +62,7 @@ public sealed partial class Renderer
                     ImageColorSpace = _surfaceFormat.ColorSpace,
                     ImageExtent = extent,
                     ImageArrayLayers = 1,
-                    ImageUsage = VkImageUsageFlags.ColorAttachmentBit,
+                    ImageUsage = VkImageUsageFlags.ColorAttachmentBit | captureUsage,
                     ImageSharingMode = VkSharingMode.Exclusive,
                     PreTransform = capabilities.CurrentTransform,
                     CompositeAlpha = compositeAlpha,
