@@ -215,6 +215,134 @@ static Vel V(int id) => new() { X = id };
     Check(Run().SequenceEqual(Run()), "identical operations yield identical sequences");
 }
 
+// ---- 8) ALIGNED span path: mixed groups, row pairing by construction ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[60];
+    w.CreateBulk(60, buf);
+    var both = 0;
+    for (var i = 0; i < 60; i++)
+    {
+        switch (i % 4)
+        {
+            case 0: w.Add(buf[i], P(buf[i].Id)); w.Add(buf[i], V(buf[i].Id)); both++; break;   // {Pos,Vel}
+            case 1: w.Add(buf[i], P(buf[i].Id)); w.Add(buf[i], V(buf[i].Id)); w.Add(buf[i], new Tag { X = buf[i].Id }); both++; break; // {Pos,Vel,Tag}
+            case 2: w.Add(buf[i], P(buf[i].Id)); break;   // {Pos}
+            default: w.Add(buf[i], V(buf[i].Id)); break;  // {Vel}
+        }
+    }
+
+    var seen = 0;
+    var identity = true;
+    foreach (var spans in w.QuerySpans<Pos, Vel>())
+    {
+        var entities = spans.Entities;
+        var first = spans.First;
+        var second = spans.Second;
+        for (var i = 0; i < first.Length; i++)
+        {
+            seen++;
+            identity &= entities[i].Id == first[i].X && entities[i].Id == second[i].X;
+        }
+    }
+
+    Check(seen == both, $"span query covers exactly the both-holders ({seen} == {both}, mixed groups)");
+    Check(identity, "span pairs: row i of First/Second always one entity (aligned by construction)");
+}
+
+// ---- 9) group migration mid-iteration: pairing survives entity movement ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[90];
+    w.CreateBulk(90, buf);
+    for (var i = 0; i < 90; i++)
+    {
+        w.Add(buf[i], P(buf[i].Id));
+        w.Add(buf[i], V(buf[i].Id));
+    }
+
+    var seen = 0;
+    var identity = true;
+    foreach (var pair in w.Query<Pos, Vel>())
+    {
+        seen++;
+        identity &= pair.First.X == pair.Entity.Id && pair.Second.X == pair.Entity.Id;
+        if (seen == 2)
+        {
+            // migrate three entities to {Pos,Vel,Tag} mid-walk (they leave the group
+            // and may reappear in the new one — the documented visit wobble)
+            w.Add(buf[10], new Tag { X = buf[10].Id });
+            w.Add(buf[50], new Tag { X = buf[50].Id });
+            w.Add(buf[89], new Tag { X = buf[89].Id });
+        }
+    }
+
+    Check(identity, "migration mid-iteration: every visited pair still single-entity");
+    Check(seen is >= 87 and <= 93, $"migration mid-iteration: visit wobble in its documented range ({seen})");
+
+    var after = 0;
+    foreach (var _ in w.Query<Pos, Vel>())
+        after++;
+    Check(after == 90, $"post-migration re-query is exact ({after} == 90 — Tag is an extra, both keys remain)");
+}
+
+// ---- 10) removal mid-iteration on the SPAN path: lockstep keeps rows paired ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[40];
+    w.CreateBulk(40, buf);
+    for (var i = 0; i < 40; i++)
+    {
+        w.Add(buf[i], P(buf[i].Id));
+        w.Add(buf[i], V(buf[i].Id));
+    }
+
+    var seen = 0;
+    var identity = true;
+    foreach (var spans in w.QuerySpans<Pos, Vel>())
+    {
+        var entities = spans.Entities;
+        var first = spans.First;
+        var second = spans.Second;
+        for (var i = 0; i < first.Length; i++)
+        {
+            seen++;
+            identity &= entities[i].Id == first[i].X && entities[i].Id == second[i].X;
+            if (seen == 5)
+                w.Remove<Vel>(buf[30]); // carve mid-walk: migrates out, swap-remove in lockstep
+        }
+    }
+
+    Check(identity,
+        "removal mid-span-walk: rows stay paired (swap-remove moves BOTH columns together)");
+    Check(seen is >= 38 and <= 40, $"removal mid-span-walk: sane visit count ({seen})");
+}
+
+// ---- 11) span writes are live: Get<T> sees them ----
+{
+    var w = new World();
+    Span<Entity> buf = stackalloc Entity[12];
+    w.CreateBulk(12, buf);
+    for (var i = 0; i < 12; i++)
+    {
+        w.Add(buf[i], P(buf[i].Id));
+        w.Add(buf[i], V(buf[i].Id));
+    }
+
+    foreach (var spans in w.QuerySpans<Pos, Vel>())
+    {
+        var first = spans.First;
+        var second = spans.Second;
+        for (var i = 0; i < first.Length; i++)
+            first[i].X += second[i].X; // P.X = 2*id
+    }
+
+    var live = true;
+    for (var i = 0; i < 12; i++)
+        live &= w.Get<Pos>(buf[i]).X == buf[i].Id * 2f;
+    Check(live, "span writes reach the world (Get<T> sees 2*id)");
+}
+
 if (failures > 0)
 {
     Console.WriteLine($"EcsQuerySmoke FAIL ({failures} checks)");
@@ -226,3 +354,4 @@ Console.WriteLine("EcsQuerySmoke OK");
 // ---- type declarations (file-based top-level programs: types go last) ----
 struct Pos { public float X; }
 struct Vel { public float X; }
+struct Tag { public float X; }

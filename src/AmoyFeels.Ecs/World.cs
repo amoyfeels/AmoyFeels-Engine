@@ -4,22 +4,50 @@ namespace AmoyFeels;
 /// Entity/component storage. Reflection-free (NativeAOT-safe): component stores are
 /// keyed by static generic type ids and created purely through generic instantiation.
 /// Entity ids are never recycled within a world's lifetime.
+///
+/// Storage model: entities sharing one component-set signature live in one
+/// <see cref="Group" /> whose columns keep LOCKSTEP dense order — the alignment
+/// invariant behind the span queries. Adding or removing any component migrates the
+/// entity between groups (its values are copied across). The per-entity surface
+/// (<see cref="Get{T}" /> and friends) routes through the group maps with O(1) array
+/// reads — no hashing anywhere on the hot path.
 /// </summary>
 public sealed class World
 {
-    // stores indexed by ComponentTypeId<T>.Id — an O(1) array read on every hot-path
-    // call (a Dictionary lookup hashed once per Get/Add/Set; at millions of calls per
-    // frame that hash WAS the ECS's cost). Sparse type ids keep the array tiny.
-    private IComponentStore?[] _stores = new IComponentStore?[16];
+    // per-entity maps: _groupOf[id] = the group holding the entity, _row[id] = its
+    // dense row + 1 (0 = absent). Array reads only — the O(1) hot path.
+    private Group?[] _groupOf = new Group?[64];
+    private int[] _row = new int[64];
     private bool[] _alive = new bool[64];
     private int _nextEntityId = 1;
+
+    // every signature that exists, in creation order; the empty signature group
+    // holds fresh entities until their first component arrives.
+    private readonly List<Group> _groups = new();
+    private readonly Group _empty;
+
+    /// <summary>Largest component-type key seen + 1 — sizes group column maps.</summary>
+    private int _keyCap = 16;
+
+    public World()
+    {
+        _empty = new Group([], _keyCap);
+        _groups.Add(_empty);
+    }
 
     public Entity Create()
     {
         var id = _nextEntityId++;
         if (id >= _alive.Length)
+        {
             Array.Resize(ref _alive, _alive.Length * 2);
+            Array.Resize(ref _groupOf, _groupOf.Length * 2);
+            Array.Resize(ref _row, _row.Length * 2);
+        }
+
         _alive[id] = true;
+        _groupOf[id] = _empty;
+        _row[id] = _empty.AddRow(new Entity(id)) + 1;
         return new Entity(id);
     }
 
@@ -29,8 +57,17 @@ public sealed class World
         if (!IsAlive(entity))
             return;
 
-        foreach (var store in _stores)
-            store?.RemoveEntity(entity.Id);
+        var row = _row[entity.Id] - 1;
+        var group = _groupOf[entity.Id];
+        if (group is not null)
+        {
+            var moved = group.SwapRemove(row);
+            if (moved.Id > 0)
+                _row[moved.Id] = row + 1;
+        }
+
+        _groupOf[entity.Id] = null;
+        _row[entity.Id] = 0;
         _alive[entity.Id] = false;
     }
 
@@ -39,36 +76,68 @@ public sealed class World
     public void Add<T>(Entity entity, T value) where T : struct
     {
         RequireAlive(entity);
-        Store<T>().Add(entity.Id, value);
+        var key = KeyOf<T>();
+        var group = GroupOf(entity.Id);
+        var row = _row[entity.Id] - 1;
+
+        if (group.Columns[key] is GroupColumn<T> column)
+        {
+            column.Items[row] = value; // Set semantics: overwrite in place
+            return;
+        }
+
+        // signature grows: migrate the row into the wider group
+        var target = FindOrCreateGroup(group, key, add: true);
+        EnsureColumn<T>(target, key); // before AddRow: the row machinery clears/ensures it
+        var newRow = target.AddRow(entity);
+        CopyRow(group, row, target, newRow, skipKey: -1);
+        ((GroupColumn<T>)target.Columns[key]!).Items[newRow] = value;
+        FinishMigration(entity.Id, group, row, target, newRow);
     }
 
     /// <summary>Ref to the live component. Throws if the entity lacks the component.</summary>
     public ref T Get<T>(Entity entity) where T : struct
     {
         RequireAlive(entity);
-        return ref Store<T>().GetRef(entity.Id);
+        var group = GroupOf(entity.Id);
+        var key = KeyOf<T>();
+        if (group.Columns[key] is not GroupColumn<T> column)
+            throw new InvalidOperationException("Entity does not have this component.");
+        return ref column.Items[_row[entity.Id] - 1];
     }
 
     public bool TryGet<T>(Entity entity, out T value) where T : struct
     {
         value = default;
-        return IsAlive(entity) && Store<T>().TryGet(entity.Id, out value);
+        if (!IsAlive(entity))
+            return false;
+        if (GroupOf(entity.Id).Columns[KeyOf<T>()] is not GroupColumn<T> column)
+            return false;
+        value = column.Items[_row[entity.Id] - 1];
+        return true;
     }
 
     /// <summary>Adds the component, or overwrites it if present.</summary>
-    public void Set<T>(Entity entity, T value) where T : struct
-    {
-        RequireAlive(entity);
-        Store<T>().Add(entity.Id, value);
-    }
+    public void Set<T>(Entity entity, T value) where T : struct => Add(entity, value);
 
     public bool Has<T>(Entity entity) where T : struct
-        => IsAlive(entity) && Store<T>().Has(entity.Id);
+        => IsAlive(entity) && GroupOf(entity.Id).HasKey(KeyOf<T>());
 
     public void Remove<T>(Entity entity) where T : struct
     {
-        if (IsAlive(entity))
-            Store<T>().Remove(entity.Id);
+        if (!IsAlive(entity))
+            return;
+
+        var key = KeyOf<T>();
+        var group = GroupOf(entity.Id);
+        if (!group.HasKey(key))
+            return;
+
+        var row = _row[entity.Id] - 1;
+        var target = FindOrCreateGroup(group, key, add: false);
+        var newRow = target.AddRow(entity);
+        CopyRow(group, row, target, newRow, skipKey: key);
+        FinishMigration(entity.Id, group, row, target, newRow);
     }
 
     /// <summary>
@@ -77,13 +146,25 @@ public sealed class World
     /// written via <paramref name="count" />. Span-based so queries never allocate.
     /// </summary>
     public void Query<T>(Span<Entity> results, out int count) where T : struct
-        => Store<T>().Query(results, out count);
+    {
+        var key = KeyOf<T>();
+        count = 0;
+        for (var g = 0; g < _groups.Count && count < results.Length; g++)
+        {
+            var group = _groups[g];
+            if (!group.HasKey(key))
+                continue;
+            var n = group.Count;
+            for (var row = 0; row < n && count < results.Length; row++)
+                results[count++] = group.Entities[row];
+        }
+    }
 
     /// <summary>
     /// Pair query: every entity holding BOTH <typeparamref name="T1"/> and
-    /// <typeparamref name="T2"/>, as live component pairs. Zero allocation; drives off
-    /// the smaller store and sparse-probes the other (correct under removals — see
-    /// <see cref="QueryPairs{T1, T2}"/>).
+    /// <typeparamref name="T2"/>, as live component pairs. Zero allocation. Within
+    /// each group the two columns are row-aligned by construction (lockstep dense
+    /// order), so pairs can never be mis-paired — see <see cref="QueryPairs{T1, T2}" />.
     /// <code>
     /// foreach (var pair in world.Query&lt;Position, Velocity&gt;())
     ///     pair.First.X += pair.Second.X * dt;
@@ -92,7 +173,29 @@ public sealed class World
     public QueryPairs<T1, T2> Query<T1, T2>()
         where T1 : struct
         where T2 : struct
-        => new(Store<T1>(), Store<T2>());
+        => new(this, KeyOf<T1>(), KeyOf<T2>());
+
+    /// <summary>
+    /// Span query: the hot-loop shape — every group holding BOTH components, as
+    /// aligned row pairs of contiguous arrays. One linear sweep per group, no
+    /// per-entity lookups.
+    /// <code>
+    /// foreach (var spans in world.QuerySpans&lt;Position, Velocity&gt;())
+    /// {
+    ///     var pos = spans.First;
+    ///     var vel = spans.Second;
+    ///     for (var i = 0; i &lt; pos.Length; i++)
+    ///         pos[i].X += vel[i].X * dt;
+    /// }
+    /// </code>
+    /// The spans borrow world memory: do NOT add/remove components during the loop
+    /// (re-query afterwards instead). Row pairing stays correct even then, but the
+    /// visited set may wobble.
+    /// </summary>
+    public QuerySpans<T1, T2> QuerySpans<T1, T2>()
+        where T1 : struct
+        where T2 : struct
+        => new(this, KeyOf<T1>(), KeyOf<T2>());
 
     /// <summary>
     /// Creates <paramref name="count"/> entities in one call and writes them into
@@ -116,26 +219,101 @@ public sealed class World
     /// </summary>
     public void AddBulk<T>(ReadOnlySpan<Entity> entities, ReadOnlySpan<T> values) where T : struct
     {
-        var store = Store<T>();
         for (var i = 0; i < entities.Length; i++)
+            Add(entities[i], i < values.Length ? values[i] : default);
+    }
+
+    // ---- internals for the query enumerators (QueryPairs.cs / QuerySpans.cs) ----
+
+    /// <summary>The group registry, in creation order (never shrinks).</summary>
+    internal List<Group> Groups => _groups;
+
+    /// <summary>Both keys must be members of the group's signature.</summary>
+    internal static bool ContainsBoth(Group group, int key1, int key2)
+        => group.HasKey(key1) && group.HasKey(key2);
+
+    // ---- routing helpers ----
+
+    private int KeyOf<T>() where T : struct
+    {
+        var key = ComponentTypeId<T>.Id;
+        if (key >= _keyCap)
+            _keyCap = key + 1;
+        return key;
+    }
+
+    private Group GroupOf(int entityId) => _groupOf[entityId]!;
+
+    private void EnsureColumn<T>(Group group, int key) where T : struct
+    {
+        if (group.Columns[key] is null)
+            group.Columns[key] = new GroupColumn<T>();
+    }
+
+    /// <summary>
+    /// Finds (or creates) the group whose signature is the old one with
+    /// <paramref name="key"/> added or removed. Column slots are cloned empty from
+    /// the source group so migration has somewhere to copy into.
+    /// </summary>
+    private Group FindOrCreateGroup(Group source, int key, bool add)
+    {
+        var signature = new int[source.Keys.Length + (add ? 1 : -1)];
+        var at = 0;
+        for (var i = 0; i < source.Keys.Length; i++)
         {
-            RequireAlive(entities[i]);
-            store.Add(entities[i].Id, i < values.Length ? values[i] : default);
+            if (!add && source.Keys[i] == key)
+                continue;
+            signature[at++] = source.Keys[i];
+        }
+
+        if (add)
+        {
+            // insert sorted to keep signatures canonical
+            var insert = 0;
+            while (insert < at && signature[insert] < key)
+                insert++;
+            for (var j = at; j > insert; j--)
+                signature[j] = signature[j - 1];
+            signature[insert] = key;
+            at++;
+        }
+
+        for (var g = 0; g < _groups.Count; g++)
+        {
+            if (_groups[g].Matches(signature))
+                return _groups[g];
+        }
+
+        var created = new Group(signature, Math.Max(_keyCap, key + 1));
+        for (var i = 0; i < source.Columns.Length; i++)
+        {
+            if (source.Columns[i] is { } column && Array.IndexOf(signature, i) >= 0)
+                created.Columns[i] = column.CloneEmpty();
+        }
+
+        // note: a key being ADDED has no source column to clone — the generic caller
+        // (World.Add<T>) creates it via EnsureColumn<T> before the first row lands.
+        _groups.Add(created);
+        return created;
+    }
+
+    private static void CopyRow(Group source, int sourceRow, Group target, int targetRow, int skipKey)
+    {
+        for (var k = 0; k < source.Columns.Length; k++)
+        {
+            if (k == skipKey || source.Columns[k] is not { } column)
+                continue;
+            target.Columns[k]?.CopyFrom(column, sourceRow, targetRow);
         }
     }
 
-    private ComponentStore<T> Store<T>() where T : struct
+    private void FinishMigration(int entityId, Group source, int row, Group target, int newRow)
     {
-        var key = ComponentTypeId<T>.Id;
-        if (key >= _stores.Length)
-            Array.Resize(ref _stores, Math.Max(key + 1, _stores.Length * 2));
-        if (_stores[key] is not ComponentStore<T> store)
-        {
-            store = new ComponentStore<T>();
-            _stores[key] = store;
-        }
-
-        return store;
+        var moved = source.SwapRemove(row);
+        if (moved.Id > 0)
+            _row[moved.Id] = row + 1;
+        _groupOf[entityId] = target;
+        _row[entityId] = newRow + 1;
     }
 
     private void RequireAlive(Entity entity)
@@ -143,4 +321,24 @@ public sealed class World
         if (!IsAlive(entity))
             throw new InvalidOperationException($"Entity {entity.Id} is not alive in this world.");
     }
+}
+
+/// <summary>
+/// Reflection-free component type key: one static generic field per component type,
+/// so groups can be keyed without typeof/GetTypes/Activator (NativeAOT-safe).
+/// </summary>
+internal static class ComponentTypeId<T> where T : struct
+{
+    internal static readonly int Id = ComponentTypeIdCounter.Next();
+}
+
+/// <summary>
+/// Global counter behind per-type ids. Lives on a non-generic class so every
+/// <see cref="ComponentTypeId{T}" /> instantiation draws from the same sequence.
+/// </summary>
+internal static class ComponentTypeIdCounter
+{
+    private static int s_next;
+
+    internal static int Next() => Interlocked.Increment(ref s_next);
 }

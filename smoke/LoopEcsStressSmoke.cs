@@ -156,6 +156,38 @@ for (var li = 0; li < ladder.Length; li++)
     Require(visitsC == framesTimesN,
         $"ECS query {n:N0}: visited {framesTimesN:N0} entity-updates ({n:N0} x {Frames})");
 
+    // ---------- Model D: aligned spans (archetype columns — true span pairs) ----------
+    GC.Collect();
+    var swD = Stopwatch.StartNew();
+    var worldD = new World();
+    var entitiesD = new Entity[n];
+    worldD.CreateBulk(n, entitiesD);
+    worldD.AddBulk(new ReadOnlySpan<Entity>(entitiesD), posBulk);
+    worldD.AddBulk(new ReadOnlySpan<Entity>(entitiesD), velBulk);
+    swD.Stop();
+    var setupD = swD.Elapsed.TotalMilliseconds;
+
+    long visitsD = 0;
+    var gameD = new BenchGame("BenchAligned", () =>
+    {
+        foreach (var spans in worldD.QuerySpans<Pos, Vel>())
+        {
+            var pos = spans.First;
+            var vel = spans.Second;
+            for (var i = 0; i < pos.Length; i++)
+            {
+                pos[i].X += vel[i].X * Dt;
+                pos[i].Y += vel[i].Y * Dt;
+            }
+
+            visitsD += pos.Length;
+        }
+    });
+    gameD.RunFrames(Frames, Dt);
+    Require(gameD.Ticks == Frames, $"aligned spans {n:N0}: ran exactly {Frames} Update frames");
+    Require(visitsD == framesTimesN,
+        $"aligned spans {n:N0}: visited {framesTimesN:N0} entity-updates ({n:N0} x {Frames})");
+
     // ---------- correctness: identical math, identical results ----------
     var samples = n >= 3 ? new[] { 0, n / 2, n - 1 } : new[] { 0 };
     double worstRel = 0;
@@ -171,6 +203,9 @@ for (var li = 0; li < ladder.Length; li++)
         ref var pc = ref worldC.Get<Pos>(entitiesC[s]);
         Require(pa.X == pc.X && pa.Y == pc.Y,
             $"sample {s:N0}: plain and ECS-query final positions are bit-identical ({pa.X}, {pa.Y})");
+        ref var pd = ref worldD.Get<Pos>(entitiesD[s]);
+        Require(pa.X == pd.X && pa.Y == pd.Y,
+            $"sample {s:N0}: plain and aligned final positions are bit-identical ({pa.X}, {pa.Y})");
         var rel = Math.Max(Math.Abs(pa.X - ex), Math.Abs(pa.Y - ey))
                 / Math.Max(1.0f, Math.Max(MathF.Abs(ex), MathF.Abs(ey)));
         worstRel = Math.Max(worstRel, rel);
@@ -184,6 +219,8 @@ for (var li = 0; li < ladder.Length; li++)
     rows.Add(("B ECS", n, setupB, msB, msB > 0 ? 1000.0 / msB : 0, msB > 0 ? n * 1000.0 / msB : 0));
     var msC = gameC.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
     rows.Add(("C Query", n, setupC, msC, msC > 0 ? 1000.0 / msC : 0, msC > 0 ? n * 1000.0 / msC : 0));
+    var msD = gameD.ModelNanos * 1000.0 / Stopwatch.Frequency / Frames;
+    rows.Add(("D aligned", n, setupD, msD, msD > 0 ? 1000.0 / msD : 0, msD > 0 ? n * 1000.0 / msD : 0));
 }
 
 // ---- determinism: the smallest N twice, positions must be identical -------
@@ -243,6 +280,44 @@ for (var li = 0; li < ladder.Length; li++)
     Require(q1 == q2, $"determinism: two ECS-query runs at {n:N0} land the last entity at the exact same float pair");
     Require(q1 == p1, $"determinism: ECS-query and plain land the same final position ({q1.X}, {q1.Y})");
 
+    var a1 = RunAligned(n, Dt);
+    var a2 = RunAligned(n, Dt);
+    Require(a1 == a2, $"determinism: two aligned runs at {n:N0} land the last entity at the exact same float pair");
+    Require(a1 == p1, $"determinism: aligned spans and plain land the same final position ({a1.X}, {a1.Y})");
+
+    static (float X, float Y) RunAligned(int n, float dt)
+    {
+        var world = new World();
+        var es = new Entity[n];
+        world.CreateBulk(n, es);
+        var ps = new Pos[n];
+        var vs = new Vel[n];
+        for (var i = 0; i < n; i++)
+        {
+            ps[i] = new Pos { X = Px(i), Y = Py(i) };
+            vs[i] = new Vel { X = Vx(i), Y = Vy(i) };
+        }
+
+        world.AddBulk(new ReadOnlySpan<Entity>(es), ps);
+        world.AddBulk(new ReadOnlySpan<Entity>(es), vs);
+        var game = new BenchGame("BenchAlignedDet", () =>
+        {
+            foreach (var spans in world.QuerySpans<Pos, Vel>())
+            {
+                var pos = spans.First;
+                var vel = spans.Second;
+                for (var i = 0; i < pos.Length; i++)
+                {
+                    pos[i].X += vel[i].X * dt;
+                    pos[i].Y += vel[i].Y * dt;
+                }
+            }
+        });
+        game.RunFrames(Frames, dt);
+        var p = world.Get<Pos>(es[n - 1]);
+        return (p.X, p.Y);
+    }
+
     static (float X, float Y) RunQuery(int n, float dt)
     {
         var world = new World();
@@ -275,7 +350,7 @@ for (var li = 0; li < ladder.Length; li++)
 // ---- the scorecard --------------------------------------------------------
 
 Console.WriteLine();
-Console.WriteLine("=== SCORECARD: plain (A) vs ECS Get (B) vs ECS Query (C) — model tick only, 60 frames ===");
+Console.WriteLine("=== SCORECARD: plain (A) vs ECS Get (B) vs ECS Query (C) vs ECS aligned (D) — model tick only, 60 frames ===");
 Console.WriteLine(Inv($"{"model",-8} {"entities",10} {"setup ms",10} {"ms/frame",10} {"FPS",10} {"updates/s",14}"));
 foreach (var r in rows)
     Console.WriteLine(Inv($"{r.Model,-8} {r.N,10:N0} {r.SetupMs,10:F2} {r.MsPerFrame,10:F3} {r.Fps,10:F0} {r.UpdatesPerSec,14:N0}"));
@@ -295,11 +370,21 @@ static (int N60, int N120) Sustained(
 }
 
 Console.WriteLine();
-foreach (var model in new[] { "A plain", "B ECS", "C Query" })
+foreach (var model in new[] { "A plain", "B ECS", "C Query", "D aligned" })
 {
     var (n60, n120) = Sustained(rows, model);
     var peak = rows.Where(r => r.Model == model).Max(r => r.UpdatesPerSec);
     Console.WriteLine(Inv($"{model,-8} sustains  60 fps up to {n60,8:N0} entities | 120 fps up to {n120,8:N0} | peak {peak:N0} entity-updates/s"));
+}
+
+Console.WriteLine();
+Console.WriteLine("verdict — D aligned vs A plain (entity-updates/s):");
+foreach (var n in ladder)
+{
+    var a = rows.First(r => r.Model == "A plain" && r.N == n);
+    var d = rows.First(r => r.Model == "D aligned" && r.N == n);
+    var ratio = d.UpdatesPerSec / a.UpdatesPerSec;
+    Console.WriteLine(Inv($"  {n,8:N0}:  D/A = {ratio:F2}  {(ratio >= 1.0 ? "WIN" : $"SHORTFALL x{1.0 / ratio:F2}")}"));
 }
 
 Console.WriteLine();

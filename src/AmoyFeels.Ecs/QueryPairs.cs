@@ -35,86 +35,75 @@ public ref struct QueryPair<T1, T2>
 ///     pair.First.X += pair.Second.X * dt;
 /// </code>
 ///
-/// How it stays correct: component stores are sparse sets whose dense orders DIVERGE
-/// after removals (swap-remove), so this query drives off the SMALLER store's dense
-/// list and finds the other component by O(1) sparse-array probe. Entities are never
-/// mis-paired — unlike a span-by-span join, which would silently mix entity parts.
-/// Iteration order is unspecified. Adding/removing components during enumeration is
-/// allowed but the visit set may wobble (a swapped-in entity can be seen twice or
-/// skipped); the PAIRING stays correct either way.
+/// How it stays correct: entities live in signature groups whose columns share one
+/// dense row order (the lockstep invariant — see <see cref="Group"/>), so within a
+/// group the two components are row-aligned BY CONSTRUCTION. No probing, no
+/// mis-pairing — the old sparse-set span-by-span trap cannot occur here. Iteration
+/// order is unspecified (group creation order, then rows). Adding/removing
+/// components during enumeration is allowed but the visit set may wobble (a
+/// swapped-in entity can be seen twice or skipped); the PAIRING stays correct
+/// either way. For the allocation-free span-sweep shape see
+/// <see cref="World.QuerySpans{T1, T2}"/>.
 /// </summary>
 public ref struct QueryPairs<T1, T2>
     where T1 : struct
     where T2 : struct
 {
-    private readonly ComponentStore<T1> _store1;
-    private readonly ComponentStore<T2> _store2;
-    private readonly bool _firstDrives;
+    private readonly World _world;
+    private readonly int _key1;
+    private readonly int _key2;
 
-    internal QueryPairs(ComponentStore<T1> store1, ComponentStore<T2> store2)
+    internal QueryPairs(World world, int key1, int key2)
     {
-        _store1 = store1;
-        _store2 = store2;
-        // the smaller dense list drives: fewer sparse probes overall
-        _firstDrives = store1.Count <= store2.Count;
+        _world = world;
+        _key1 = key1;
+        _key2 = key2;
     }
 
     /// <summary>Struct enumerator — zero allocation, no boxing.</summary>
-    public Enumerator GetEnumerator() => new(_store1, _store2, _firstDrives);
+    public Enumerator GetEnumerator() => new(_world.Groups, _key1, _key2);
 
     /// <summary>The per-entity enumerator (used by <c>foreach</c>).</summary>
     public ref struct Enumerator
     {
-        private readonly ComponentStore<T1> _store1;
-        private readonly ComponentStore<T2> _store2;
-        private readonly bool _firstDrives;
-        private readonly int _driverCount;
-        private int _index;
+        private readonly List<Group> _groups;
+        private readonly int _key1;
+        private readonly int _key2;
+        private int _groupIndex;
+        private int _row;
         private QueryPair<T1, T2> _current;
 
-        internal Enumerator(ComponentStore<T1> store1, ComponentStore<T2> store2, bool firstDrives)
+        internal Enumerator(List<Group> groups, int key1, int key2)
         {
-            _store1 = store1;
-            _store2 = store2;
-            _firstDrives = firstDrives;
-            // snapshot the driver length: a removal during enumeration shrinks the
-            // store, and the snapshot keeps MoveNext inside the original bounds
-            _driverCount = firstDrives ? store1.Count : store2.Count;
-            _index = 0;
+            _groups = groups;
+            _key1 = key1;
+            _key2 = key2;
+            _groupIndex = 0;
+            _row = 0;
             _current = default;
         }
 
         /// <summary>Advances to the next entity holding both components.</summary>
         public bool MoveNext()
         {
-            while (_index < _driverCount)
+            // groups are only ever appended, so index walking is allocation-free and
+            // deterministic; each step clamps to the group's LIVE count (the
+            // documented wobble: a swap-remove can move rows, pairing stays correct)
+            while (_groupIndex < _groups.Count)
             {
-                var dense = _index++;
-                if (_firstDrives)
+                var group = _groups[_groupIndex];
+                if (!World.ContainsBoth(group, _key1, _key2) || _row >= group.Count)
                 {
-                    var id = _store1.EntityAt(dense);
-                    var slot2 = _store2.SparseSlot(id);
-                    if (slot2 == 0)
-                        continue; // lacks the second component
-
-                    _current = new QueryPair<T1, T2>(
-                        new Entity(id),
-                        ref _store1.ItemRefAt(dense),
-                        ref _store2.ItemRefAt(slot2 - 1));
-                }
-                else
-                {
-                    var id = _store2.EntityAt(dense);
-                    var slot1 = _store1.SparseSlot(id);
-                    if (slot1 == 0)
-                        continue;
-
-                    _current = new QueryPair<T1, T2>(
-                        new Entity(id),
-                        ref _store1.ItemRefAt(slot1 - 1),
-                        ref _store2.ItemRefAt(dense));
+                    _groupIndex++;
+                    _row = 0;
+                    continue;
                 }
 
+                var row = _row++;
+                _current = new QueryPair<T1, T2>(
+                    group.Entities[row],
+                    ref ((GroupColumn<T1>)group.Columns[_key1]!).Items[row],
+                    ref ((GroupColumn<T2>)group.Columns[_key2]!).Items[row]);
                 return true;
             }
 
