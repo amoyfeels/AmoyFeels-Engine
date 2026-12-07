@@ -21,6 +21,7 @@ namespace AmoyFeels;
 /// <item><c>POST /console</c> body {"cmd":"music calm"} → {"ok","output"}</item>
 /// <item><c>GET /world?since=N</c> → {"seq","total","entities":[{id,name,parent,components}]} (rows capped at 1024; since == seq → empty list = unchanged)</item>
 /// <item><c>POST /world/field</c> body {"entity","type","field","value"} → {"ok","output"|"error"} (marshalled like /console)</item>
+/// <item><c>GET /frame</c> → image/png bytes when the game wires a frame provider; JSON error otherwise</item>
 /// </list>
 ///
 /// Threading contract: handlers and the stats poll run on the link's HTTP thread
@@ -45,6 +46,7 @@ public sealed class LinkServer : IDisposable
     private readonly VerbRegistry _verbs;
     private readonly Func<WorldInfo>? _world;
     private readonly InspectRegistry? _inspect;
+    private readonly Func<byte[]?>? _frame;
     private readonly object _logGate = new();
     private readonly LogEntry[] _ring = new LogEntry[RingCapacity];
     private long _logSeq;
@@ -56,13 +58,14 @@ public sealed class LinkServer : IDisposable
     private string _token;
 
     public LinkServer(LinkOptions options, Func<StatsSnapshot>? statsPoll = null, VerbRegistry? verbs = null,
-        Func<WorldInfo>? worldPoll = null, InspectRegistry? inspect = null)
+        Func<WorldInfo>? worldPoll = null, InspectRegistry? inspect = null, Func<byte[]?>? framePoll = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _stats = statsPoll;
         _verbs = verbs ?? new VerbRegistry();
         _world = worldPoll;
         _inspect = inspect;
+        _frame = framePoll;
         _token = options.Token ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     }
 
@@ -459,6 +462,52 @@ public sealed class LinkServer : IDisposable
                 });
                 return;
             }
+            case "/frame":
+            {
+                if (!string.Equals(req.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase))
+                {
+                    WriteJson(ctx, 405, w =>
+                    {
+                        w.WriteBoolean("ok", false);
+                        w.WriteString("error", "GET required");
+                    });
+                    return;
+                }
+                if (_frame is null)
+                {
+                    WriteJson(ctx, 501, w =>
+                    {
+                        w.WriteBoolean("ok", false);
+                        w.WriteString("error", "frame capture not enabled");
+                    });
+                    return;
+                }
+                byte[]? frame;
+                try
+                {
+                    frame = _frame();
+                }
+                catch (Exception e)
+                {
+                    WriteJson(ctx, 500, w =>
+                    {
+                        w.WriteBoolean("ok", false);
+                        w.WriteString("error", e.Message);
+                    });
+                    return;
+                }
+                if (frame is null || frame.Length == 0)
+                {
+                    WriteJson(ctx, 503, w =>
+                    {
+                        w.WriteBoolean("ok", false);
+                        w.WriteString("error", "frame unavailable");
+                    });
+                    return;
+                }
+                WriteBytes(ctx, 200, frame, "image/png");
+                return;
+            }
             default:
                 WriteJson(ctx, 404, w =>
                 {
@@ -537,6 +586,16 @@ public sealed class LinkServer : IDisposable
     {
         var header = req.Headers["X-GameLink-Token"];
         return header is not null && string.Equals(header, _token, StringComparison.Ordinal);
+    }
+
+    private static void WriteBytes(HttpListenerContext ctx, int status, byte[] bytes, string contentType)
+    {
+        ctx.Response.StatusCode = status;
+        ctx.Response.ContentType = contentType;
+        ctx.Response.ContentLength64 = bytes.Length;
+        ctx.Response.KeepAlive = true;
+        ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+        ctx.Response.Close();
     }
 
     private static void WriteJson(HttpListenerContext ctx, int status, Action<Utf8JsonWriter> write)

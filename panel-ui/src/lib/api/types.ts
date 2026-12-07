@@ -161,6 +161,8 @@ export interface Api {
   health(): Promise<Health>;
   games(): Promise<GameLinkInfo[]>;
   stats(port: number, token: string): Promise<StatsSnapshot>;
+  /** Read-only framebuffer capture from the attached game (PNG bytes). */
+  frame(port: number, token: string): Promise<Blob>;
   commands(port: number, token: string): Promise<Verb[]>;
   console(port: number, token: string, cmd: string): Promise<ConsoleResult>;
   /** SSE-style stream of stats snapshots (~250ms). Returns an unsubscribe fn. */

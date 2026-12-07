@@ -38,7 +38,7 @@ function jn(n: number, digits = 1): string {
 }
 
 export class MockApi implements Api {
-  private frame = 1024;
+  private frameNo = 1024;
   private paused = false;
   private timescale = 1;
   private seq = 0;
@@ -57,7 +57,7 @@ export class MockApi implements Api {
 
   private walk(): StatsSnapshot {
     const s = this.current;
-    if (!this.paused) this.frame += Math.max(1, Math.round(6 * this.timescale));
+    if (!this.paused) this.frameNo += Math.max(1, Math.round(6 * this.timescale));
     s.fps = Math.min(60, Math.max(52, s.fps + (Math.random() - 0.5) * 1.6));
     s.frameMs = 1000 / s.fps + (Math.random() - 0.5) * 0.4;
     s.renderer.drawCalls = Math.max(2, Math.round(26 + (Math.random() - 0.5) * 6));
@@ -65,7 +65,7 @@ export class MockApi implements Api {
     s.renderer.sprites = Math.max(100, Math.round(s.renderer.sprites + (Math.random() - 0.5) * 400));
     s.world.entities = Math.max(3, s.renderer.sprites + 23);
     s.memory.managedBytes = Math.max(10_000_000, s.memory.managedBytes + Math.round((Math.random() - 0.45) * 300_000));
-    s.game.frame = this.frame;
+    s.game.frame = this.frameNo;
     return structuredClone(s);
   }
 
@@ -82,6 +82,17 @@ export class MockApi implements Api {
 
   async stats(): Promise<StatsSnapshot> {
     return this.walk();
+  }
+
+  async frame(): Promise<Blob> {
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">` +
+      `<rect width="960" height="540" fill="#0b1220"/>` +
+      `<rect x="24" y="24" width="912" height="492" rx="16" fill="#121c2e" stroke="#24344f"/>` +
+      `<text x="480" y="250" fill="#38d0c4" font-family="sans-serif" font-size="34" text-anchor="middle">SIMULATED FRAME</text>` +
+      `<text x="480" y="300" fill="#7c9cff" font-family="monospace" font-size="22" text-anchor="middle">frame ${this.frameNo}</text>` +
+      `</svg>`;
+    return new Blob([svg], { type: 'image/svg+xml' });
   }
 
   async commands(): Promise<Verb[]> {
@@ -120,16 +131,16 @@ export class MockApi implements Api {
     }
     if (verb === 'pause') {
       this.paused = true;
-      return { ok: true, output: `time: paused scale=${jn(this.timescale, 2)} frame=${this.frame}` };
+      return { ok: true, output: `time: paused scale=${jn(this.timescale, 2)} frame=${this.frameNo}` };
     }
     if (verb === 'resume') {
       this.paused = false;
-      return { ok: true, output: `time: running scale=${jn(this.timescale, 2)} frame=${this.frame}` };
+      return { ok: true, output: `time: running scale=${jn(this.timescale, 2)} frame=${this.frameNo}` };
     }
     if (verb === 'step') {
       const n = Math.max(1, Math.round(Number(parts[1] ?? '1')) || 1);
-      this.frame += n;
-      return { ok: true, output: `stepped ${n} update(s) — frame=${this.frame}` };
+      this.frameNo += n;
+      return { ok: true, output: `stepped ${n} update(s) — frame=${this.frameNo}` };
     }
     if (verb === 'timescale') {
       const x = Number(parts[1]);
@@ -138,7 +149,7 @@ export class MockApi implements Api {
       return { ok: true, output: `time: scale=${jn(x, 2)}` };
     }
     if (verb === 'time') {
-      return { ok: true, output: `time: ${this.paused ? 'paused' : 'running'} scale=${jn(this.timescale, 2)} frame=${this.frame}` };
+      return { ok: true, output: `time: ${this.paused ? 'paused' : 'running'} scale=${jn(this.timescale, 2)} frame=${this.frameNo}` };
     }
     if (verb === 'quit') {
       return { ok: true, output: 'quit requested' };

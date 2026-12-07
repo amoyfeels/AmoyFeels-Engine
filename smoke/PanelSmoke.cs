@@ -59,7 +59,8 @@ static void RunChecks()
     // The "game": a real LinkServer whose discovery file the panel must find.
     using var link = new LinkServer(
         new LinkOptions { Enabled = true, Name = "LiveGame", Version = "1.0.0", Directory = linksDir, Token = "game-tok" },
-        () => new StatsSnapshot { Fps = 61.5, FrameMs = 16.2, GameName = "LiveGame", Frame = 7 });
+        () => new StatsSnapshot { Fps = 61.5, FrameMs = 16.2, GameName = "LiveGame", Frame = 7 },
+        framePoll: () => new byte[] { 1, 2, 3, 4 });
     link.Start();
 
     // A stale discovery file: pid 999999 is not a live process.
@@ -87,6 +88,17 @@ static void RunChecks()
         var resp = http.Send(req);
         status = (int)resp.StatusCode;
         return resp.Content.ReadAsStringAsync().Result;
+    }
+
+    byte[] GetBytes(string path, string? bearer, out int status, out string? contentType)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, baseUri + path);
+        if (bearer is not null)
+            req.Headers.Add("Authorization", $"Bearer {bearer}");
+        var resp = http.Send(req);
+        status = (int)resp.StatusCode;
+        contentType = resp.Content.Headers.ContentType?.MediaType;
+        return resp.Content.ReadAsByteArrayAsync().Result;
     }
 
     string Post(string path, string bearer, string json, out int status)
@@ -144,6 +156,7 @@ static void RunChecks()
         var help = Get("/api/help", panelToken, out st);
         var listedStream = false;
         var listedConsole = false;
+        var listedFrame = false;
         using (var doc = JsonDocument.Parse(help))
         {
             foreach (var e in doc.RootElement.EnumerateArray())
@@ -151,11 +164,12 @@ static void RunChecks()
                 var p = e.GetProperty("path").GetString()!;
                 if (p.StartsWith("/api/stream/stats")) listedStream = true;
                 if (p.StartsWith("/api/console")) listedConsole = true;
+                if (p.StartsWith("/api/frame")) listedFrame = true;
             }
             Check(st == 200 && doc.RootElement.GetArrayLength() >= 8,
                 "help: lists all endpoints (self-documenting)");
         }
-        Check(listedStream && listedConsole, "help: includes stream + console endpoints");
+        Check(listedStream && listedConsole && listedFrame, "help: includes stream + console + frame endpoints");
 
         // ---- 2: discovery (live kept, stale dropped) ----------------------
         var games = Get("/api/games", panelToken, out st);
@@ -179,6 +193,15 @@ static void RunChecks()
             Check(st == 200 && doc.RootElement.GetProperty("fps").GetDouble() == 61.5
                   && doc.RootElement.GetProperty("game").GetProperty("name").GetString() == "LiveGame",
                 "proxy: /api/stats round-trips the game's stats");
+
+        // ---- 3b: read-only frame proxy (P4a) ------------------------------
+        var frameBytes = GetBytes($"/api/frame?port={link.Port}&token=game-tok", panelToken, out st, out var frameType);
+        Check(st == 200 && frameType == "image/png" && frameBytes.SequenceEqual(new byte[] { 1, 2, 3, 4 }),
+            "frame: /api/frame returns the game's PNG bytes with image/png");
+        GetBytes($"/api/frame?port={link.Port}&token=game-tok", null, out st, out _);
+        Check(st == 401, "frame: /api/frame requires Bearer auth");
+        GetBytes($"/api/frame?port={link.Port}&token=WRONG", panelToken, out st, out _);
+        Check(st == 401, "frame: game-side token rejection passes through");
         }
 
         // ---- 4: SSE streams (Bearer, ?ptoken= amendment, rejections) ------

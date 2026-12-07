@@ -337,7 +337,7 @@ sealed class Game : IDisposable
             Name = "AmoyFeels DemoGame",
             Version = "0.1.0",
             Marshal = a => { lock (_linkQueue) _linkQueue.Enqueue(a); },
-        }, PollLinkStats, linkVerbs, PollWorldInfo, inspect);
+        }, PollLinkStats, linkVerbs, PollWorldInfo, inspect, framePoll: CaptureLinkFrame);
         _link.Start();
         if (_link.Running)
             Console.WriteLine($"gamelink: http://127.0.0.1:{_link.Port}/ (token {_link.Token})");
@@ -573,6 +573,10 @@ sealed class Game : IDisposable
 
             // Screenshot seam (screenshot verb / AMOYFEELS_SHOT): the capture records into
             // this frame's submission — after all game drawing, before EndFrame submits it.
+            var wantsLinkFrame = false;
+            lock (_frameGate)
+                wantsLinkFrame = _frameRequested;
+
             FrameCapture? capture = null;
             string? capturePath = _pendingShotPath;
             if (_shotPath is not null && _ui!.TotalUnscaled >= ShotSeconds)
@@ -581,6 +585,22 @@ sealed class Game : IDisposable
             {
                 capture = _renderer.CaptureFrame();
                 _pendingShotPath = null;
+            }
+            else if (wantsLinkFrame && _linkCapture is null)
+            {
+                // P4a: the panel's read-only game view. One capture per request;
+                // the HTTP thread waits on _frameReady while the frame completes.
+                try
+                {
+                    if (_renderer.CanCaptureFrame)
+                        _linkCapture = _renderer.CaptureFrame();
+                    else
+                        CompleteLinkFrame(null);
+                }
+                catch
+                {
+                    CompleteLinkFrame(null);
+                }
             }
 
             _renderer.EndFrame();
@@ -606,6 +626,20 @@ sealed class Game : IDisposable
                     _shotPath = null; // one capture in env mode, then leave
                     QuitCore();
                 }
+            }
+
+            if (_linkCapture is not null)
+            {
+                try
+                {
+                    var pixels = _linkCapture.Pixels();
+                    CompleteLinkFrame(Png.Encode(pixels, _linkCapture.Width, _linkCapture.Height));
+                }
+                catch
+                {
+                    CompleteLinkFrame(null);
+                }
+                _linkCapture = null;
             }
 
             var drawEnd = Stopwatch.GetTimestamp();
@@ -954,6 +988,14 @@ sealed class Game : IDisposable
     string? _shotPath;        // AMOYFEELS_SHOT: capture once at ShotSeconds, then quit
     string? _pendingShotPath; // `screenshot` verb: capture at the next frame boundary
 
+    // P4a read-only game view: the GameLink /frame callback blocks on the HTTP
+    // thread until the render loop completes one capture. One request at a time.
+    private readonly object _frameGate = new();
+    private bool _frameRequested;
+    private ManualResetEventSlim? _frameReady;
+    private byte[]? _frameBytes;
+    private FrameCapture? _linkCapture;
+
     [TerminalAction("screenshot", "Save a PNG of the current frame: screenshot [path]")]
     void ScreenshotCommand(string path = "") => _console?.Print(ScreenshotCore(path));
 
@@ -966,6 +1008,60 @@ sealed class Game : IDisposable
             : path;
         _pendingShotPath = target;
         return $"screenshot: capturing to {target}";
+    }
+
+    /// <summary>
+    /// GameLink frame provider (HTTP thread): asks the render loop for one PNG
+    /// and waits briefly. Returns null when a capture is already in flight, the
+    /// game is minimized, or the frame does not arrive in time.
+    /// </summary>
+    byte[]? CaptureLinkFrame()
+    {
+        ManualResetEventSlim ready;
+        lock (_frameGate)
+        {
+            if (_frameRequested)
+                return null;
+            _frameRequested = true;
+            _frameBytes = null;
+            _frameReady = new ManualResetEventSlim(false);
+            ready = _frameReady;
+        }
+
+        if (!ready.Wait(TimeSpan.FromSeconds(3)))
+        {
+            lock (_frameGate)
+            {
+                if (ReferenceEquals(_frameReady, ready))
+                {
+                    _frameRequested = false;
+                    _frameBytes = null;
+                    _frameReady = null;
+                }
+            }
+            return null;
+        }
+
+        lock (_frameGate)
+        {
+            var bytes = _frameBytes;
+            _frameBytes = null;
+            _frameReady = null;
+            return bytes;
+        }
+    }
+
+    /// <summary>Completes the pending frame request on the render thread.</summary>
+    void CompleteLinkFrame(byte[]? bytes)
+    {
+        lock (_frameGate)
+        {
+            if (!_frameRequested)
+                return;
+            _frameBytes = bytes;
+            _frameRequested = false;
+            _frameReady?.Set();
+        }
     }
 
     [TerminalAction("quit", "Close the game")]

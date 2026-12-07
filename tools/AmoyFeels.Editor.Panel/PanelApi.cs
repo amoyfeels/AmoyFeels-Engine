@@ -56,6 +56,29 @@ internal static class PanelApi
             Proxy(ctx, HttpMethod.Get, "/stats")));
         app.MapGet("/api/commands", (Func<HttpContext, Task<IResult>>)(ctx =>
             Proxy(ctx, HttpMethod.Get, "/commands")));
+        // Read-only framebuffer capture (P4a). The game returns PNG bytes; the
+        // panel never asks the game to mutate anything.
+        app.MapGet("/api/frame", (Func<HttpContext, Task<IResult>>)(async ctx =>
+        {
+            var (ok, port, token, _) = GameLink(ctx);
+            if (!ok)
+                return Results.Json(new { ok = false, error = "port and token required" }, statusCode: 400);
+
+            var (status, bytes, contentType) = await FetchGameBytes(port, token, "/frame");
+            if (status == 200 && bytes is { Length: > 0 })
+                return Results.Bytes(bytes, contentType ?? "image/png");
+
+            var code = status is 0 or 200 ? 502 : status;
+            var error = status switch
+            {
+                0 => "game unreachable",
+                401 => "game rejected the link token",
+                501 => "frame capture not enabled by this game",
+                503 => "frame unavailable",
+                _ => $"game frame request failed ({status})",
+            };
+            return Results.Json(new { ok = false, error }, statusCode: code);
+        }));
         // World introspection (Hierarchy/Inspector panes) — forwards ?since= to the game.
         app.MapGet("/api/world", (Func<HttpContext, Task<IResult>>)(ctx =>
         {
@@ -211,6 +234,23 @@ internal static class PanelApi
     {
         var (status, response) = await FetchGameRaw(port, token, method, path, body);
         return status == 200 ? response : null;
+    }
+
+    private static async Task<(int Status, byte[]? Bytes, string? ContentType)> FetchGameBytes(
+        int port, string token, string path)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{port}{path}");
+            req.Headers.Add("X-GameLink-Token", token);
+            using var resp = await Http.SendAsync(req);
+            var bytes = await resp.Content.ReadAsByteArrayAsync();
+            return ((int)resp.StatusCode, bytes, resp.Content.Headers.ContentType?.MediaType);
+        }
+        catch (Exception)
+        {
+            return (0, null, null);
+        }
     }
 
     private static async Task<(int, string?)> FetchGameRaw(int port, string token, HttpMethod method, string path, string? body)

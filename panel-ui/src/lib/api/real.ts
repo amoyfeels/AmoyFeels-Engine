@@ -54,6 +54,23 @@ export class RealApi implements Api {
     return this.req<StatsSnapshot>(`/api/stats?port=${port}&token=${encodeURIComponent(token)}`);
   }
 
+  async frame(port: number, token: string): Promise<Blob> {
+    const res = await fetch(`/api/frame?port=${port}&token=${encodeURIComponent(token)}`, {
+      headers: { Authorization: `Bearer ${this.panelToken}` }
+    });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const body = await res.json() as { error?: string };
+        if (body.error) detail = body.error;
+      } catch {
+        // non-JSON error body — keep the HTTP status
+      }
+      throw new Error(detail);
+    }
+    return await res.blob();
+  }
+
   commands(port: number, token: string): Promise<Verb[]> {
     return this.req<{ verbs: Verb[] }>(`/api/commands?port=${port}&token=${encodeURIComponent(token)}`)
       .then(r => r.verbs);

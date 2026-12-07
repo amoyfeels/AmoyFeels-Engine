@@ -115,7 +115,7 @@ static void RunChecks()
             Token = "smoke-token-1234",
             Marshal = a => { lock (queued) queued.Enqueue(a); },
         },
-        () => stats, verbs, () => BuildWorld(), inspect);
+        () => stats, verbs, () => BuildWorld(), inspect, framePoll: () => new byte[] { 0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10 });
     link.Start();
 
     var baseUri = $"http://127.0.0.1:{link.Port}";
@@ -137,6 +137,20 @@ static void RunChecks()
     Check(st == 200 && helloDoc.RootElement.GetProperty("name").GetString() == "FakeGame"
           && helloDoc.RootElement.GetProperty("version").GetString() == "9.9.9",
         "hello: serves name+version with no token");
+
+    // ---- 1b: /frame returns the wired PNG bytes (and auth still applies) ----
+    using (var frameReq = new HttpRequestMessage(HttpMethod.Get, baseUri + "/frame"))
+    {
+        frameReq.Headers.Add("X-GameLink-Token", "smoke-token-1234");
+        using var frameResp = http.Send(frameReq);
+        var frameBytes = frameResp.Content.ReadAsByteArrayAsync().Result;
+        Check((int)frameResp.StatusCode == 200
+              && frameResp.Content.Headers.ContentType?.MediaType == "image/png"
+              && frameBytes.SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10 }),
+            "frame: /frame serves the provider's PNG bytes with image/png");
+    }
+    Get("/frame", null, out st);
+    Check(st == 401, "frame: /frame without token rejected (401)");
 
     Get("/stats", null, out st);
     Check(st == 401, "auth: /stats without token rejected (401)");

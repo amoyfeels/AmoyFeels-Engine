@@ -3,6 +3,7 @@
   import { initApi, readStoredToken } from './lib/api/index';
   import { ui, setApi, refreshProjects, api } from './lib/state.svelte';
   import Dashboard from './lib/screens/Dashboard.svelte';
+  import GameView from './lib/screens/GameView.svelte';
   import LiveInspector from './lib/screens/LiveInspector.svelte';
   import AssetsScreen from './lib/screens/AssetsScreen.svelte';
   import ConsoleScreen from './lib/screens/ConsoleScreen.svelte';
@@ -36,6 +37,7 @@
 
   const nav: Array<{ id: typeof ui.screen; label: string }> = [
     { id: 'dashboard', label: '▦ Dashboard' },
+    { id: 'game', label: '▣ Game View' },
     { id: 'live', label: '◉ Live Inspector' },
     { id: 'assets', label: '▤ Assets' },
     { id: 'console', label: '›_ Console' },
@@ -92,6 +94,7 @@
       {/if}
       {#if ready}
         {#if ui.screen === 'dashboard'}<Dashboard />
+        {:else if ui.screen === 'game'}<GameView />
         {:else if ui.screen === 'live'}<LiveInspector />
         {:else if ui.screen === 'assets'}<AssetsScreen />
         {:else if ui.screen === 'console'}<ConsoleScreen />

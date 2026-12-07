@@ -171,6 +171,7 @@ internal static class PanelInfo
         new { method = "GET", path = "/api/games", auth = "bearer", note = "live game links (dead pids dropped)" },
         new { method = "GET", path = "/api/stats?port=&token=", auth = "bearer", note = "proxy game /stats (token = game link token)" },
         new { method = "GET", path = "/api/commands?port=&token=", auth = "bearer", note = "proxy game /commands" },
+        new { method = "GET", path = "/api/frame?port=&token=", auth = "bearer", note = "read-only game framebuffer as image/png" },
         new { method = "GET", path = "/api/world?port=&token=&since=", auth = "bearer", note = "proxy game /world — entity tree + inspectable components (Hierarchy/Inspector)" },
         new { method = "POST", path = "/api/console?port=&token=", auth = "bearer", note = "body {\"cmd\":\"music calm\"} → game /console" },
         new { method = "POST", path = "/api/world/field?port=&token=", auth = "bearer", note = "body {\"entity\":1,\"type\":\"Transform\",\"field\":\"rotation\",\"value\":\"45\"} → game /world/field (inspector write-back)" },
