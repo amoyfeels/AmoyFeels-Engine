@@ -89,6 +89,33 @@ export interface FsListing {
   ok: boolean; path: string; parent: string | null; entries: FsEntry[]; error?: string;
 }
 
+export interface AssetEntry {
+  name: string;
+  isDir: boolean;
+  size: number;
+  ext: string;
+}
+
+export interface AssetListing {
+  ok: boolean;
+  path: string;
+  parent: string | null;
+  entries: AssetEntry[];
+  error?: string;
+}
+
+export interface TilemapSummary {
+  ok: boolean;
+  format: string;
+  width: number;
+  height: number;
+  tileWidth: number;
+  tileHeight: number;
+  layers: string[];
+  sample: number[][];
+  error?: string;
+}
+
 export interface ProjectInfo {
   name: string;
   path: string;
@@ -153,6 +180,12 @@ export interface Api {
   /** Register a project folder (it becomes a scan root). Throws the server's error text on failure. */
   addProject(path: string, force?: boolean): Promise<ProjectInfo>;
   fsList(path: string): Promise<FsListing>;
+  /** Lazy directory listing inside the active project. */
+  assetsList(path: string): Promise<AssetListing>;
+  /** Raw project file bytes for image/audio/text previews. */
+  assetFile(path: string): Promise<Blob>;
+  /** ATIL/CSV/TMX/Tiled JSON summary + a small tile sample. */
+  assetTilemap(path: string): Promise<TilemapSummary>;
   nativeBrowse(): Promise<NativeBrowseResult>;
   /** Switch the active project (persisted server-side). */
   setActiveProject(path: string): Promise<void>;

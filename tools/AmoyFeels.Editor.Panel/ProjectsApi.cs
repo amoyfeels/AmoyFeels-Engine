@@ -29,6 +29,16 @@ internal sealed class ProjectsStore
         Load();
     }
 
+    /// <summary>The active project folder, or null when none is selected.</summary>
+    public string? ActivePath
+    {
+        get
+        {
+            lock (_gate)
+                return _active;
+        }
+    }
+
     // ------------------------------------------------------------ project scan
 
     public object Snapshot()

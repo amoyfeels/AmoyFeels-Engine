@@ -251,6 +251,33 @@ static void RunChecks()
             "<PackageReference Include=\"AmoyFeels.Core\" Version=\"1.2.0\" />" +
             "</ItemGroup></Project>");
         var projPath = Path.GetFullPath(projDir);
+        var assetsDir = Path.Combine(projDir, "assets");
+        Directory.CreateDirectory(assetsDir);
+        Directory.CreateDirectory(Path.Combine(assetsDir, "maps"));
+        File.WriteAllText(Path.Combine(assetsDir, "hero.png"), "fake-png");
+        File.WriteAllText(Path.Combine(assetsDir, "theme.wav"), "fake-wav");
+        File.WriteAllText(Path.Combine(assetsDir, "level.csv"), "1,2,3\n4,5,6\n");
+        File.WriteAllText(Path.Combine(assetsDir, "maps", "world.tmx"),
+            "<map width=\"4\" height=\"3\" tilewidth=\"16\" tileheight=\"16\">" +
+            "<layer name=\"ground\"><data encoding=\"csv\">1,2,3,4\n5,6,7,8\n9,10,11,12</data></layer></map>");
+        using (var fs = File.Create(Path.Combine(assetsDir, "maps", "world.atil")))
+        using (var bw = new BinaryWriter(fs))
+        {
+            bw.Write(0x4C49_5441u);
+            bw.Write((byte)1);
+            bw.Write(2);
+            bw.Write(2);
+            bw.Write(16);
+            bw.Write(1);
+            var layerName = Encoding.UTF8.GetBytes("ground");
+            bw.Write(layerName.Length);
+            bw.Write(layerName);
+            foreach (var tile in new[] { 0, 1, 2, 3 })
+                bw.Write(tile);
+        }
+        File.WriteAllText(Path.Combine(assetsDir, "maps", "world.tmj"),
+            "{\"width\":2,\"height\":2,\"tilewidth\":16,\"tileheight\":16," +
+            "\"layers\":[{\"name\":\"ground\",\"data\":[1,2,3,4]}]}");
 
         var addResp = Post("/api/projects", panelToken, PathJson(projPath), out st);
         var addOk = false;
@@ -291,6 +318,83 @@ static void RunChecks()
                         .Any(x => x.GetString() == projPath);
         }
         Check(cfgOk, "projects: persistence — panel.json re-read from disk holds root + active");
+
+        // ---- 7b: project assets (tree, file bytes, tilemap summaries, traversal) ----
+        var assetsJson = Get("/api/assets/list?path=assets", panelToken, out st);
+        var hasHero = false;
+        var hasMaps = false;
+        using (var doc = JsonDocument.Parse(assetsJson))
+        {
+            foreach (var entry in doc.RootElement.GetProperty("entries").EnumerateArray())
+            {
+                var name = entry.GetProperty("name").GetString();
+                if (name == "hero.png") hasHero = true;
+                if (name == "maps" && entry.GetProperty("isDir").GetBoolean()) hasMaps = true;
+            }
+        }
+        Check(st == 200 && hasHero && hasMaps, "assets: lazy tree lists files and folders");
+
+        var csv = Get("/api/assets/file?path=assets/level.csv", panelToken, out st);
+        Check(st == 200 && csv == "1,2,3\n4,5,6\n", "assets: file endpoint returns project bytes");
+
+        var csvMap = Get("/api/assets/tilemap?path=assets/level.csv", panelToken, out st);
+        using (var doc = JsonDocument.Parse(csvMap))
+        {
+            var r = doc.RootElement;
+            Check(st == 200 && r.GetProperty("format").GetString() == "Tiled CSV"
+                  && r.GetProperty("width").GetInt32() == 3
+                  && r.GetProperty("height").GetInt32() == 2
+                  && r.GetProperty("sample")[1][2].GetInt32() == 5,
+                "assets: CSV tilemap summary + sample");
+        }
+
+        var tmxMap = Get("/api/assets/tilemap?path=assets/maps/world.tmx", panelToken, out st);
+        using (var doc = JsonDocument.Parse(tmxMap))
+        {
+            var r = doc.RootElement;
+            Check(st == 200 && r.GetProperty("format").GetString() == "Tiled TMX"
+                  && r.GetProperty("width").GetInt32() == 4
+                  && r.GetProperty("height").GetInt32() == 3
+                  && r.GetProperty("layers")[0].GetString() == "ground",
+                "assets: TMX tilemap summary");
+        }
+        var atilMap = Get("/api/assets/tilemap?path=assets/maps/world.atil", panelToken, out st);
+        using (var doc = JsonDocument.Parse(atilMap))
+        {
+            var r = doc.RootElement;
+            Check(st == 200 && r.GetProperty("format").GetString() == "ATIL"
+                  && r.GetProperty("width").GetInt32() == 2
+                  && r.GetProperty("height").GetInt32() == 2
+                  && r.GetProperty("sample")[1][1].GetInt32() == 3,
+                "assets: ATIL tilemap summary + sample");
+        }
+
+        var tmjMap = Get("/api/assets/tilemap?path=assets/maps/world.tmj", panelToken, out st);
+        using (var doc = JsonDocument.Parse(tmjMap))
+        {
+            var r = doc.RootElement;
+            Check(st == 200 && r.GetProperty("format").GetString() == "Tiled JSON"
+                  && r.GetProperty("layers")[0].GetString() == "ground"
+                  && r.GetProperty("sample")[0][1].GetInt32() == 1,
+                "assets: Tiled JSON tilemap summary + sample");
+        }
+
+        Get("/api/assets/list?path=" + Uri.EscapeDataString("../"), panelToken, out st);
+        Check(st == 400, "assets: parent traversal rejected");
+        Get("/api/assets/list?path=" + Uri.EscapeDataString("/etc"), panelToken, out st);
+        Check(st == 400, "assets: absolute path rejected");
+        Get("/api/assets/file?path=" + Uri.EscapeDataString("../MyGame.csproj"), panelToken, out st);
+        Check(st == 400, "assets: file traversal rejected");
+
+        using (var fileReq = new HttpRequestMessage(HttpMethod.Get,
+                   baseUri + "/api/assets/file?path=assets/hero.png"))
+        {
+            fileReq.Headers.Add("Authorization", $"Bearer {panelToken}");
+            using var fileResp = http.Send(fileReq);
+            Check((int)fileResp.StatusCode == 200
+                  && fileResp.Content.Headers.ContentType?.MediaType == "image/png",
+                "assets: file endpoint serves image content type");
+        }
 
         var badResp = Post("/api/projects", panelToken,
             PathJson(Path.Combine(fixtureRoot, "no-such")), out st);

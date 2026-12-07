@@ -2,8 +2,8 @@
 // (before the C# server exists, or when no game is attached). The UI must never
 // pass mock data off as real: initApi() flags `simulated` and the shell shows a banner.
 import type {
-  Api, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
-  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
+  Api, AssetListing, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
+  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, TilemapSummary, Verb, WorldData
 } from './types';
 
 const VERBS: Verb[] = [
@@ -397,6 +397,59 @@ export class MockApi implements Api {
       path: key,
       parent: key === '/mock/home' ? null : key === base ? '/mock/home' : base,
       entries: (dirs[key] ?? []).map(d => ({ name: d.name, isDir: true, isProject: d.isProject }))
+    };
+  }
+
+  async assetsList(path: string): Promise<AssetListing> {
+    const tree: Record<string, { name: string; isDir: boolean; size: number; ext: string }[]> = {
+      '': [
+        { name: 'assets', isDir: true, size: 0, ext: '' },
+        { name: 'README.md', isDir: false, size: 128, ext: 'md' }
+      ],
+      assets: [
+        { name: 'maps', isDir: true, size: 0, ext: '' },
+        { name: 'hero.png', isDir: false, size: 2048, ext: 'png' },
+        { name: 'theme.ogg', isDir: false, size: 4096, ext: 'ogg' },
+        { name: 'level.csv', isDir: false, size: 64, ext: 'csv' }
+      ],
+      'assets/maps': [
+        { name: 'world.tmx', isDir: false, size: 512, ext: 'tmx' }
+      ]
+    };
+    const key = path || '';
+    const entries = tree[key];
+    if (!entries) throw new Error('no such folder');
+    const parent = key === '' ? null : key.includes('/') ? key.slice(0, key.lastIndexOf('/')) : '';
+    return { ok: true, path: key, parent, entries };
+  }
+
+  async assetFile(path: string): Promise<Blob> {
+    const name = (path.split('/').pop() ?? path).replace(/[<&"]/g, '');
+    if (/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(path)) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="100%" height="100%" fill="#122033"/><text x="50%" y="50%" fill="#38d0c4" font-family="sans-serif" font-size="18" text-anchor="middle">${name}</text></svg>`;
+      return new Blob([svg], { type: 'image/svg+xml' });
+    }
+    if (/\.csv$/i.test(path)) {
+      return new Blob(['1,2,3,4\n5,6,7,8\n'], { type: 'text/csv' });
+    }
+    if (/\.(tmx|tmj|json|txt|md|cs|ts|svelte|css|html)$/i.test(path)) {
+      return new Blob([`mock preview: ${name}\n`], { type: 'text/plain' });
+    }
+    return new Blob([`mock:${name}`], { type: 'application/octet-stream' });
+  }
+
+  async assetTilemap(_path: string): Promise<TilemapSummary> {
+    const sample = Array.from({ length: 8 }, (_, y) =>
+      Array.from({ length: 8 }, (_, x) => (x + y) % 5 === 0 ? -1 : (x + y) % 4));
+    return {
+      ok: true,
+      format: 'Mock tilemap',
+      width: 8,
+      height: 8,
+      tileWidth: 16,
+      tileHeight: 16,
+      layers: ['ground', 'objects'],
+      sample
     };
   }
 

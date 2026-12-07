@@ -4,6 +4,7 @@
   import { ui, setApi, refreshProjects, api } from './lib/state.svelte';
   import Dashboard from './lib/screens/Dashboard.svelte';
   import LiveInspector from './lib/screens/LiveInspector.svelte';
+  import AssetsScreen from './lib/screens/AssetsScreen.svelte';
   import ConsoleScreen from './lib/screens/ConsoleScreen.svelte';
   import BuildShip from './lib/screens/BuildShip.svelte';
   import SettingsDocs from './lib/screens/SettingsDocs.svelte';
@@ -12,7 +13,6 @@
   let ready = $state(false);
   let projOpen = $state(false);
   let addError = $state('');
-  let projEl: HTMLDivElement | undefined = $state();
 
   const activeName = $derived(
     ui.projects.find(p => p.path === ui.activeProjectPath)?.name ??
@@ -37,6 +37,7 @@
   const nav: Array<{ id: typeof ui.screen; label: string }> = [
     { id: 'dashboard', label: '▦ Dashboard' },
     { id: 'live', label: '◉ Live Inspector' },
+    { id: 'assets', label: '▤ Assets' },
     { id: 'console', label: '›_ Console' },
     { id: 'build', label: '⛭ Build & Ship' },
     { id: 'settings', label: '⚙ Settings & Docs' }
@@ -46,7 +47,7 @@
 <div class="app">
   <header class="topbar">
     <span class="logo">◈ AmoyFeels Panel</span>
-    <div class="projmenu" bind:this={projEl}>
+    <div class="projmenu">
       <button class="pill projbtn" onclick={() => (projOpen = !projOpen)}>Project: {activeName} ▾</button>
       {#if projOpen}
         <div class="projpop">
@@ -92,6 +93,7 @@
       {#if ready}
         {#if ui.screen === 'dashboard'}<Dashboard />
         {:else if ui.screen === 'live'}<LiveInspector />
+        {:else if ui.screen === 'assets'}<AssetsScreen />
         {:else if ui.screen === 'console'}<ConsoleScreen />
         {:else if ui.screen === 'build'}<BuildShip />
         {:else if ui.screen === 'settings'}<SettingsDocs />

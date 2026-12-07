@@ -2,8 +2,8 @@
 // Auth: Authorization: Bearer <panel token> on fetches. EventSource cannot send
 // headers, so SSE endpoints also accept ?ptoken=<panel token> (query form).
 import type {
-  Api, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
-  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, Verb, WorldData
+  Api, AssetListing, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
+  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, TilemapSummary, Verb, WorldData
 } from './types';
 
 async function parseJson<T>(res: Response, path: string): Promise<T> {
@@ -153,6 +153,41 @@ export class RealApi implements Api {
       headers: { Authorization: `Bearer ${this.panelToken}` }
     });
     const body = await parseJson<FsListing>(res, '/api/fs/list');
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body;
+  }
+
+  async assetsList(path: string): Promise<AssetListing> {
+    const res = await fetch(`/api/assets/list?path=${encodeURIComponent(path)}`, {
+      headers: { Authorization: `Bearer ${this.panelToken}` }
+    });
+    const body = await parseJson<AssetListing>(res, '/api/assets/list');
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body;
+  }
+
+  async assetFile(path: string): Promise<Blob> {
+    const res = await fetch(`/api/assets/file?path=${encodeURIComponent(path)}`, {
+      headers: { Authorization: `Bearer ${this.panelToken}` }
+    });
+    if (!res.ok) {
+      let message = `HTTP ${res.status}`;
+      try {
+        const body = await parseJson<{ error?: string }>(res, '/api/assets/file');
+        message = body.error ?? message;
+      } catch {
+        // keep the HTTP status message
+      }
+      throw new Error(message);
+    }
+    return await res.blob();
+  }
+
+  async assetTilemap(path: string): Promise<TilemapSummary> {
+    const res = await fetch(`/api/assets/tilemap?path=${encodeURIComponent(path)}`, {
+      headers: { Authorization: `Bearer ${this.panelToken}` }
+    });
+    const body = await parseJson<TilemapSummary>(res, '/api/assets/tilemap');
     if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
     return body;
   }

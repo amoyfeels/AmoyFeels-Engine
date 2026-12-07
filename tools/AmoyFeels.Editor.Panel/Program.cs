@@ -120,7 +120,11 @@ internal static class Program
         PanelApi.Map(app, () => linksDir!, () => engineDir);
 
         // ---- project registry (scan / add / switch, persisted) ----------------------
-        ProjectsApi.Map(app, new ProjectsStore(configPath!));
+        var projects = new ProjectsStore(configPath!);
+        ProjectsApi.Map(app, projects);
+
+        // ---- project assets (tree, file previews, tilemap summaries) ------------
+        AssetsApi.Map(app, projects);
 
         // ---- static UI bundle -------------------------------------------------------
         var uiDir = PanelInfo.ResolveUiDirectory();
@@ -179,6 +183,9 @@ internal static class PanelInfo
         new { method = "POST", path = "/api/fs/native-browse", auth = "bearer", note = "open the OS-native folder dialog; returns {path} or {cancelled:true}" },
         new { method = "POST", path = "/api/projects", auth = "bearer", note = "body {\"path\":\"/abs/folder\"} — add a project folder (it becomes a root)" },
         new { method = "POST", path = "/api/projects/active", auth = "bearer", note = "body {\"path\":\"...\"} — switch the active project (persisted)" },
+        new { method = "GET", path = "/api/assets/list?path=", auth = "bearer", note = "active project file tree (lazy directory listing)" },
+        new { method = "GET", path = "/api/assets/file?path=", auth = "bearer", note = "raw project file bytes for image/audio/text previews" },
+        new { method = "GET", path = "/api/assets/tilemap?path=", auth = "bearer", note = "ATIL/CSV/TMX/Tiled JSON tilemap summary + sample" },
     };
 
     /// <summary>wwwroot next to the exe → ./wwwroot → ./panel-ui/dist.</summary>
