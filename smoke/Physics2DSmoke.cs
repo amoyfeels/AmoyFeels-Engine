@@ -83,4 +83,24 @@ Check(!world.Raycast(new float2(-200, -200), new float2(-200, -300), out var mis
 Check(!world.TryGetBody(new Body2DHandle { Id = 0 }, out _), "invalid handle rejected");
 Check(!world.TryGetBody(new Body2DHandle { Id = 9999 }, out _), "foreign handle rejected");
 
+// ---- 6. same-id handles from another physics world never alias.
+{
+    using var other = new PhysicsWorld2D(new float2(0, -9.81f));
+    var otherBody = other.AddStaticBox(new float2(0, 0), new float2(16, 16));
+    Check(otherBody.Id == ground.Id, "both worlds allocate body id 1");
+    Check(other.TryGetBody(otherBody, out _), "other world accepts its own handle");
+    Check(!world.TryGetBody(otherBody, out _), "same-id handle from another world rejected");
+
+    var rejected = false;
+    try
+    {
+        _ = world.GetLinearVelocity(otherBody);
+    }
+    catch (ArgumentException)
+    {
+        rejected = true;
+    }
+    Check(rejected, "cross-world velocity access throws");
+}
+
 Console.WriteLine("Physics2DSmoke OK");

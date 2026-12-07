@@ -41,7 +41,7 @@ public static class SaveGame
         var records = new List<(int EntityId, int TypeKey, byte[] Payload)>();
         foreach (var id in ids)
         {
-            var entity = new Entity(id);
+            var entity = world.GetEntity(id);
             foreach (var handler in registry.Handlers)
             {
                 if (!handler.Has(world, entity))

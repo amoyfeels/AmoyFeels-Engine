@@ -24,6 +24,9 @@ public struct Body2DHandle
 {
     /// <summary>1-based body id; 0 means invalid.</summary>
     public int Id;
+
+    /// <summary>The physics world this handle belongs to; 0 for detached handles.</summary>
+    internal int WorldId;
 }
 
 /// <summary>A body's snapshot in ENGINE units (pixels, radians).</summary>
@@ -48,8 +51,11 @@ public struct Body2D
 /// </summary>
 public sealed class PhysicsWorld2D : IDisposable
 {
+    private static int s_nextWorldId;
+
     private readonly B2World _world;
     private readonly float _pixelsPerMeter;
+    private readonly int _worldId = Interlocked.Increment(ref s_nextWorldId);
     private readonly List<(B2Body Body, B2Shape Shape, bool IsSensor)> _bodies = [];
     private bool _disposed;
 
@@ -129,7 +135,7 @@ public sealed class PhysicsWorld2D : IDisposable
     /// <summary>Reads a body's transform in engine units. False if the handle is not from this world.</summary>
     public bool TryGetBody(Body2DHandle handle, out Body2D body)
     {
-        if (handle.Id < 1 || handle.Id > _bodies.Count)
+        if (handle.WorldId != _worldId || handle.Id < 1 || handle.Id > _bodies.Count)
         {
             body = default;
             return false;
@@ -231,7 +237,7 @@ public sealed class PhysicsWorld2D : IDisposable
         // The entry is registered by the Add* methods right after the shape exists;
         // reserve the slot here so the handle value is known before shape creation.
         _bodies.Add(default);
-        return new Body2DHandle { Id = _bodies.Count };
+        return new Body2DHandle { Id = _bodies.Count, WorldId = _worldId };
     }
 
     private void RegisterLast(B2Body body, B2Shape shape, bool isSensor) =>
@@ -239,7 +245,7 @@ public sealed class PhysicsWorld2D : IDisposable
 
     private B2Body GetBody(Body2DHandle handle)
     {
-        if (handle.Id < 1 || handle.Id > _bodies.Count)
+        if (handle.WorldId != _worldId || handle.Id < 1 || handle.Id > _bodies.Count)
             throw new ArgumentException("Handle is not from this world.", nameof(handle));
         return _bodies[handle.Id - 1].Body;
     }
@@ -267,12 +273,12 @@ public sealed class PhysicsWorld2D : IDisposable
         }
     }
 
-    private static Body2DHandle HandleFromShape(B2Shape shape)
+    private Body2DHandle HandleFromShape(B2Shape shape)
     {
         unsafe
         {
             var userData = shape.GetUserData();
-            return userData == null ? default : new Body2DHandle { Id = (int)(long)userData };
+            return userData == null ? default : new Body2DHandle { Id = (int)(long)userData, WorldId = _worldId };
         }
     }
 

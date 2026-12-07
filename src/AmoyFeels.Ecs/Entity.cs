@@ -8,13 +8,26 @@ public struct Entity : IEquatable<Entity>
 {
     public int Id;
 
-    public Entity(int id) => Id = id;
+    /// <summary>The world this handle belongs to; 0 for detached/default handles.</summary>
+    internal int WorldId;
 
-    public readonly bool Equals(Entity other) => Id == other.Id;
+    public Entity(int id)
+    {
+        Id = id;
+        WorldId = 0;
+    }
+
+    internal Entity(int id, int worldId)
+    {
+        Id = id;
+        WorldId = worldId;
+    }
+
+    public readonly bool Equals(Entity other) => Id == other.Id && WorldId == other.WorldId;
 
     public override readonly bool Equals(object? obj) => obj is Entity other && Equals(other);
 
-    public override readonly int GetHashCode() => Id;
+    public override readonly int GetHashCode() => HashCode.Combine(Id, WorldId);
 
     public override readonly string ToString() => $"Entity({Id})";
 

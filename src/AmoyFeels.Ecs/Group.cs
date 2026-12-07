@@ -71,7 +71,7 @@ internal sealed class Group
     internal readonly int[] Keys;
 
     /// <summary>Columns indexed by component-type key (sparse; null where not a member).</summary>
-    internal readonly IGroupColumn?[] Columns;
+    internal IGroupColumn?[] Columns;
 
     /// <summary>The dense entity rows — Entities[row] owns the values at that row in every column.</summary>
     internal Entity[] Entities = new Entity[16];
@@ -82,6 +82,14 @@ internal sealed class Group
     {
         Keys = keys;
         Columns = new IGroupColumn?[columnsLength];
+    }
+
+    /// <summary>Grows the key-indexed column map when a new component-type id appears.</summary>
+    internal void EnsureColumnCapacity(int capacity)
+    {
+        if (capacity <= Columns.Length)
+            return;
+        Array.Resize(ref Columns, capacity);
     }
 
     internal bool HasKey(int key) => (uint)key < (uint)Columns.Length && Columns[key] is not null;

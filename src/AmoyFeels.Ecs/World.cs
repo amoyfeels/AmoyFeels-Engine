@@ -14,8 +14,11 @@ namespace AmoyFeels;
 /// </summary>
 public sealed class World
 {
+    private static int s_nextWorldId;
+
     // per-entity maps: _groupOf[id] = the group holding the entity, _row[id] = its
     // dense row + 1 (0 = absent). Array reads only — the O(1) hot path.
+    private readonly int _worldId = Interlocked.Increment(ref s_nextWorldId);
     private Group?[] _groupOf = new Group?[64];
     private int[] _row = new int[64];
     private bool[] _alive = new bool[64];
@@ -50,8 +53,16 @@ public sealed class World
 
         _alive[id] = true;
         _groupOf[id] = _empty;
-        _row[id] = _empty.AddRow(new Entity(id)) + 1;
-        return new Entity(id);
+        _row[id] = _empty.AddRow(new Entity(id, _worldId)) + 1;
+        return new Entity(id, _worldId);
+    }
+
+    /// <summary>Returns the world-owned handle for a live entity id.</summary>
+    public Entity GetEntity(int id)
+    {
+        if (id <= 0 || id >= _nextEntityId || !_alive[id])
+            throw new InvalidOperationException($"Entity {id} is not alive in this world.");
+        return new Entity(id, _worldId);
     }
 
     /// <summary>Destroys the entity and removes all of its components. Idempotent.</summary>
@@ -74,7 +85,8 @@ public sealed class World
         _alive[entity.Id] = false;
     }
 
-    public bool IsAlive(Entity entity) => entity.Id > 0 && entity.Id < _nextEntityId && _alive[entity.Id];
+    public bool IsAlive(Entity entity) =>
+        entity.WorldId == _worldId && entity.Id > 0 && entity.Id < _nextEntityId && _alive[entity.Id];
 
     public void Add<T>(Entity entity, T value) where T : struct
     {
@@ -219,8 +231,6 @@ public sealed class World
                     $"UseSoa must run before any component of {typeof(T).Name} exists.");
         }
 
-        if (key >= _soaConfigs.Length)
-            Array.Resize(ref _soaConfigs, Math.Max(key + 1, _soaConfigs.Length * 2));
         _soaConfigs[key] = new SoaConfig<T>(getX, getY, make);
     }
 
@@ -295,7 +305,14 @@ public sealed class World
     public QuerySpans<T1, T2> QuerySpans<T1, T2>()
         where T1 : struct
         where T2 : struct
-        => new(this, KeyOf<T1>(), KeyOf<T2>());
+    {
+        var key1 = KeyOf<T1>();
+        var key2 = KeyOf<T2>();
+        if (_soaConfigs[key1] is not null || _soaConfigs[key2] is not null)
+            throw new InvalidOperationException(
+                "QuerySpans cannot iterate SoA-split components — use QuerySoa<T1,T2>() for field spans.");
+        return new QuerySpans<T1, T2>(this, key1, key2);
+    }
 
     /// <summary>
     /// Creates <paramref name="count"/> entities in one call and writes them into
@@ -338,8 +355,22 @@ public sealed class World
     {
         var key = ComponentTypeId<T>.Id;
         if (key >= _keyCap)
-            _keyCap = key + 1;
+            EnsureKeyCapacity(key);
         return key;
+    }
+
+    /// <summary>
+    /// Component-type ids are process-global and grow past the initial 16 slots.
+    /// Grow this world's SoA config and every existing group's column map before
+    /// any direct key-indexed access.
+    /// </summary>
+    private void EnsureKeyCapacity(int key)
+    {
+        _keyCap = key + 1;
+        if (_soaConfigs.Length < _keyCap)
+            Array.Resize(ref _soaConfigs, Math.Max(_keyCap, _soaConfigs.Length * 2));
+        for (var g = 0; g < _groups.Count; g++)
+            _groups[g].EnsureColumnCapacity(_keyCap);
     }
 
     private Group GroupOf(int entityId) => _groupOf[entityId]!;
