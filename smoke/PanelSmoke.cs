@@ -515,11 +515,11 @@ static void RunChecks()
         Check(st == 400 && badField.Contains("\"ok\":false"),
             "field: malformed body rejected 400 (contract shape)");
 
-        Post($"/api/world/field?port={stubPort}&token=game-tok", null,
+        Post($"/api/world/field?port={stubPort}&token=game-tok", string.Empty,
             "{\"entity\":1,\"type\":\"Transform\",\"field\":\"rotation\",\"value\":\"45\"}", out st);
         Check(st == 401, "field: missing Bearer rejected (401)");
 
-        Post($"/api/world/field?port={stubPort}&token=game-tok&ptoken={panelToken}", null,
+        Post($"/api/world/field?port={stubPort}&token=game-tok&ptoken={panelToken}", string.Empty,
             "{\"entity\":1,\"type\":\"Transform\",\"field\":\"rotation\",\"value\":\"45\"}", out st);
         Check(st == 401, "field: ?ptoken= NOT accepted on fetch endpoints (SSE-only asymmetry)");
         // ---- /api/fs/list (browse mode) ----
