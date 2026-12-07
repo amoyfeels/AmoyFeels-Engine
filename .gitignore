@@ -24,7 +24,10 @@ tasks.csv
 .DS_Store
 assets/
 dist/
-_nupkgs/
-dist/
 
-crash-reports/*.running
+# Generated documentation (docfx build output)
+_site/
+docfx/api/
+
+# Runtime crash artifacts
+crash-reports/
