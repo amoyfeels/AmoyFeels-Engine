@@ -68,7 +68,7 @@ public sealed partial class Renderer
 
     private bool _sprite2DReady;
     private readonly VkSampler[] _texture2DSamplers = new VkSampler[6];
-    private readonly VkPipeline[] _spritePipelines = new VkPipeline[3];
+    private readonly VkPipeline[] _spritePipelines = new VkPipeline[5];
     private VkBuffer _spriteVertexBuffer;
     private VmaAllocation _spriteVertexAllocation;
     private VkBuffer _spriteIndexBuffer;
@@ -96,6 +96,9 @@ public sealed partial class Renderer
     private float _spriteScaleY;
     private float _spriteHalfW;
     private float _spriteHalfH;
+    private float _spriteCamRot;
+    private float _spriteCamCos = 1f;
+    private float _spriteCamSin;
     private bool _spritePixelPerfect;
     private float4x4 _spriteProj;
 
@@ -157,6 +160,17 @@ public sealed partial class Renderer
         _spriteScaleY = height * zoom / camera.ViewSize.Y;
         _spriteHalfW = width * 0.5f;
         _spriteHalfH = height * 0.5f;
+        _spriteCamRot = camera.Rotation;
+        if (_spriteCamRot != 0f)
+        {
+            _spriteCamCos = MathF.Cos(-_spriteCamRot);
+            _spriteCamSin = MathF.Sin(-_spriteCamRot);
+        }
+        else
+        {
+            _spriteCamCos = 1f;
+            _spriteCamSin = 0f;
+        }
         _spritePixelPerfect = camera.PixelPerfect;
 
         // Screen px (y-down) → Vulkan clip: y=0 (top) → NDC −1 (Vulkan's top), y=H → +1.
@@ -184,11 +198,11 @@ public sealed partial class Renderer
     }
 
     /// <summary>Allocates one combined-image-sampler descriptor set for a texture + sampler pair.</summary>
-    private VkDescriptorSet AllocateTextureSet(Texture2D texture, VkSampler sampler)
+    private VkDescriptorSet AllocateTextureSet(DescriptorPoolEx pool, Texture2D texture, VkSampler sampler)
     {
         unsafe
         {
-            var set = _device.AllocateDescriptorSet(_texturePool, _textureSetLayout);
+            var set = _device.AllocateDescriptorSet(pool, _textureSetLayout);
             var imageInfo = new VkDescriptorImageInfo
             {
                 Sampler = sampler,
@@ -303,6 +317,8 @@ public sealed partial class Renderer
             _spritePipelines[(int)BlendMode.Alpha] = CreateSpritePipeline(stages, BlendMode.Alpha, _pipelineLayout);
             _spritePipelines[(int)BlendMode.Additive] = CreateSpritePipeline(stages, BlendMode.Additive, _pipelineLayout);
             _spritePipelines[(int)BlendMode.Multiply] = CreateSpritePipeline(stages, BlendMode.Multiply, _pipelineLayout);
+            _spritePipelines[(int)BlendMode.PremultipliedAlpha] = CreateSpritePipeline(stages, BlendMode.PremultipliedAlpha, _pipelineLayout);
+            _spritePipelines[(int)BlendMode.Erase] = CreateSpritePipeline(stages, BlendMode.Erase, _pipelineLayout);
 
             InitMaterialSupport();
             _sprite2DReady = true;
@@ -414,13 +430,73 @@ public sealed partial class Renderer
                 DepthAttachmentFormat = VkFormat.D32SFloat,
             };
 
-            // Blend state is pipeline state: straight alpha / additive / multiplicative.
-            var blendState = blend switch
+            // Blend state is pipeline state: explicit 2D-correct Porter-Duff attachments
+            // (BRUTAL's 3D Presets.BlendState clobbers destination alpha and ignores src alpha on Additive/Multiply).
+            const VkColorComponentFlags allChannels =
+                VkColorComponentFlags.RBit | VkColorComponentFlags.GBit | VkColorComponentFlags.BBit | VkColorComponentFlags.ABit;
+            var blendAttachment = blend switch
             {
-                BlendMode.Alpha => Presets.BlendState.BlendColorAlpha,
-                BlendMode.Additive => Presets.BlendState.BlendAdditive,
-                BlendMode.Multiply => Presets.BlendState.BlendMultiplicative,
+                BlendMode.Alpha => new VkPipelineColorBlendAttachmentState
+                {
+                    BlendEnable = true,
+                    SrcColorBlendFactor = VkBlendFactor.SrcAlpha,
+                    DstColorBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
+                    ColorBlendOp = VkBlendOp.Add,
+                    SrcAlphaBlendFactor = VkBlendFactor.One,
+                    DstAlphaBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
+                    AlphaBlendOp = VkBlendOp.Add,
+                    ColorWriteMask = allChannels,
+                },
+                BlendMode.Additive => new VkPipelineColorBlendAttachmentState
+                {
+                    BlendEnable = true,
+                    SrcColorBlendFactor = VkBlendFactor.SrcAlpha,
+                    DstColorBlendFactor = VkBlendFactor.One,
+                    ColorBlendOp = VkBlendOp.Add,
+                    SrcAlphaBlendFactor = VkBlendFactor.Zero,
+                    DstAlphaBlendFactor = VkBlendFactor.One,
+                    AlphaBlendOp = VkBlendOp.Add,
+                    ColorWriteMask = allChannels,
+                },
+                BlendMode.Multiply => new VkPipelineColorBlendAttachmentState
+                {
+                    BlendEnable = true,
+                    SrcColorBlendFactor = VkBlendFactor.DstColor,
+                    DstColorBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
+                    ColorBlendOp = VkBlendOp.Add,
+                    SrcAlphaBlendFactor = VkBlendFactor.Zero,
+                    DstAlphaBlendFactor = VkBlendFactor.One,
+                    AlphaBlendOp = VkBlendOp.Add,
+                    ColorWriteMask = allChannels,
+                },
+                BlendMode.PremultipliedAlpha => new VkPipelineColorBlendAttachmentState
+                {
+                    BlendEnable = true,
+                    SrcColorBlendFactor = VkBlendFactor.One,
+                    DstColorBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
+                    ColorBlendOp = VkBlendOp.Add,
+                    SrcAlphaBlendFactor = VkBlendFactor.One,
+                    DstAlphaBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
+                    AlphaBlendOp = VkBlendOp.Add,
+                    ColorWriteMask = allChannels,
+                },
+                BlendMode.Erase => new VkPipelineColorBlendAttachmentState
+                {
+                    BlendEnable = true,
+                    SrcColorBlendFactor = VkBlendFactor.Zero,
+                    DstColorBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
+                    ColorBlendOp = VkBlendOp.Add,
+                    SrcAlphaBlendFactor = VkBlendFactor.Zero,
+                    DstAlphaBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
+                    AlphaBlendOp = VkBlendOp.Add,
+                    ColorWriteMask = allChannels,
+                },
                 _ => throw new ArgumentOutOfRangeException(nameof(blend), blend, "Unknown blend mode."),
+            };
+            var blendState = new VkPipelineColorBlendStateCreateInfo
+            {
+                AttachmentCount = 1,
+                Attachments = &blendAttachment,
             };
 
             return _device.CreateGraphicsPipeline(
@@ -435,7 +511,7 @@ public sealed partial class Renderer
                     ViewportState = &viewportState,
                     RasterizationState = Presets.Rasterization.Fill.CullNone,
                     MultisampleState = Presets.Multisample.None,
-                    ColorBlendState = blendState,
+                    ColorBlendState = &blendState,
                     DepthStencilState = &depthState,
                     DynamicState = &dynamicState,
                     Layout = layout,

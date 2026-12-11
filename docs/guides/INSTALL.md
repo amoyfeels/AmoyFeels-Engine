@@ -25,7 +25,7 @@ ELF you ship).
 | Platform | Needs |
 |---|---|
 | **All** | [.NET 10 SDK](https://dotnet.microsoft.com/download) |
-| **macOS** | Xcode Command Line Tools (`xcode-select --install`) · Vulkan via **MoltenVK**: [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) or `brew install vulkan-loader molten-vk` |
+| **macOS** | Apple silicon, macOS 26+ · Xcode Command Line Tools (`xcode-select --install`) · Vulkan via **KosmicKrisp** (bundled in `native/vulkan-osx-arm64/` and self-bootstrapped by `AmoyFeels.Hosting`) |
 | **Windows** | Visual Studio 2022/2026 **Build Tools with the C++ workload** (NativeAOT links with `link.exe`) · a Vulkan runtime (GPU driver ships one) |
 | **Linux** | `gcc` or `clang` + `zlib1g-dev` (NativeAOT toolchain) · Vulkan: `libvulkan1` + Mesa or NVIDIA drivers · a desktop session (X11/Wayland) for windowed games |
 
@@ -51,9 +51,9 @@ Clone the repository and reference the packages as projects, as the
 ### Option B — NuGet packages (from `pack.sh`, or a hosted feed)
 
 ```bash
-./build/pack.sh 0.1.0 ./nupkgs            # builds the 22 public packages
+./build/pack.sh 0.2.0 ./nupkgs            # builds the 26 public packages
 dotnet nuget add source "$PWD/nupkgs" --name amoyfeels-local
-dotnet add package AmoyFeels.Core --version 0.1.0
+dotnet add package AmoyFeels.Core --version 0.2.0
 ```
 
 > TODO(THE BUSINESS DECISION): the *hosted* feed location (public nuget.org vs.

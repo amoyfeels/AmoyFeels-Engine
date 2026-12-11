@@ -167,7 +167,7 @@ players install nothing.
 - Jobs (`AmoyFeels.Jobs`): schedule / parallel-for / dependencies over
   Brutal.Concurrency; all frame jobs complete before draw
 - Persistence & player UI (`AmoyFeels.Save`, `AmoyFeels.UI`,
-  `AmoyFeels.Settings`): versioned saves, 9-slice UI toolkit, tolerant
+  `AmoyFeels.Settings`): versioned saves, player UI toolkit, tolerant
   settings store
 - Networking & assets (`AmoyFeels.Net`, `AmoyFeels.Packs`)
 - Platform (`AmoyFeels.Permissions`, `AmoyFeels.CrashLog`): OS permission
@@ -177,7 +177,7 @@ players install nothing.
 
 **Tools**
 
-- `AmoyFeels.Panel` + the Svelte panel UI: live inspector (hierarchy, inspector
+- `AmoyFeels.Editor.Panel` + the Svelte panel UI: live inspector (hierarchy, inspector
   with live field editing, play/pause/step/time-scale, console remote, live
   stats), project management with native OS folder pickers, build & ship view,
   and an agent-friendly REST/SSE API (`/api/help` is self-documenting)

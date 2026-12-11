@@ -48,7 +48,7 @@ API stability, docs, licensing clarity and support boundaries all follow from th
    model), tweens (31 easings.net curves), flipbook animation, y-sorting, particles,
    hit-stop and **scene transitions** (fade/wipes/slide) all shipped
    (`AmoyFeels.Feel`/`Tween`/`Animate` + demo coin juice). Audio buses + music
-   (`AmoyFeels.Audio`) shipped in M7. Fully ✅ except a music crossfade.
+   crossfade (`AmoyFeels.Audio`) shipped.
 8. 🔶 **Content iteration** — tilemap authoring shipped (`AmoyFeels.Tilemaps`: Tiled
    CSV import + ATIL map format). Hot-reload from `AmoyFeels.Packs` and data-driven
    prefabs (binary, no reflection) still open.
@@ -61,9 +61,7 @@ API stability, docs, licensing clarity and support boundaries all follow from th
 
 ## Open questions (for the user)
 
-None open on the engine direction. Business decisions (licence terms, package feed,
-support window) are tracked as `TODO(THE BUSINESS DECISION)` blocks in
-`ENGINE_LICENSE.md` and `docs/guides/`.
+None open on the engine direction. License v1.0 is finalized in `LICENSE.md`.
 
 ## Milestone history
 

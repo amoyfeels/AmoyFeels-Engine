@@ -121,6 +121,10 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
         ImmutableArray<GameClassInfo?> candidates,
         Compilation compilation)
     {
+        // Only generate an entry point for executable projects, never class libraries.
+        if (compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication))
+            return;
+
         // Escape hatch first: an existing entry point disables generation entirely.
         if (compilation.GetEntryPoint(context.CancellationToken) is not null)
             return;

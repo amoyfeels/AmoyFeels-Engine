@@ -81,8 +81,19 @@ public sealed partial class Renderer
     private void RecordScissor(in ScissorRect scissor)
     {
         if (scissor.Enabled)
-            _commandBuffer.SetScissor(0, [new VkRect2D(scissor.Width, scissor.Height) { Offset = new VkOffset2D(scissor.X, scissor.Y) }]);
+        {
+            // Vulkan requires VkOffset2D.x >= 0 and y >= 0; clamp negative origins and trim extent.
+            var x = scissor.X;
+            var y = scissor.Y;
+            var w = scissor.Width;
+            var h = scissor.Height;
+            if (x < 0) { w = Math.Max(0, w + x); x = 0; }
+            if (y < 0) { h = Math.Max(0, h + y); y = 0; }
+            _commandBuffer.SetScissor(0, [new VkRect2D(w, h) { Offset = new VkOffset2D(x, y) }]);
+        }
         else
+        {
             _commandBuffer.SetScissor(0, [new VkRect2D(new VkExtent2D(_renderWidth, _renderHeight))]);
+        }
     }
 }

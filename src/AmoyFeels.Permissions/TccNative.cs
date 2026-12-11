@@ -151,10 +151,10 @@ internal static unsafe partial class TccNative
         if (!OperatingSystem.IsMacOS() || mediaType == 0)
             return -1;
 
-        var cls = stackalloc byte[16];
-        WriteName(cls, "AVCaptureDevice");
-        var selBuf = stackalloc byte[32];
-        WriteName(selBuf, "authorizationStatusForMediaType:");
+        var cls = stackalloc byte[32];
+        WriteName(cls, 32, "AVCaptureDevice");
+        var selBuf = stackalloc byte[64];
+        WriteName(selBuf, 64, "authorizationStatusForMediaType:");
 
         var c = ObjcGetClass(cls);
         if (c == 0)
@@ -174,9 +174,11 @@ internal static unsafe partial class TccNative
         })?.Dispose();
     }
 
-    private static void WriteName(byte* buf, string name)
+    private static void WriteName(byte* buf, int capacity, string name)
     {
         var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+        if (bytes.Length + 1 > capacity)
+            throw new ArgumentException($"Native name '{name}' exceeds buffer capacity {capacity}.", nameof(name));
         for (var i = 0; i < bytes.Length; i++)
             buf[i] = bytes[i];
         buf[bytes.Length] = 0;

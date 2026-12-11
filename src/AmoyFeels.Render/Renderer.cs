@@ -69,8 +69,11 @@ public sealed partial class Renderer : IDisposable
     private const int MaxTextures = 64;
     private const int MaxPushConstantBytes = 128;
 
-    /// <summary>Frame clear colour (dark blue-grey). Used by BeginFrame and as the default render-target clear so a post-processed frame matches an unprocessed one.</summary>
+    /// <summary>Default frame clear colour (dark blue-grey). Used as the initial <see cref="ClearColor"/> and default render-target clear.</summary>
     public static readonly float4 FrameClearColor = new(0.08f, 0.09f, 0.11f, 1.0f);
+
+    /// <summary>Per-frame swapchain clear colour used by <see cref="BeginFrame"/>. Defaults to <see cref="FrameClearColor"/>.</summary>
+    public float4 ClearColor { get; set; } = FrameClearColor;
 
     private readonly GlfwWindow _window;
     private readonly Instance _instance;
@@ -94,8 +97,14 @@ public sealed partial class Renderer : IDisposable
     private readonly VkPipelineLayout _pipelineLayout;
     private readonly VkPipeline _pipeline;
     private readonly VkPipeline _texturedPipeline;
+    private sealed class TextureDescriptorPool(DescriptorPoolEx pool, int capacity)
+    {
+        public readonly DescriptorPoolEx Pool = pool;
+        public int FreeSets = capacity;
+    }
+
     private readonly DescriptorSetLayoutEx _textureSetLayout;
-    private DescriptorPoolEx _texturePool = null!;
+    private readonly List<TextureDescriptorPool> _texturePools = [];
     private VkSampler _textureSampler;
     private readonly List<Texture2D> _textures = [];
     private VkSemaphore[] _renderFinished = [];
@@ -530,7 +539,7 @@ public sealed partial class Renderer : IDisposable
             ImageLayout = VkImageLayout.ColorAttachmentOptimal,
             LoadOp = VkAttachmentLoadOp.Clear,
             StoreOp = VkAttachmentStoreOp.Store,
-            ClearValue = new VkClearValue { Color = new VkClearColorValue { Float32 = FrameClearColor } },
+            ClearValue = new VkClearValue { Color = new VkClearColorValue { Float32 = ClearColor } },
         };
         var depthAttachment = new VkRenderingAttachmentInfo
         {
@@ -827,7 +836,9 @@ public sealed partial class Renderer : IDisposable
         _textures.Clear();
         if (_readbackCapacity > 0)
             _allocator.DestroyBuffer(_readbackBuffer, _readbackAllocation);
-        _texturePool?.Dispose();
+        foreach (var pool in _texturePools)
+            pool.Pool.Dispose();
+        _texturePools.Clear();
         _textureSetLayout.Dispose();
         // vkDestroySampler with VK_NULL_HANDLE is a no-op, so no null check is needed.
         _device.DestroySampler(_textureSampler, null);

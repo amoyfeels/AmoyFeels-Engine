@@ -56,7 +56,7 @@ public sealed class PhysicsWorld2D : IDisposable
     private readonly B2World _world;
     private readonly float _pixelsPerMeter;
     private readonly int _worldId = Interlocked.Increment(ref s_nextWorldId);
-    private readonly List<(B2Body Body, B2Shape Shape, bool IsSensor)> _bodies = [];
+    private readonly List<(B2Body Body, B2Shape Shape, bool IsSensor, bool Alive)> _bodies = [];
     private bool _disposed;
 
     /// <summary>Creates the world. <paramref name="gravity"/> is in m/s² (e.g. (0, -9.81)).</summary>
@@ -83,11 +83,11 @@ public sealed class PhysicsWorld2D : IDisposable
         AddBox(posPixels, halfExtentsPixels, B2BodyType.Static, 0, isSensor: false);
 
     /// <summary>Dynamic box. Mass is in kg; the shape density is derived from it.</summary>
-    public Body2DHandle AddDynamicBox(float2 posPixels, float2 halfExtentsPixels, float mass)
+    public Body2DHandle AddDynamicBox(float2 posPixels, float2 halfExtentsPixels, float mass, bool fixedRotation = false)
     {
         if (mass <= 0)
             throw new ArgumentOutOfRangeException(nameof(mass), mass, "Mass must be positive.");
-        return AddBox(posPixels, halfExtentsPixels, B2BodyType.Dynamic, mass, isSensor: false);
+        return AddBox(posPixels, halfExtentsPixels, B2BodyType.Dynamic, mass, isSensor: false, fixedRotation: fixedRotation);
     }
 
     /// <summary>Kinematic box: moved by velocity, not by forces.</summary>
@@ -99,7 +99,7 @@ public sealed class PhysicsWorld2D : IDisposable
         AddBox(posPixels, halfExtentsPixels, B2BodyType.Static, 0, isSensor: true);
 
     /// <summary>Dynamic circle. Mass is in kg; the shape density is derived from it.</summary>
-    public Body2DHandle AddDynamicCircle(float2 posPixels, float radiusPixels, float mass)
+    public Body2DHandle AddDynamicCircle(float2 posPixels, float radiusPixels, float mass, bool fixedRotation = false)
     {
         if (radiusPixels <= 0)
             throw new ArgumentOutOfRangeException(nameof(radiusPixels), radiusPixels, "Radius must be positive.");
@@ -110,6 +110,7 @@ public sealed class PhysicsWorld2D : IDisposable
         {
             Type = B2BodyType.Dynamic,
             Position = ToMeters(posPixels),
+            FixedRotation = fixedRotation,
         });
 
         var handle = NextHandle();
@@ -194,7 +195,20 @@ public sealed class PhysicsWorld2D : IDisposable
         _world.Dispose();
     }
 
-    private Body2DHandle AddBox(float2 posPixels, float2 halfExtentsPixels, B2BodyType type, float mass, bool isSensor)
+    /// <summary>Destroys a body in Box2D immediately. Returns false if the handle is invalid or already destroyed.</summary>
+    public bool DestroyBody(Body2DHandle handle)
+    {
+        if (_disposed || handle.WorldId != _worldId || handle.Id < 1 || handle.Id > _bodies.Count)
+            return false;
+        var entry = _bodies[handle.Id - 1];
+        if (!entry.Alive)
+            return false;
+        entry.Body.Dispose();
+        _bodies[handle.Id - 1] = default;
+        return true;
+    }
+
+    private Body2DHandle AddBox(float2 posPixels, float2 halfExtentsPixels, B2BodyType type, float mass, bool isSensor, bool fixedRotation = false)
     {
         if (halfExtentsPixels.X <= 0 || halfExtentsPixels.Y <= 0)
             throw new ArgumentOutOfRangeException(nameof(halfExtentsPixels), halfExtentsPixels, "Half extents must be positive.");
@@ -203,6 +217,7 @@ public sealed class PhysicsWorld2D : IDisposable
         {
             Type = type,
             Position = ToMeters(posPixels),
+            FixedRotation = fixedRotation,
         });
 
         var handle = NextHandle();
@@ -241,12 +256,12 @@ public sealed class PhysicsWorld2D : IDisposable
     }
 
     private void RegisterLast(B2Body body, B2Shape shape, bool isSensor) =>
-        _bodies[^1] = (body, shape, isSensor);
+        _bodies[^1] = (body, shape, isSensor, true);
 
     private B2Body GetBody(Body2DHandle handle)
     {
-        if (handle.WorldId != _worldId || handle.Id < 1 || handle.Id > _bodies.Count)
-            throw new ArgumentException("Handle is not from this world.", nameof(handle));
+        if (handle.WorldId != _worldId || handle.Id < 1 || handle.Id > _bodies.Count || !_bodies[handle.Id - 1].Alive)
+            throw new ArgumentException("Handle is not from this world or has been destroyed.", nameof(handle));
         return _bodies[handle.Id - 1].Body;
     }
 

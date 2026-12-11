@@ -148,11 +148,17 @@ public sealed partial class Renderer
         // Sampling sets: the 3D path set plus every (filter, wrap) 2D set — a target samples
         // like any texture (the post-FX chain reads through these). If allocation fails partway,
         // release both the sets already allocated and the images created above.
+        var poolEntry = AcquireTexturePool();
+        target.DescriptorPool = poolEntry.Pool;
         try
         {
-            target.Set = AllocateTextureSet(target, _textureSampler);
+            target.Set = AllocateTextureSet(poolEntry.Pool, target, _textureSampler);
+            poolEntry.FreeSets--;
             for (var i = 0; i < target.Sets2D.Length; i++)
-                target.Sets2D[i] = AllocateTextureSet(target, _texture2DSamplers[i]);
+            {
+                target.Sets2D[i] = AllocateTextureSet(poolEntry.Pool, target, _texture2DSamplers[i]);
+                poolEntry.FreeSets--;
+            }
         }
         catch
         {
@@ -189,19 +195,26 @@ public sealed partial class Renderer
 
     private void FreeTextureDescriptors(Texture2D texture)
     {
+        var pool = texture.DescriptorPool;
+        if (pool is null)
+            return;
+        var entry = _texturePools.Find(p => ReferenceEquals(p.Pool, pool));
         if (!texture.Set.IsNull())
         {
-            _device.FreeDescriptorSet(_texturePool, texture.Set);
+            _device.FreeDescriptorSet(pool, texture.Set);
             texture.Set = default;
+            if (entry is not null) entry.FreeSets++;
         }
 
         for (var i = 0; i < texture.Sets2D.Length; i++)
         {
             if (texture.Sets2D[i].IsNull())
                 continue;
-            _device.FreeDescriptorSet(_texturePool, texture.Sets2D[i]);
+            _device.FreeDescriptorSet(pool, texture.Sets2D[i]);
             texture.Sets2D[i] = default;
+            if (entry is not null) entry.FreeSets++;
         }
+        texture.DescriptorPool = null;
     }
 
     /// <summary>
@@ -330,45 +343,52 @@ public sealed partial class Renderer
         var commandBuffer = _device.AllocateCommandBuffer(
             new VkCommandBufferAllocateInfo { CommandPool = _commandPool, Level = VkCommandBufferLevel.Primary }
         );
-        commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
-
-        var fromUndefined = target.CurrentLayout == VkImageLayout.Undefined;
-        TransitionImage(
-            commandBuffer,
-            target.Image,
-            target.CurrentLayout,
-            VkImageLayout.TransferSrcOptimal,
-            fromUndefined ? VkPipelineStageFlags.TopOfPipeBit : VkPipelineStageFlags.FragmentShaderBit,
-            VkPipelineStageFlags.TransferBit,
-            fromUndefined ? VkAccessFlags.None : VkAccessFlags.ShaderReadBit,
-            VkAccessFlags.TransferReadBit
-        );
-        var region = new VkBufferImageCopy
+        try
         {
-            ImageSubresource = new VkImageSubresourceLayers
+            commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
+
+            var fromUndefined = target.CurrentLayout == VkImageLayout.Undefined;
+            TransitionImage(
+                commandBuffer,
+                target.Image,
+                target.CurrentLayout,
+                VkImageLayout.TransferSrcOptimal,
+                fromUndefined ? VkPipelineStageFlags.TopOfPipeBit : VkPipelineStageFlags.FragmentShaderBit,
+                VkPipelineStageFlags.TransferBit,
+                fromUndefined ? VkAccessFlags.None : VkAccessFlags.ShaderReadBit,
+                VkAccessFlags.TransferReadBit
+            );
+            var region = new VkBufferImageCopy
             {
-                AspectMask = VkImageAspectFlags.ColorBit,
-                MipLevel = 0,
-                BaseArrayLayer = 0,
-                LayerCount = 1,
-            },
-            ImageExtent = new VkExtent3D(target.Width, target.Height, 1),
-        };
-        commandBuffer.CopyImageToBuffer(target.Image, VkImageLayout.TransferSrcOptimal, _readbackBuffer, [region]);
-        TransitionImage(
-            commandBuffer,
-            target.Image,
-            VkImageLayout.TransferSrcOptimal,
-            VkImageLayout.ShaderReadOnlyOptimal,
-            VkPipelineStageFlags.TransferBit,
-            VkPipelineStageFlags.FragmentShaderBit,
-            VkAccessFlags.TransferReadBit,
-            VkAccessFlags.ShaderReadBit
-        );
-        commandBuffer.End();
-        _queue.Submit([], [], [commandBuffer], [], VkFence.NullHandle);
-        _device.WaitIdle();
-        target.CurrentLayout = VkImageLayout.ShaderReadOnlyOptimal;
+                ImageSubresource = new VkImageSubresourceLayers
+                {
+                    AspectMask = VkImageAspectFlags.ColorBit,
+                    MipLevel = 0,
+                    BaseArrayLayer = 0,
+                    LayerCount = 1,
+                },
+                ImageExtent = new VkExtent3D(target.Width, target.Height, 1),
+            };
+            commandBuffer.CopyImageToBuffer(target.Image, VkImageLayout.TransferSrcOptimal, _readbackBuffer, [region]);
+            TransitionImage(
+                commandBuffer,
+                target.Image,
+                VkImageLayout.TransferSrcOptimal,
+                VkImageLayout.ShaderReadOnlyOptimal,
+                VkPipelineStageFlags.TransferBit,
+                VkPipelineStageFlags.FragmentShaderBit,
+                VkAccessFlags.TransferReadBit,
+                VkAccessFlags.ShaderReadBit
+            );
+            commandBuffer.End();
+            _queue.Submit([], [], [commandBuffer], [], VkFence.NullHandle);
+            _device.WaitIdle();
+            target.CurrentLayout = VkImageLayout.ShaderReadOnlyOptimal;
+        }
+        finally
+        {
+            _device.FreeCommandBuffers(_commandPool, [commandBuffer]);
+        }
 
         // Logically-ordered RGBA8: swizzle when the surface format stores B first.
         return SwizzleReadback(target.Format, byteCount);

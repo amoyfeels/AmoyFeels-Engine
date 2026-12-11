@@ -19,12 +19,10 @@ All targets ship as **NativeAOT** native binaries (no decompilable IL); see
 
 ### macOS note (Vulkan loader)
 
-macOS has no native Vulkan: rendering goes through **MoltenVK** (Vulkan → Metal).
-Install the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) or
-`brew install vulkan-loader molten-vk`. One platform quirk: on Apple silicon, GLFW's
-internal loader lookup cannot find Homebrew's `libvulkan` via the default library
-search path. The engine ships a launcher helper (`with-vulkan.sh`) that sets the
-library path — the engine hides this from your game.
+macOS has no native Vulkan: rendering goes through **KosmicKrisp** (Vulkan 1.4 conformant,
+Apple silicon, macOS 26+). The runtime is bundled in `native/vulkan-osx-arm64/` and
+self-bootstrapped by `AmoyFeels.Hosting` (for standalone smokes or non-hosted tools, use
+`./build/with-vulkan.sh`). MoltenVK is no longer bundled or supported.
 
 ## Art styles (the product thesis)
 
@@ -102,22 +100,16 @@ query/request/settings seam across 8 permission kinds; on macOS the microphone/c
 *request* currently falls back to opening Settings (the query is real). Windows/Linux
 backends are pending. **Read [PERMISSIONS.md](PERMISSIONS.md) before shipping on macOS.**
 
-## Known limitations (v1)
+## Known limitations (v0.2)
 
-- **2D physics: no per-body removal** — bodies live until the world is disposed.
 - **One frame in flight**; vsync-off falls back to IMMEDIATE (tearing possible) where
-  MAILBOX is unavailable (e.g. MoltenVK), and pairs best with two frames in flight
-  (planned).
+  MAILBOX is unavailable, and pairs best with two frames in flight (planned).
 - **UI widgets cover the common case** (panel/label/button/slider/list); text input
   fields and 9-slice panels are still on the roadmap. The ImGui overlay remains a
   *developer* console/HUD.
-- **Text range**: ASCII 32..126 baked into the atlas (extended Unicode planned).
-- **Texture mip chains** not generated (hi-res art scales without mips).
-- **Music plays one track at a time** — looping and fade in/out ship; crossfade is
-  planned.
+- **Text range**: ASCII 32..126 plus common Unicode punctuation/symbols baked into the
+  atlas (dynamic full Unicode/CJK glyph caching planned).
 - **Effects are per-sprite** (flash/desaturate); per-material effect params are planned.
-- **Verb/console output formats floats with the machine locale** (e.g. `0,5`) —
-  culture-invariant output is planned; don't parse these strings yet.
 - **Pure local avoidance can reach local minima** in concave geometry (a crowd can
   push an agent into a corner) — pair avoidance with A* replanning.
 - **Demo-level choices** (not engine limits): the demo keeps 3 save slots and restarts

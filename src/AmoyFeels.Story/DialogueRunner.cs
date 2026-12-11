@@ -48,9 +48,18 @@ public sealed class DialogueRunner
         _revealedChars = Math.Min(_current.Text.Length, _revealedChars + dt * CharactersPerSecond);
     }
 
+    /// <summary>The active dialogue node, or null before Start / after Finish.</summary>
+    public DialogueNode? CurrentNode => _finished ? null : _current;
+
+    /// <summary>The active node's id, or null before Start / after Finish.</summary>
+    public string? CurrentNodeId => _finished ? null : _current?.Id;
+
+    /// <summary>The active node's speaker name, or empty before Start / after Finish.</summary>
+    public string Speaker => _finished || _current is null ? string.Empty : _current.Speaker;
+
     /// <summary>The substring of the current text revealed so far (empty before Start or after the end).</summary>
     public string VisibleText =>
-        _current is null ? string.Empty : _current.Text[..(int)_revealedChars];
+        _finished || _current is null ? string.Empty : _current.Text[..(int)_revealedChars];
 
     /// <summary>0..1 typewriter progress on the current node's text.</summary>
     public float RevealProgress01 =>
@@ -102,7 +111,7 @@ public sealed class DialogueRunner
     /// linear nodes.
     /// </summary>
     public Choice[] CurrentChoices =>
-        _current is not null && IsFullyRevealed ? _current.Choices : [];
+        !_finished && _current is not null && IsFullyRevealed ? _current.Choices : [];
 
     /// <summary>Jumps to the chosen option's node. False when not revealed, or the index is invalid.</summary>
     public bool Select(int choiceIndex)

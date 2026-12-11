@@ -68,7 +68,7 @@ var spots = new (EaseKind Kind, float T, float Expected)[]
     (EaseKind.InOutBack, 0.25f, -0.09968184f),
     (EaseKind.InElastic, 0.25f, -0.0055242717f),
     (EaseKind.OutElastic, 0.25f, 0.91161165f),
-    (EaseKind.InOutElastic, 0.25f, 0.0040440476f),
+    (EaseKind.InOutElastic, 0.25f, 0.01195534f),
     (EaseKind.InBounce, 0.25f, 0.02734375f),
     (EaseKind.OutBounce, 0.5f, 0.765625f),
     (EaseKind.InOutBounce, 0.5f, 0.5f),

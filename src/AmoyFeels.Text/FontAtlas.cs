@@ -49,6 +49,28 @@ public sealed unsafe class FontAtlas : IDisposable
 {
     internal const int FirstChar = 32;
     internal const int LastChar = 126;
+    private static readonly char[] ExtraChars =
+    [
+        '\u00B7', // · middle dot
+        '\u2014', // — em dash
+        '\u2013', // – en dash
+        '\u2026', // … ellipsis
+        '\u2018', // ‘ left single quote
+        '\u2019', // ’ right single quote / apostrophe
+        '\u201C', // “ left double quote
+        '\u201D', // ” right double quote
+        '\u2022', // • bullet
+        '\u00B0', // ° degree
+        '\u00D7', // × multiply
+        '\u00F7', // ÷ divide
+        '\u00B1', // ± plus-minus
+        '\u00A9', // © copyright
+        '\u00AE', // ® registered
+        '\u2122', // ™ trademark
+        '\u20AC', // € euro
+        '\u00A3', // £ pound
+        '\u00A5', // ¥ yen
+    ];
     private const int AtlasWidth = 512;
     private const int Padding = 1;
 
@@ -74,6 +96,19 @@ public sealed unsafe class FontAtlas : IDisposable
 
     /// <summary>Per-glyph placement, indexed by character - <see cref="FirstChar"/>.</summary>
     internal GlyphInfo[] Glyphs { get; }
+
+    /// <summary>Extra baked Unicode punctuation/symbol glyphs beyond ASCII 32..126.</summary>
+    internal Dictionary<char, GlyphInfo> ExtraGlyphs { get; } = [];
+
+    internal bool TryGetGlyph(char c, out GlyphInfo glyph)
+    {
+        if (c >= FirstChar && c <= LastChar)
+        {
+            glyph = Glyphs[c - FirstChar];
+            return true;
+        }
+        return ExtraGlyphs.TryGetValue(c, out glyph);
+    }
 
     /// <summary>The pixel size this atlas was baked at.</summary>
     public int PixelHeight { get; }
@@ -129,10 +164,11 @@ public sealed unsafe class FontAtlas : IDisposable
             var penX = Padding;
             var penY = Padding;
             var rowHeight = 0;
-            var placements = new (int X, int Y)[Glyphs.Length];
+            var placements = new (int X, int Y)[Glyphs.Length + ExtraChars.Length];
 
-            for (var c = FirstChar; c <= LastChar; c++)
+            for (var i = 0; i < placements.Length; i++)
             {
+                var c = i < Glyphs.Length ? FirstChar + i : ExtraChars[i - Glyphs.Length];
                 LoadChar(c);
                 var slot = FreeTypeNative.ReadSlot((byte*)face.Glyph);
                 var w = (int)slot.Width;
@@ -149,7 +185,7 @@ public sealed unsafe class FontAtlas : IDisposable
                     rowHeight = 0;
                 }
 
-                placements[c - FirstChar] = (penX, penY);
+                placements[i] = (penX, penY);
                 penX += w + Padding;
                 rowHeight = Math.Max(rowHeight, h);
             }
@@ -177,17 +213,18 @@ public sealed unsafe class FontAtlas : IDisposable
             }
 
             // Pass 2: rasterise again and blit each glyph into its rectangle.
-            for (var c = FirstChar; c <= LastChar; c++)
+            for (var i = 0; i < placements.Length; i++)
             {
+                var c = i < Glyphs.Length ? FirstChar + i : ExtraChars[i - Glyphs.Length];
                 LoadChar(c);
                 var slot = FreeTypeNative.ReadSlot((byte*)face.Glyph);
                 var w = (int)slot.Width;
                 var h = (int)slot.Rows;
-                var (dx, dy) = placements[c - FirstChar];
+                var (dx, dy) = placements[i];
 
                 Blit(slot, dx, dy, w, h);
 
-                Glyphs[c - FirstChar] = new GlyphInfo(
+                var info = new GlyphInfo(
                     advance: slot.AdvanceX / 64f,
                     bitmapLeft: slot.Left,
                     bitmapTop: slot.Top,
@@ -198,6 +235,10 @@ public sealed unsafe class FontAtlas : IDisposable
                     u1: (dx + w) / (float)Width,
                     v1: (dy + h) / (float)Height,
                     hasImage: w > 0 && h > 0);
+                if (i < Glyphs.Length)
+                    Glyphs[i] = info;
+                else
+                    ExtraGlyphs[(char)c] = info;
             }
         }
         catch

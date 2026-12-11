@@ -77,7 +77,7 @@ public static class TextLayout
         float AdvanceOf(char c) => c switch
         {
             '\t' => atlas.Glyphs[' ' - FontAtlas.FirstChar].Advance * 4,
-            _ when c >= FontAtlas.FirstChar && c <= FontAtlas.LastChar => atlas.Glyphs[c - FontAtlas.FirstChar].Advance,
+            _ when atlas.TryGetGlyph(c, out var g) => g.Advance,
             _ => atlas.Glyphs[' ' - FontAtlas.FirstChar].Advance, // unknown glyph: space advance
         };
 
@@ -90,14 +90,13 @@ public static class TextLayout
                 return;
             }
 
-            if (c < FontAtlas.FirstChar || c > FontAtlas.LastChar)
+            if (!atlas.TryGetGlyph(c, out var g))
             {
                 penX += AdvanceOf(c);
                 lineEndX = penX;
                 return;
             }
 
-            ref var g = ref atlas.Glyphs[c - FontAtlas.FirstChar];
             if (g.HasImage)
             {
                 quads.Add(new GlyphQuad

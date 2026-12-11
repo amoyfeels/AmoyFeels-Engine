@@ -19,14 +19,20 @@ public enum TextureFilter
 /// </summary>
 public enum BlendMode
 {
-    /// <summary>Straight alpha: src·α + dst·(1−α). The default.</summary>
+    /// <summary>Straight alpha: src·α + dst·(1−α), Porter-Duff alpha channel. The default.</summary>
     Alpha,
 
-    /// <summary>Additive glow: src + dst. Fire, light, sparkles over dark backgrounds.</summary>
+    /// <summary>Additive glow: src·α + dst. Fire, light, sparkles over dark backgrounds.</summary>
     Additive,
 
-    /// <summary>Multiply: src · dst. Shadows, tinting, darkening what is below.</summary>
+    /// <summary>Multiply: src·dst + dst·(1−α). Shadows, tinting, darkening what is below.</summary>
     Multiply,
+
+    /// <summary>Premultiplied alpha: src + dst·(1−α). Avoids dark fringes on bilinear/render-target compositing.</summary>
+    PremultipliedAlpha,
+
+    /// <summary>Erase (DestinationOut): dst·(1−src.α). Punches holes in darkness/fog-of-war render targets.</summary>
+    Erase,
 }
 
 /// <summary>

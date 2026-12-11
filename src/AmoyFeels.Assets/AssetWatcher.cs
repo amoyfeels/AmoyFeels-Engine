@@ -150,7 +150,10 @@ public sealed class AssetWatcher : IDisposable
     void Rescan(bool fireEvents)
     {
         var now = _clock.Elapsed.TotalSeconds;
-        var known = new HashSet<string>(_paths, StringComparer.Ordinal);
+        var prev = new Dictionary<string, (long Mtime, byte Pending, double PendingSince)>(_paths.Count, StringComparer.Ordinal);
+        for (var i = 0; i < _paths.Count; i++)
+            prev[_paths[i]] = (_mtimes[i], _pending[i], _pendingSince[i]);
+
         _paths.Clear();
         _stats.Clear();
         _mtimes.Clear();
@@ -174,14 +177,27 @@ public sealed class AssetWatcher : IDisposable
             if (!_options.Extensions.Contains(Path.GetExtension(file).TrimStart('.')))
                 continue;
             var info = new FileInfo(file);
+            var mtime = info.LastWriteTimeUtc.Ticks;
             _paths.Add(file);
             _stats.Add(info);
-            _mtimes.Add(info.LastWriteTimeUtc.Ticks);
-            // A path the previous table didn't know (or that was replaced while we
-            // weren't looking) counts as a change: fire it after the quiet period.
-            var isNew = fireEvents && !known.Contains(file);
-            _pending.Add(isNew ? (byte)1 : (byte)0);
-            _pendingSince.Add(isNew ? now : 0);
+            _mtimes.Add(mtime);
+            // Preserve in-flight pending state and detect both new files and atomic
+            // write-tmp+rename replacements (same path, bumped mtime).
+            if (fireEvents && (!prev.TryGetValue(file, out var old) || old.Mtime != mtime))
+            {
+                _pending.Add(1);
+                _pendingSince.Add(now);
+            }
+            else if (prev.TryGetValue(file, out var kept))
+            {
+                _pending.Add(kept.Pending);
+                _pendingSince.Add(kept.PendingSince);
+            }
+            else
+            {
+                _pending.Add(0);
+                _pendingSince.Add(0);
+            }
         }
     }
 }

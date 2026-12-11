@@ -90,7 +90,7 @@ jobs:
           # Enumerate the smoke set (a hardcoded list drifts — it already missed new
           # smokes twice). Workstation-only smokes need a display/Vulkan/audio device
           # and run in the release gauntlet on a real machine instead.
-          WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke RenderTargetSmoke PostFxSmoke ShapeSmoke TextureUpdateSmoke ScissorSmoke WrapSmoke CaptureSmoke BlurSmoke MultiBlockSmoke HostedInputSmoke"
+          WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke RenderTargetSmoke PostFxSmoke ShapeSmoke TextureUpdateSmoke ScissorSmoke WrapSmoke CaptureSmoke BlurSmoke MultiBlockSmoke HostedInputSmoke RendererLifetimeSmoke"
           NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke TextAbiSmoke TilemapSmoke"
           HAVE_N="$(bash ./build/with-natives.sh --check)"
           for f in smoke/*.cs; do
@@ -287,7 +287,7 @@ jobs:
             tail -n 3 "/tmp/native-$name.log" | sed 's/^/  /'
           }
           build_one meshoptimizer https://github.com/zeux/meshoptimizer v0.23
-          build_one box2d        https://github.com/erincatto/box2d        v2.4.2 -DBOX2D_BUILD_UNIT_TESTS=OFF
+          build_one box2d        https://github.com/erincatto/box2d        v3.1.1 -DBOX2D_BUILD_UNIT_TESTS=OFF
           build_one freetype     https://gitlab.freedesktop.org/freetype/freetype.git VER-2-13-3
           echo "::notice::${{ matrix.rid }} natives built:"; ls "$OUT"
 

@@ -191,7 +191,7 @@ public sealed class TransitionController
                 // Boundary travels leftward: cover enters at the RIGHT edge.
                 var boundary = left + (1f - coverage) * fullW;
                 Solid(renderer, texture, boundary, top, left + fullW - boundary, fullH, 1f);
-                SoftEdge(renderer, texture, boundary, top, fullH, bandLeft: boundary - BandWidth(fullW), -1f);
+                SoftEdge(renderer, texture, fullW, top, fullH, bandLeft: boundary - BandWidth(fullW), -1f);
                 break;
             }
 
@@ -200,7 +200,7 @@ public sealed class TransitionController
                 // Boundary travels rightward: cover enters at the LEFT edge.
                 var boundary = left + coverage * fullW;
                 Solid(renderer, texture, left, top, boundary - left, fullH, 1f);
-                SoftEdge(renderer, texture, boundary, top, fullH, bandLeft: boundary, +1f);
+                SoftEdge(renderer, texture, fullW, top, fullH, bandLeft: boundary, +1f);
                 break;
             }
 
@@ -301,11 +301,11 @@ public sealed class TransitionController
 
     /// <summary>Two trailing bands past the wipe boundary: <paramref name="bandLeft"/> plus
     /// <paramref name="direction"/> × 2 band widths, at 55% / 25% cover alpha. Skipped at full cover.</summary>
-    void SoftEdge(Renderer renderer, Texture2D texture, float boundary, float top, float h, float bandLeft, float direction)
+    void SoftEdge(Renderer renderer, Texture2D texture, float fullW, float top, float h, float bandLeft, float direction)
     {
         if (Coverage01() >= 1f)
             return;
-        var bw = BandWidth(boundary);
+        var bw = BandWidth(fullW);
         var alpha = Coverage01();
         Solid(renderer, texture, bandLeft, top, bw, h, BandAlpha1 * alpha);
         Solid(renderer, texture, bandLeft + direction * bw, top, bw, h, BandAlpha2 * alpha);

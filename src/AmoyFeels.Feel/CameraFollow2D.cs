@@ -51,6 +51,9 @@ public sealed class CameraFollow2D
     /// </summary>
     public bool IsSettled { get; private set; }
 
+    private float2 _smoothPos;
+    private bool _hasSmoothPos;
+
     /// <summary>Advances the camera by one delta. Negative deltas throw.</summary>
     /// <param name="delta">Seconds since the last call (from any clock).</param>
     /// <param name="targetVelocity">Target velocity in world units/second, for look-ahead.</param>
@@ -59,20 +62,24 @@ public sealed class CameraFollow2D
         if (delta < 0)
             throw new ArgumentOutOfRangeException(nameof(delta), delta, "Delta must be >= 0.");
 
+        var current = _hasSmoothPos ? _smoothPos : Camera.Position;
         var next = ComputeFollow(
-            Camera.Position, Target, delta, FollowSmoothness, Deadzone, LookAhead, targetVelocity);
+            current, Target, delta, FollowSmoothness, Deadzone, LookAhead, targetVelocity);
 
-        _goal = ComputeGoal(Camera.Position, Target, Deadzone, LookAhead, targetVelocity);
-        if (Camera.PixelPerfect)
-            next = new float2(MathF.Round(next.X), MathF.Round(next.Y));
-
-        Camera.Position = next;
+        _smoothPos = next;
+        _hasSmoothPos = true;
+        _goal = ComputeGoal(current, Target, Deadzone, LookAhead, targetVelocity);
+        Camera.Position = Camera.PixelPerfect
+            ? new float2(MathF.Round(next.X), MathF.Round(next.Y))
+            : next;
         IsSettled = MathF.Abs(_goal.X - next.X) <= 0.01f && MathF.Abs(_goal.Y - next.Y) <= 0.01f;
     }
 
     /// <summary>Places the camera exactly on <see cref="Target"/> (no smoothing).</summary>
     public void SnapToTarget()
     {
+        _smoothPos = Target;
+        _hasSmoothPos = true;
         Camera.Position = Target;
         _goal = Target;
         IsSettled = true;

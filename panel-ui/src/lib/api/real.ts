@@ -93,13 +93,37 @@ export class RealApi implements Api {
   streamLogs(port: number, token: string, since: number, onData: (entries: LogEntry[]) => void): () => void {
     return this.sse(
       `/api/stream/logs?port=${port}&token=${encodeURIComponent(token)}&since=${since}`,
-      raw => onData((JSON.parse(raw) as { entries: LogEntry[] }).entries)
+      raw => {
+        const parsed = JSON.parse(raw) as { entries: Array<{ seq: number; t: number | string; level: LogEntry['level']; msg: string }> };
+        onData(parsed.entries.map(e => ({
+          ...e,
+          t: typeof e.t === 'number' ? new Date(e.t).toLocaleTimeString() : String(e.t)
+        })));
+      }
     );
   }
 
-  world(port: number, token: string, since?: number): Promise<WorldData> {
+  async world(port: number, token: string, since?: number): Promise<WorldData> {
     const s = since === undefined ? '' : `&since=${since}`;
-    return this.req<WorldData>(`/api/world?port=${port}&token=${encodeURIComponent(token)}${s}`);
+    const raw = await this.req<{
+      seq: number;
+      entities?: Array<{
+        id: number;
+        name: string;
+        parent: number;
+        components?: Array<{ type?: string; typeName?: string; fields: WorldData['entities'][number]['components'][number]['fields'] }>;
+      }>;
+    }>(`/api/world?port=${port}&token=${encodeURIComponent(token)}${s}`);
+    return {
+      seq: raw.seq,
+      entities: (raw.entities ?? []).map(e => ({
+        ...e,
+        components: (e.components ?? []).map(c => ({
+          typeName: c.typeName ?? c.type ?? '',
+          fields: c.fields ?? []
+        }))
+      }))
+    };
   }
 
   async setField(port: number, token: string, entity: number, type: string, field: string, value: string): Promise<void> {
@@ -109,7 +133,7 @@ export class RealApi implements Api {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
       body: JSON.stringify({ entity, type, field, value })
     });
-    const body = await parseJson<{ ok: boolean; output?: string; error?: string }>(res, '/api/console');
+    const body = await parseJson<{ ok: boolean; output?: string; error?: string }>(res, '/api/world/field');
     if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
   }
 
@@ -119,7 +143,7 @@ export class RealApi implements Api {
     let stopped = false;
     const tick = async (): Promise<void> => {
       try {
-        const w = await this.world(port, token);
+        const w = await this.world(port, token, last >= 0 ? last : undefined);
         if (!stopped && w.seq !== last) {
           last = w.seq;
           onData(w);
@@ -136,16 +160,38 @@ export class RealApi implements Api {
     };
   }
 
-  buildStatus(): Promise<BuildStatus> {
-    return this.req<BuildStatus>('/api/build/status');
+  async buildStatus(): Promise<BuildStatus> {
+    const raw = await this.req<{
+      artifacts?: BuildStatus['artifacts'];
+      publish?: Array<{ name: string; size: number; when?: string }>;
+      installer?: Array<{ name: string; size: number; when?: string }>;
+      note?: string;
+    }>('/api/build/status');
+    if (raw.artifacts) return raw;
+    const merged = [...(raw.publish ?? []), ...(raw.installer ?? [])].map(a => ({
+      name: a.name,
+      size: a.size,
+      when: a.when ?? ''
+    }));
+    return { artifacts: merged, note: raw.note };
   }
 
   signing(): Promise<SigningStatus> {
     return this.req<SigningStatus>('/api/build/signing');
   }
 
-  help(): Promise<HelpDoc> {
-    return this.req<HelpDoc>('/api/help');
+  async help(): Promise<HelpDoc> {
+    const raw = await this.req<HelpDoc | Array<{ method: string; path: string; description?: string; note?: string }>>('/api/help');
+    if (Array.isArray(raw)) {
+      return {
+        endpoints: raw.map(e => ({
+          method: e.method,
+          path: e.path,
+          description: e.description ?? e.note ?? ''
+        }))
+      };
+    }
+    return raw;
   }
 
   projects(): Promise<ProjectsState> {

@@ -289,8 +289,9 @@ public sealed partial class Renderer
         var w = sprite.Size.X * _spriteScaleX;
         var h = sprite.Size.Y * _spriteScaleY;
 
-        var px = (sprite.Position.X - _spriteCamX) * _spriteScaleX + _spriteHalfW;
-        var py = _spriteHalfH - (sprite.Position.Y - _spriteCamY) * _spriteScaleY;
+        var posScreen = WorldToScreenPx(sprite.Position);
+        var px = posScreen.X;
+        var py = posScreen.Y;
         if (_spritePixelPerfect)
         {
             px = MathF.Round(px);
@@ -306,10 +307,11 @@ public sealed partial class Renderer
         var blo = new float2(-ox * w, (1 - oy) * h);
         var bro = new float2((1 - ox) * w, (1 - oy) * h);
 
-        if (sprite.Rotation != 0)
+        var totalRot = sprite.Rotation + _spriteCamRot;
+        if (totalRot != 0)
         {
-            var cos = MathF.Cos(sprite.Rotation);
-            var sin = MathF.Sin(sprite.Rotation);
+            var cos = MathF.Cos(totalRot);
+            var sin = MathF.Sin(totalRot);
             tlo = Rotate(tlo, cos, sin);
             tro = Rotate(tro, cos, sin);
             blo = Rotate(blo, cos, sin);
@@ -351,10 +353,14 @@ public sealed partial class Renderer
         new(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
 
     /// <summary>World (Y-up) to screen px (Y-down) through the batch's cached camera scales — the same mapping as OrthoCamera2D.WorldToScreen for the current Begin2D area.</summary>
-    private float2 WorldToScreenPx(float2 world) =>
-        new(
-            (world.X - _spriteCamX) * _spriteScaleX + _spriteHalfW,
-            _spriteHalfH - (world.Y - _spriteCamY) * _spriteScaleY);
+    private float2 WorldToScreenPx(float2 world)
+    {
+        var dx = world.X - _spriteCamX;
+        var dy = world.Y - _spriteCamY;
+        if (_spriteCamRot != 0f)
+            (dx, dy) = (dx * _spriteCamCos - dy * _spriteCamSin, dx * _spriteCamSin + dy * _spriteCamCos);
+        return new float2(dx * _spriteScaleX + _spriteHalfW, _spriteHalfH - dy * _spriteScaleY);
+    }
 
     /// <summary>
     /// Grows the batch buffers so quads [0, <paramref name="quads"/>) fit in this frame.

@@ -228,8 +228,10 @@ public abstract class Game : IDisposable
 
         // Textures may not be created inside an open frame — this runs before any.
         _font ??= new FontAtlas(SystemFont.FindSystemFont() ?? string.Empty, 16);
-        return new SettingsScreen(new UiContext(renderer, _font), _title, _config, ApplySettings, audio: Audio);
+        return new SettingsScreen(new UiContext(renderer, _font), _title, _config, c => _pendingSettingsApply = c, audio: Audio);
     }
+
+    private GameConfig? _pendingSettingsApply;
 
     private void ApplySettings(GameConfig config)
     {
@@ -274,19 +276,26 @@ public abstract class Game : IDisposable
             {
                 // The overlay lives in its own 2D block AFTER the game's draw — the
                 // game's output sits under it (the settings-screen contract).
-                var fb = win.FramebufferSize;
+                // Use logical window size so UiContext matches Input.Hub.MousePosition on HiDPI/Retina.
+                var sz = win.Size;
                 var cam = new OrthoCamera2D
                 {
-                    Position = new float2(fb.X * 0.5f, fb.Y * 0.5f),
-                    ViewSize = new float2(fb.X, fb.Y),
+                    Position = new float2(sz.X * 0.5f, sz.Y * 0.5f),
+                    ViewSize = new float2(sz.X, sz.Y),
                     Zoom = 1f,
                 };
                 renderer.Begin2D(cam);
-                screen.Frame(cam, Input.Hub, fb);
+                screen.Frame(cam, Input.Hub, sz);
                 renderer.End2D();
             }
             DrawOverlay();
             renderer.EndFrame();
+
+            if (_pendingSettingsApply is { } pending)
+            {
+                _pendingSettingsApply = null;
+                ApplySettings(pending);
+            }
         }
         else
         {

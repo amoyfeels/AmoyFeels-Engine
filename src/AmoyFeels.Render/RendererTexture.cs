@@ -25,25 +25,41 @@ namespace AmoyFeels;
 /// </summary>
 public sealed partial class Renderer
 {
+    private const int SetsPerTexture = 7;
+
+    private unsafe TextureDescriptorPool AcquireTexturePool()
+    {
+        foreach (var entry in _texturePools)
+        {
+            if (entry.FreeSets >= SetsPerTexture)
+                return entry;
+        }
+
+        var capacity = MaxTextures * SetsPerTexture;
+        Span<VkDescriptorPoolSize> poolSizes =
+        [
+            new VkDescriptorPoolSize
+            {
+                Type = VkDescriptorType.CombinedImageSampler,
+                DescriptorCount = capacity,
+            },
+        ];
+        var poolInfo = new DescriptorPoolEx.CreateInfo
+        {
+            MaxSets = capacity,
+            Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit,
+            PoolSizes = poolSizes,
+        };
+        var created = new TextureDescriptorPool(_device.CreateDescriptorPool(poolInfo, null), capacity);
+        _texturePools.Add(created);
+        return created;
+    }
+
     private void InitTextureSupport()
     {
         unsafe
         {
-            Span<VkDescriptorPoolSize> poolSizes =
-            [
-                new VkDescriptorPoolSize
-                {
-                    Type = VkDescriptorType.CombinedImageSampler,
-                    DescriptorCount = MaxTextures * 7,
-                },
-            ];
-            var poolInfo = new DescriptorPoolEx.CreateInfo
-            {
-                MaxSets = MaxTextures * 7,
-                Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit,
-                PoolSizes = poolSizes,
-            };
-            _texturePool = _device.CreateDescriptorPool(poolInfo, null);
+            _ = AcquireTexturePool();
 
             _textureSampler = _device.CreateSampler(
                 new VkSamplerCreateInfo
@@ -152,67 +168,93 @@ public sealed partial class Renderer
         var commandBuffer = _device.AllocateCommandBuffer(
             new VkCommandBufferAllocateInfo { CommandPool = _commandPool, Level = VkCommandBufferLevel.Primary }
         );
-        commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
-
-        TransitionImage(
-            commandBuffer,
-            image,
-            VkImageLayout.Undefined,
-            VkImageLayout.TransferDstOptimal,
-            VkPipelineStageFlags.TopOfPipeBit,
-            VkPipelineStageFlags.TransferBit,
-            VkAccessFlags.None,
-            VkAccessFlags.TransferWriteBit,
-            levelCount: levels
-        );
-
-        var regions = BuildCopyRegions(width, height, levels);
-        commandBuffer.CopyBufferToImage(stagingBuffer, image, VkImageLayout.TransferDstOptimal, regions);
-
-        TransitionImage(
-            commandBuffer,
-            image,
-            VkImageLayout.TransferDstOptimal,
-            VkImageLayout.ShaderReadOnlyOptimal,
-            VkPipelineStageFlags.TransferBit,
-            VkPipelineStageFlags.FragmentShaderBit,
-            VkAccessFlags.TransferWriteBit,
-            VkAccessFlags.ShaderReadBit,
-            levelCount: levels
-        );
-
-        commandBuffer.End();
-        _queue.Submit([], [], [commandBuffer], [], VkFence.NullHandle);
-        _device.WaitIdle();
-
-        _allocator.DestroyBuffer(stagingBuffer, stagingAllocation);
-
-        // One descriptor set per texture from the shared pool.
-        texture.Set = _device.AllocateDescriptorSet(_texturePool, _textureSetLayout);
-        var imageInfo = new VkDescriptorImageInfo
+        try
         {
-            Sampler = _textureSampler,
-            ImageView = texture.View,
-            ImageLayout = VkImageLayout.ShaderReadOnlyOptimal,
-        };
-        var write = new VkWriteDescriptorSet
-        {
-            DstSet = texture.Set,
-            DstBinding = 0,
-            DstArrayElement = 0,
-            DescriptorCount = 1,
-            DescriptorType = VkDescriptorType.CombinedImageSampler,
-            ImageInfo = &imageInfo,
-        };
-        _device.UpdateDescriptorSets([write], []);
+            commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
 
-        // 2D sprite path: one set per (filter, wrap) pair, all preallocated so SetFilter/
-        // SetWrap are free state changes with zero draw-time allocation.
-        for (var i = 0; i < texture.Sets2D.Length; i++)
-            texture.Sets2D[i] = AllocateTextureSet(texture, _texture2DSamplers[i]);
+            TransitionImage(
+                commandBuffer,
+                image,
+                VkImageLayout.Undefined,
+                VkImageLayout.TransferDstOptimal,
+                VkPipelineStageFlags.TopOfPipeBit,
+                VkPipelineStageFlags.TransferBit,
+                VkAccessFlags.None,
+                VkAccessFlags.TransferWriteBit,
+                levelCount: levels
+            );
+
+            var regions = BuildCopyRegions(width, height, levels);
+            commandBuffer.CopyBufferToImage(stagingBuffer, image, VkImageLayout.TransferDstOptimal, regions);
+
+            TransitionImage(
+                commandBuffer,
+                image,
+                VkImageLayout.TransferDstOptimal,
+                VkImageLayout.ShaderReadOnlyOptimal,
+                VkPipelineStageFlags.TransferBit,
+                VkPipelineStageFlags.FragmentShaderBit,
+                VkAccessFlags.TransferWriteBit,
+                VkAccessFlags.ShaderReadBit,
+                levelCount: levels
+            );
+
+            commandBuffer.End();
+            _queue.Submit([], [], [commandBuffer], [], VkFence.NullHandle);
+            _device.WaitIdle();
+        }
+        finally
+        {
+            _device.FreeCommandBuffers(_commandPool, [commandBuffer]);
+            _allocator.DestroyBuffer(stagingBuffer, stagingAllocation);
+        }
+
+        // One descriptor set per texture + 6 2D (filter, wrap) sets from a growable pool.
+        var poolEntry = AcquireTexturePool();
+        texture.DescriptorPool = poolEntry.Pool;
+        try
+        {
+            texture.Set = AllocateTextureSet(poolEntry.Pool, texture, _textureSampler);
+            poolEntry.FreeSets--;
+            for (var i = 0; i < texture.Sets2D.Length; i++)
+            {
+                texture.Sets2D[i] = AllocateTextureSet(poolEntry.Pool, texture, _texture2DSamplers[i]);
+                poolEntry.FreeSets--;
+            }
+        }
+        catch
+        {
+            FreeTextureDescriptors(texture);
+            _allocator.DestroyImage(texture.Image, texture.Allocation);
+            _device.DestroyImageView(texture.View, null);
+            throw;
+        }
 
         _textures.Add(texture);
         return texture;
+    }
+
+    /// <summary>
+    /// Destroys a texture (or <see cref="RenderTarget2D"/>) early and returns its descriptor
+    /// sets to the pool. Must be called outside BeginFrame/EndFrame. Safe to call twice.
+    /// </summary>
+    public void DestroyTexture2D(Texture2D texture)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        if (_frameOpen) throw new InvalidOperationException("DestroyTexture2D must be called outside BeginFrame/EndFrame.");
+        ArgumentNullException.ThrowIfNull(texture);
+        if (texture is RenderTarget2D target)
+        {
+            DestroyRenderTarget(target);
+            return;
+        }
+        if (!_textures.Remove(texture))
+            return;
+
+        _device.WaitIdle();
+        FreeTextureDescriptors(texture);
+        _allocator.DestroyImage(texture.Image, texture.Allocation);
+        _device.DestroyImageView(texture.View, null);
     }
 
     /// <summary>
@@ -266,40 +308,46 @@ public sealed partial class Renderer
         var commandBuffer = _device.AllocateCommandBuffer(
             new VkCommandBufferAllocateInfo { CommandPool = _commandPool, Level = VkCommandBufferLevel.Primary }
         );
-        commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
+        try
+        {
+            commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
 
-        TransitionImage(
-            commandBuffer,
-            texture.Image,
-            VkImageLayout.ShaderReadOnlyOptimal,
-            VkImageLayout.TransferDstOptimal,
-            VkPipelineStageFlags.FragmentShaderBit,
-            VkPipelineStageFlags.TransferBit,
-            VkAccessFlags.ShaderReadBit,
-            VkAccessFlags.TransferWriteBit,
-            levelCount: levels
-        );
+            TransitionImage(
+                commandBuffer,
+                texture.Image,
+                VkImageLayout.ShaderReadOnlyOptimal,
+                VkImageLayout.TransferDstOptimal,
+                VkPipelineStageFlags.FragmentShaderBit,
+                VkPipelineStageFlags.TransferBit,
+                VkAccessFlags.ShaderReadBit,
+                VkAccessFlags.TransferWriteBit,
+                levelCount: levels
+            );
 
-        var regions = BuildCopyRegions(texture.Width, texture.Height, levels);
-        commandBuffer.CopyBufferToImage(stagingBuffer, texture.Image, VkImageLayout.TransferDstOptimal, regions);
+            var regions = BuildCopyRegions(texture.Width, texture.Height, levels);
+            commandBuffer.CopyBufferToImage(stagingBuffer, texture.Image, VkImageLayout.TransferDstOptimal, regions);
 
-        TransitionImage(
-            commandBuffer,
-            texture.Image,
-            VkImageLayout.TransferDstOptimal,
-            VkImageLayout.ShaderReadOnlyOptimal,
-            VkPipelineStageFlags.TransferBit,
-            VkPipelineStageFlags.FragmentShaderBit,
-            VkAccessFlags.TransferWriteBit,
-            VkAccessFlags.ShaderReadBit,
-            levelCount: levels
-        );
+            TransitionImage(
+                commandBuffer,
+                texture.Image,
+                VkImageLayout.TransferDstOptimal,
+                VkImageLayout.ShaderReadOnlyOptimal,
+                VkPipelineStageFlags.TransferBit,
+                VkPipelineStageFlags.FragmentShaderBit,
+                VkAccessFlags.TransferWriteBit,
+                VkAccessFlags.ShaderReadBit,
+                levelCount: levels
+            );
 
-        commandBuffer.End();
-        _queue.Submit([], [], [commandBuffer], [], VkFence.NullHandle);
-        _device.WaitIdle();
-
-        _allocator.DestroyBuffer(stagingBuffer, stagingAllocation);
+            commandBuffer.End();
+            _queue.Submit([], [], [commandBuffer], [], VkFence.NullHandle);
+            _device.WaitIdle();
+        }
+        finally
+        {
+            _device.FreeCommandBuffers(_commandPool, [commandBuffer]);
+            _allocator.DestroyBuffer(stagingBuffer, stagingAllocation);
+        }
     }
 
 

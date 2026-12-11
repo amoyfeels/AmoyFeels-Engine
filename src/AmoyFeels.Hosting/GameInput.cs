@@ -56,8 +56,11 @@ public sealed class GameInput
     /// <summary>True only on the frame the button went up.</summary>
     public bool MouseReleased(MouseButton button) => _mouseReleased.Contains(button);
 
+    private static readonly Key[] s_keys = Enum.GetValues<Key>();
+    private static readonly MouseButton[] s_mouseButtons = Enum.GetValues<MouseButton>();
+
     /// <summary>Mouse position in window pixels.</summary>
-    public float2 MousePosition => InputState.MousePosition;
+    public float2 MousePosition => Hub.MousePosition;
 
     /// <summary>Advances one frame of edge state (the engine calls this once per frame).</summary>
     public void Poll()
@@ -68,7 +71,7 @@ public sealed class GameInput
         _mousePressed.Clear();
         _mouseReleased.Clear();
 
-        foreach (Key key in Enum.GetValues<Key>())
+        foreach (Key key in s_keys)
         {
             var down = Hub.KeyDown(key);
             if (down && _held.Add(key))
@@ -77,7 +80,7 @@ public sealed class GameInput
                 _released.Add(key);
         }
 
-        foreach (MouseButton button in Enum.GetValues<MouseButton>())
+        foreach (MouseButton button in s_mouseButtons)
         {
             var down = Hub.MouseDown(button);
             if (down && _mouseHeld.Add(button))

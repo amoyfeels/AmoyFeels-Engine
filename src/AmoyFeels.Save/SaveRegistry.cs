@@ -16,6 +16,8 @@ public sealed class SaveRegistry
 {
     private readonly List<ComponentHandler> _handlers = [];
 
+    private readonly HashSet<Type> _registeredTypes = [];
+
     /// <summary>
     /// Registers serializers for component type <typeparamref name="T" />.
     /// Duplicate registration of the same type throws. Registration order is
@@ -26,11 +28,10 @@ public sealed class SaveRegistry
     {
         ArgumentNullException.ThrowIfNull(write);
         ArgumentNullException.ThrowIfNull(read);
-        if (TypeMarker<T>.Claimed)
+        if (!_registeredTypes.Add(typeof(T)))
             throw new InvalidOperationException(
                 $"Component type {typeof(T).Name} is already registered; each type may be registered once.");
 
-        TypeMarker<T>.Claimed = true;
         _handlers.Add(new ComponentHandler<T>(_handlers.Count, write, read));
     }
 
@@ -43,13 +44,6 @@ public sealed class SaveRegistry
 
     internal ComponentHandler? FindByKey(int key) =>
         key >= 0 && key < _handlers.Count && _handlers[key].Key == key ? _handlers[key] : null;
-
-    /// <summary>Per-type one-shot flag so a type can only ever be registered once.</summary>
-    private static class TypeMarker<T>
-        where T : struct
-    {
-        public static bool Claimed;
-    }
 }
 
 /// <summary>

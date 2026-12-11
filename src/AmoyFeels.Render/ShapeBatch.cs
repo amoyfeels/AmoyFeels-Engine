@@ -177,6 +177,51 @@ public sealed class ShapeBatch
             Line(points[^1], points[0], thickness, color, layer, blend);
     }
 
+    /// <summary>A filled rectangle centred at <paramref name="center"/>, rotated by <paramref name="rotationRadians"/> (counter-clockwise in Y-up world space).</summary>
+    public void RotatedRect(float2 center, float2 size, float rotationRadians, float4 color, int layer = 0, BlendMode blend = BlendMode.Alpha)
+    {
+        var hw = size.X * 0.5f;
+        var hh = size.Y * 0.5f;
+        var cos = MathF.Cos(rotationRadians);
+        var sin = MathF.Sin(rotationRadians);
+        float2 Rot(float x, float y) => new(center.X + x * cos - y * sin, center.Y + x * sin + y * cos);
+        Draw(new Quad2D
+        {
+            TopLeft = Rot(-hw, hh),
+            TopRight = Rot(hw, hh),
+            BottomRight = Rot(hw, -hh),
+            BottomLeft = Rot(-hw, -hh),
+            Color = color,
+            Layer = layer,
+            Blend = blend,
+        });
+    }
+
+    /// <summary>A filled ellipse centred at <paramref name="center"/> with semi-axes <paramref name="radiusX"/> and <paramref name="radiusY"/>.</summary>
+    public void Ellipse(float2 center, float radiusX, float radiusY, float4 color, int segments = 32, int layer = 0, BlendMode blend = BlendMode.Alpha)
+    {
+        if (!float.IsFinite(radiusX) || radiusX <= 0)
+            throw new ArgumentOutOfRangeException(nameof(radiusX), "Ellipse radiusX must be finite and positive.");
+        if (!float.IsFinite(radiusY) || radiusY <= 0)
+            throw new ArgumentOutOfRangeException(nameof(radiusY), "Ellipse radiusY must be finite and positive.");
+        if (!float.IsFinite(center.X) || !float.IsFinite(center.Y))
+            throw new ArgumentOutOfRangeException(nameof(center), "Ellipse center must be finite.");
+        if (segments < 3)
+            throw new ArgumentOutOfRangeException(nameof(segments), "An ellipse needs at least 3 segments.");
+
+        var step = MathF.Tau / segments;
+        for (var i = 0; i < segments; i++)
+        {
+            var a0 = i * step;
+            var a1 = (i + 1) * step;
+            Triangle(
+                center,
+                new float2(center.X + MathF.Cos(a0) * radiusX, center.Y + MathF.Sin(a0) * radiusY),
+                new float2(center.X + MathF.Cos(a1) * radiusX, center.Y + MathF.Sin(a1) * radiusY),
+                color, layer, blend);
+        }
+    }
+
     /// <summary>One filled triangle (the fan primitive under Circle and Polygon).</summary>
     public void Triangle(float2 a, float2 b, float2 c, float4 color, int layer = 0, BlendMode blend = BlendMode.Alpha)
     {

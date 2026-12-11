@@ -169,13 +169,13 @@ public sealed class Audio : IDisposable
     }
 
     /// <summary>
-    /// Advances duck evaluation (the owned loop calls this each frame — games never
-    /// need to). Harmless to call yourself.
+    /// Advances duck evaluation and music fades/crossfades/queues (the owned loop calls
+    /// this each frame — games never need to). Harmless to call yourself.
     /// </summary>
     public void Update(float deltaSeconds)
     {
-        _ = deltaSeconds;
         RecomputeDucks();
+        _music?.Update(deltaSeconds);
     }
 
     // ---- the gain engine -------------------------------------------------

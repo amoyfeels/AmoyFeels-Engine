@@ -54,15 +54,33 @@ public static class SaveGame
             }
         }
 
-        // 3. Body + envelope.
+        // 3. Body + envelope (atomic write via temp file + rename so crashes never truncate saves).
         var body = EncodeBody(ids.Count, records);
-        using var file = new BinaryWriter(File.Create(path));
-        file.Write(SaveFormat.Magic);
-        file.Write(SaveFormat.Version);
-        file.Write(meta.TimestampUnix);
-        file.Write(meta.Title);
-        file.Write(body);
-        file.Write(Crc32.Compute(body));
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+        var tmpPath = path + ".tmp." + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var file = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false))
+            {
+                file.Write(SaveFormat.Magic);
+                file.Write(SaveFormat.Version);
+                file.Write(meta.TimestampUnix);
+                file.Write(meta.Title);
+                file.Write(body);
+                file.Write(Crc32.Compute(body));
+                file.Flush();
+                fs.Flush(flushToDisk: true);
+            }
+            File.Move(tmpPath, path, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(tmpPath); } catch { /* best-effort cleanup */ }
+            throw;
+        }
     }
 
     /// <summary>

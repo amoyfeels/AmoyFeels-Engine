@@ -106,8 +106,8 @@ public sealed class InputHub : IDisposable
                 {
                     live.LeftStick = Normalize(new float2(gs.Axes[0], gs.Axes[1]));
                     live.RightStick = Normalize(new float2(gs.Axes[2], gs.Axes[3]));
-                    live.LeftTrigger = Math.Clamp(gs.Axes[4], 0f, 1f);
-                    live.RightTrigger = Math.Clamp(gs.Axes[5], 0f, 1f);
+                    live.LeftTrigger = Math.Clamp((gs.Axes[4] + 1f) * 0.5f, 0f, 1f);
+                    live.RightTrigger = Math.Clamp((gs.Axes[5] + 1f) * 0.5f, 0f, 1f);
                 }
             }
 

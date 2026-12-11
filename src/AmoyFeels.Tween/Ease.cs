@@ -140,8 +140,8 @@ public static class Ease
                 return MathF.Pow(2f, -10f * t) * MathF.Sin((10f * t - 0.75f) * (2f * MathF.PI / 3f)) + 1f;
             case EaseKind.InOutElastic:
                 return t < 0.5f
-                    ? -(MathF.Pow(2f, 20f * t - 10f) * MathF.Sin((20f * t - 11.125f) * (2f * MathF.PI / 3f))) / 2f
-                    : MathF.Pow(2f, -20f * t + 10f) * MathF.Sin((20f * t - 11.125f) * (2f * MathF.PI / 3f)) / 2f + 1f;
+                    ? -(MathF.Pow(2f, 20f * t - 10f) * MathF.Sin((20f * t - 11.125f) * (2f * MathF.PI / 4.5f))) / 2f
+                    : MathF.Pow(2f, -20f * t + 10f) * MathF.Sin((20f * t - 11.125f) * (2f * MathF.PI / 4.5f)) / 2f + 1f;
 
             case EaseKind.InBounce:
                 return 1f - OutBounce(1f - t);

@@ -1,4 +1,5 @@
 using Brutal.VulkanApi;
+using Brutal.VulkanApi.Abstractions;
 using Brutal.VulkanApi.Vma;
 
 using AmoyFeels;
@@ -40,6 +41,7 @@ public class Texture2D
     internal VmaAllocation Allocation = default!;
     internal VkImageView View;
     internal VkDescriptorSet Set;
+    internal DescriptorPoolEx? DescriptorPool;
 
     /// <summary>
     /// 2D sprite-path descriptor sets — one per (filter, wrap) pair, all preallocated at

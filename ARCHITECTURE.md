@@ -44,9 +44,7 @@ the main thread exactly like the in-game console's (the marshal in `AmoyFeels.Ga
 
 ## Conventions & decisions
 
-- **Math**: `Brutal.Numerics` at every boundary (`float2/3/4`, `float4x4`, PascalCase
-  fields `X,Y,Z,W`). Quaternions at boundaries = `float4` (x,y,z,w) — decided before
-  `floatQuat` was discovered; changing is a mechanical follow-up. Row-vector matrix
+- **Math**: `AmoyFeels.Numerics` at every public boundary (`float2/3/4`, `float4x4`, `int2`, `Color`; `Brutal.Numerics` is isolated behind `PrivateAssets="compile"`). Quaternions at boundaries = `float4` (x,y,z,w). Row-vector matrix
   convention (v·M). 2D world is **Y-up** (Box2D-friendly); screen pixels are Y-down;
   the 2D projection maps y=0 (top) → NDC −1 and is guarded by
   `Renderer.VerifySpriteProjectionOrientation` (see the lesson below).
@@ -202,8 +200,7 @@ The game-facing vocabulary is small and deliberate; `build/assemblies.json`
 - The selftest drives the real pipelines end to end (console commands, injected gamepad
   input, save/load round-trip + corruption rejection, panic → crash report) and starts
   with the projection-orientation guard.
-- Run-time proven on macOS arm64 (Apple M5, MoltenVK) — see `README.md` for the
-  launcher note.
+- Run-time proven on macOS arm64 (Apple Silicon, KosmicKrisp Vulkan 1.4).
 
 ## Decision record — v2 interop (WASM previews): Bootsharp
 
@@ -229,20 +226,18 @@ Svelte ⇄ ASP.NET ⇄ game) is unchanged by this decision.
 1. Windows/Linux engine-level verification actually running against the CI artifacts
    (the hardened release matrix + installers ship; macOS arm64 is the proven platform).
 2. Panel v2: asset/story previews via the Bootsharp WASM layer (decision recorded
-   above), Photino/webview desktop shell option, culture-invariant verb output
-   (lesson 10), panel polish per `docs/design/panel-uiux-map.html`.
+   above), Photino/webview desktop shell option, panel polish per `docs/design/panel-uiux-map.html`.
 3. Games-in-browser (WASM/WebGPU) decision pending — separate, much larger scope than
    tooling.
 4. Docs site ops: pm2 auto-redeploy webhook for <https://engine.amoyfeels.com>.
 5. Content iteration remainder: asset hot-reload from `AmoyFeels.Packs`.
-6. Music crossfade (loops + fades ship; crossfade is the remainder).
-7. Per-material effect params (per-sprite flash/desaturate ship today).
-8. Wipe-continues polish (v1 reveal mirrors the cover; continuing across is v2).
-9. Pathfinding extensions if ever needed: navmesh / flow fields (A* + local avoidance
+6. Per-material effect params (per-sprite flash/desaturate ship today).
+7. Wipe-continues polish (v1 reveal mirrors the cover; continuing across is v2).
+8. Pathfinding extensions if ever needed: navmesh / flow fields (A* + local avoidance
    ship).
-10. Smaller open items: autotiling, data-driven prefabs (binary, no reflection), shared
-    input-edge snapshot (lesson 2), text input field, 9-slice panels, real mic/camera
-    *request* on macOS via objc (query is real today).
+9. Smaller open items: autotiling, data-driven prefabs (binary, no reflection), shared
+   input-edge snapshot (lesson 2), text input field, 9-slice panels, real mic/camera
+   *request* on macOS via objc (query is real today).
 
 ## Milestone records
 

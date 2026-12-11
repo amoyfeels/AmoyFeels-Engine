@@ -20,6 +20,9 @@ public sealed class OrthoCamera2D
     /// <summary>Zoom factor: 1 shows the whole <see cref="ViewSize"/>; 2 shows half of it (2× magnification).</summary>
     public float Zoom = 1;
 
+    /// <summary>Camera rotation in radians (counter-clockwise in Y-up world space). Default 0.</summary>
+    public float Rotation;
+
     /// <summary>
     /// Pixel-perfect mode for crisp pixel art. Exact rule: <see cref="Zoom"/> is rounded to
     /// the nearest integer (minimum 1) before computing the world-to-screen scale, and each
@@ -56,9 +59,17 @@ public sealed class OrthoCamera2D
         ValidateMapping(windowSize);
         var scaleX = windowSize.X * EffectiveZoom / ViewSize.X;
         var scaleY = windowSize.Y * EffectiveZoom / ViewSize.Y;
+        var dx = world.X - Position.X;
+        var dy = world.Y - Position.Y;
+        if (Rotation != 0f)
+        {
+            var cos = MathF.Cos(-Rotation);
+            var sin = MathF.Sin(-Rotation);
+            (dx, dy) = (dx * cos - dy * sin, dx * sin + dy * cos);
+        }
         return new float2(
-            (world.X - Position.X) * scaleX + windowSize.X * 0.5f,
-            windowSize.Y * 0.5f - (world.Y - Position.Y) * scaleY);
+            dx * scaleX + windowSize.X * 0.5f,
+            windowSize.Y * 0.5f - dy * scaleY);
     }
 
     /// <summary>
@@ -72,9 +83,15 @@ public sealed class OrthoCamera2D
         ValidateMapping(windowSize);
         var scaleX = windowSize.X * EffectiveZoom / ViewSize.X;
         var scaleY = windowSize.Y * EffectiveZoom / ViewSize.Y;
-        return new float2(
-            (screen.X - windowSize.X * 0.5f) / scaleX + Position.X,
-            Position.Y + (windowSize.Y * 0.5f - screen.Y) / scaleY);
+        var dx = (screen.X - windowSize.X * 0.5f) / scaleX;
+        var dy = (windowSize.Y * 0.5f - screen.Y) / scaleY;
+        if (Rotation != 0f)
+        {
+            var cos = MathF.Cos(Rotation);
+            var sin = MathF.Sin(Rotation);
+            (dx, dy) = (dx * cos - dy * sin, dx * sin + dy * cos);
+        }
+        return new float2(Position.X + dx, Position.Y + dy);
     }
 
     private void ValidateMapping(float2 windowSize)

@@ -85,9 +85,11 @@ public sealed class TileMapCollision
         return created;
     }
 
-    /// <summary>
-    /// Drops this object's bookkeeping. The static bodies themselves persist in the
-    /// <see cref="PhysicsWorld2D"/> (v1 has no per-body removal) — see the class docs.
-    /// </summary>
-    public void Clear() => _bodies.Clear();
+    /// <summary>Destroys every static body built by this object in <see cref="PhysicsWorld2D"/> and clears bookkeeping.</summary>
+    public void Clear()
+    {
+        foreach (var body in _bodies)
+            _physics.DestroyBody(body);
+        _bodies.Clear();
+    }
 }
