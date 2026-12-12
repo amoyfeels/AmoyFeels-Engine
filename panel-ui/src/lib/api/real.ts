@@ -3,7 +3,7 @@
 // headers, so SSE endpoints also accept ?ptoken=<panel token> (query form).
 import type {
   Api, AssetListing, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
-  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, TilemapSummary, Verb, WorldData
+  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, RunningGame, SdkStatus, ShipResult, SigningStatus, StatsSnapshot, TilemapSummary, Verb, WorldData
 } from './types';
 
 async function parseJson<T>(res: Response, path: string): Promise<T> {
@@ -274,5 +274,86 @@ export class RealApi implements Api {
     });
     const body = await parseJson<{ ok: boolean; error?: string }>(res, '/api/projects/active');
     if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  }
+
+  sdkStatus(): Promise<SdkStatus> {
+    return this.req<SdkStatus>('/api/sdk/status');
+  }
+
+  async createProject(name: string, parentDir: string, sdkVersion?: string): Promise<ProjectInfo> {
+    const res = await fetch('/api/projects/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ name, parentDir, sdkVersion })
+    });
+    const body = await parseJson<{ ok: boolean; project?: ProjectInfo; error?: string }>(res, '/api/projects/create');
+    if (!res.ok || !body.ok || !body.project) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body.project;
+  }
+
+  async removeProject(path: string): Promise<void> {
+    const res = await fetch('/api/projects/remove', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ path })
+    });
+    const body = await parseJson<{ ok: boolean; error?: string }>(res, '/api/projects/remove');
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  }
+
+  async playProject(path: string): Promise<{ pid: number; path: string }> {
+    const res = await fetch('/api/projects/play', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ path })
+    });
+    const body = await parseJson<{ ok: boolean; pid?: number; path?: string; error?: string }>(res, '/api/projects/play');
+    if (!res.ok || !body.ok || body.pid === undefined) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return { pid: body.pid, path: body.path ?? path };
+  }
+
+  async stopProject(path: string): Promise<void> {
+    const res = await fetch('/api/projects/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ path })
+    });
+    const body = await parseJson<{ ok: boolean; error?: string }>(res, '/api/projects/stop');
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  }
+
+  async runningProjects(): Promise<RunningGame[]> {
+    const body = await this.req<{ ok: boolean; running: RunningGame[] }>('/api/projects/running');
+    return body.running ?? [];
+  }
+
+  async openProject(path: string, target: 'folder' | 'vscode' | 'rider'): Promise<void> {
+    const res = await fetch('/api/projects/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ path, target })
+    });
+    const body = await parseJson<{ ok: boolean; error?: string }>(res, '/api/projects/open');
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  }
+
+  async upgradeProjectSdk(path: string, version: string): Promise<string> {
+    const res = await fetch('/api/projects/upgrade-sdk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ path, version })
+    });
+    const body = await parseJson<{ ok: boolean; engineVersion?: string; error?: string }>(res, '/api/projects/upgrade-sdk');
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body.engineVersion ?? version;
+  }
+
+  async shipProject(path: string, rid: string, hardened: boolean): Promise<ShipResult> {
+    const res = await fetch('/api/build/ship', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.panelToken}` },
+      body: JSON.stringify({ path, rid, hardened })
+    });
+    return await parseJson<ShipResult>(res, '/api/build/ship');
   }
 }

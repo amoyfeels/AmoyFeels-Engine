@@ -24,6 +24,7 @@ internal static class Program
             "new" => NewCommand.Run(rest),
             "run" => RunAndShipCommands.RunGame(rest),
             "ship" => RunAndShipCommands.ShipGame(rest),
+            "hub" => HubCommand.Run(rest),
             _ => Unknown(args[0]),
         };
     }
@@ -94,6 +95,7 @@ internal static class Program
                                          --rid <rid>       Target RID (default: host RID)
                                          --out <dir>       Output folder (default: _publish/<rid>)
                                          --no-hardened     Plain Release self-contained (no NativeAOT)
+              hub [--port <p>]         Launch the AmoyFeels Hub desktop app
               versions                 List installed side-by-side AmoyFeels SDK versions
               version                  Show CLI version
               help                     Show this help message

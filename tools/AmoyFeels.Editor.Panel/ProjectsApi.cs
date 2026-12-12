@@ -99,6 +99,19 @@ internal sealed class ProjectsStore
         }
     }
 
+    public void RemoveProject(string path)
+    {
+        path = Path.GetFullPath(path);
+        lock (_gate)
+        {
+            _roots.RemoveAll(r => string.Equals(Path.GetFullPath(r), path, StringComparison.OrdinalIgnoreCase));
+            if (_active is not null && string.Equals(Path.GetFullPath(_active), path, StringComparison.OrdinalIgnoreCase))
+                _active = null;
+            _lastOpened.Remove(path);
+            Save();
+        }
+    }
+
     // ------------------------------------------------------------ detection
 
     public static bool IsProjectFolder(string dir) =>
@@ -116,10 +129,18 @@ internal sealed class ProjectsStore
         {
             string text;
             try { text = File.ReadAllText(f); } catch { continue; }
+            var propMatch = Regex.Match(text, "<AmoyFeelsVersion>([^<]+)</AmoyFeelsVersion>");
             var m = Regex.Match(text,
                 "<PackageReference\\s+Include=\"AmoyFeels\\.[^\"]+\"\\s+Version=\"([^\"]+)\"");
             if (m.Success)
-                return m.Groups[1].Value;
+            {
+                var v = m.Groups[1].Value;
+                if (v == "$(AmoyFeelsVersion)" && propMatch.Success)
+                    return propMatch.Groups[1].Value.Trim();
+                return v;
+            }
+            if (propMatch.Success)
+                return propMatch.Groups[1].Value.Trim();
             if (text.Contains("<ProjectReference", StringComparison.Ordinal) &&
                 text.Contains("AmoyFeels.", StringComparison.Ordinal))
                 return "source";

@@ -3,7 +3,7 @@
 // pass mock data off as real: initApi() flags `simulated` and the shell shows a banner.
 import type {
   Api, AssetListing, BuildStatus, ConsoleResult, FsListing, GameLinkInfo, Health, HelpDoc,
-  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, SigningStatus, StatsSnapshot, TilemapSummary, Verb, WorldData
+  LogEntry, NativeBrowseResult, ProjectInfo, ProjectsState, RunningGame, SdkStatus, ShipResult, SigningStatus, StatsSnapshot, TilemapSummary, Verb, WorldData
 } from './types';
 
 const VERBS: Verb[] = [
@@ -485,5 +485,67 @@ export class MockApi implements Api {
     this.mockActive = path;
     const p = this.mockProjects.find(x => x.path === path);
     if (p) p.lastOpened = new Date().toISOString();
+  }
+
+  async sdkStatus(): Promise<SdkStatus> {
+    return {
+      ok: true,
+      hostRid: 'osx-arm64',
+      os: 'macOS (mock)',
+      dotnetVersion: '10.0.102',
+      sdkRoot: '/usr/local/amoyfeels',
+      versions: ['0.1.0-ci.22', '0.1.0-ci.21'],
+      feedPath: '/usr/local/amoyfeels/feed',
+      feedPackageCount: 54,
+      feedRegistered: true,
+      registeredFeedPath: '/usr/local/amoyfeels/feed',
+      feedMatches: true,
+      vulkanOk: true,
+      vulkanStatus: 'KosmicKrisp verified',
+      aotToolchain: 'Apple clang (mock)'
+    };
+  }
+
+  async createProject(name: string, parentDir: string, sdkVersion = '0.1.0-ci.22'): Promise<ProjectInfo> {
+    const path = `${parentDir || '~/amoyfeels-projects'}/${name}`;
+    const p: ProjectInfo = { name, path, engineVersion: sdkVersion, lastOpened: new Date().toISOString() };
+    this.mockProjects.push(p);
+    this.mockActive = path;
+    return p;
+  }
+
+  async removeProject(path: string): Promise<void> {
+    this.mockProjects = this.mockProjects.filter(p => p.path !== path);
+    if (this.mockActive === path) this.mockActive = null;
+  }
+
+  async playProject(path: string): Promise<{ pid: number; path: string }> {
+    return { pid: 9001, path };
+  }
+
+  async stopProject(_path: string): Promise<void> {}
+
+  async runningProjects(): Promise<RunningGame[]> {
+    return [];
+  }
+
+  async openProject(_path: string, _target: 'folder' | 'vscode' | 'rider'): Promise<void> {}
+
+  async upgradeProjectSdk(path: string, version: string): Promise<string> {
+    const p = this.mockProjects.find(x => x.path === path);
+    if (p) p.engineVersion = version;
+    return version;
+  }
+
+  async shipProject(path: string, rid: string, hardened: boolean): Promise<ShipResult> {
+    return {
+      ok: true,
+      exitCode: 0,
+      rid,
+      hardened,
+      outputDir: `${path}/_publish/${rid}`,
+      log: 'Mock publish succeeded.',
+      artifacts: [{ name: 'MockGame', size: 12_400_000, when: new Date().toISOString() }]
+    };
   }
 }

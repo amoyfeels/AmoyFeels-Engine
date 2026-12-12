@@ -49,6 +49,26 @@ if [ -f tools/AmoyFeels.Cli/AmoyFeels.Cli.csproj ]; then
   echo "staged cli: $(ls "$DEST/sdk/cli" | wc -l | tr -d ' ') entries -> sdk/cli/"
 fi
 
+# (b1b) AmoyFeels Hub server + Svelte UI bundle -> sdk/hub/
+if [ -f tools/AmoyFeels.Editor.Panel/AmoyFeels.Editor.Panel.csproj ]; then
+  mkdir -p "$DEST/sdk/hub"
+  dotnet publish tools/AmoyFeels.Editor.Panel/AmoyFeels.Editor.Panel.csproj -c Release --no-self-contained \
+    -p:Version="$VERSION" -o "$DEST/sdk/hub" --nologo > /dev/null
+  if [ -f panel-ui/package.json ]; then
+    if command -v npm >/dev/null 2>&1; then
+      (cd panel-ui && { [ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null 2>&1; } && npm run build >/dev/null) \
+        || echo "WARN: panel-ui build failed — falling back to existing dist or placeholder UI"
+    fi
+    if [ -f panel-ui/dist/index.html ]; then
+      mkdir -p "$DEST/sdk/hub/wwwroot"
+      cp -R panel-ui/dist/. "$DEST/sdk/hub/wwwroot/"
+      echo "staged hub: server + panel-ui wwwroot -> sdk/hub/"
+    else
+      echo "staged hub: server only (panel-ui/dist not built)"
+    fi
+  fi
+fi
+
 # (b2) bundled macOS Vulkan runtime (KosmicKrisp + loader, raw copy; the
 #      AmoyFeels.VulkanMac nupkg in feed/ is the NuGet route). The .pkg is the
 #      only installer that needs it — .msi/.deb/.rpm install on OSes with

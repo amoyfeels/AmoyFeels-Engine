@@ -156,6 +156,44 @@ export interface WorldData {
   entities: EntityDesc[];
 }
 
+
+export interface SdkStatus {
+  ok: boolean;
+  hostRid: string;
+  os: string;
+  dotnetVersion: string | null;
+  sdkRoot: string | null;
+  versions: string[];
+  feedPath: string | null;
+  feedPackageCount: number;
+  feedRegistered: boolean;
+  registeredFeedPath: string | null;
+  feedMatches: boolean;
+  vulkanOk: boolean;
+  vulkanStatus: string;
+  aotToolchain: string | null;
+}
+
+export interface RunningGame {
+  path: string;
+  pid: number;
+  alive: boolean;
+  exitCode: number | null;
+  startedAt: string;
+  logs: string[];
+}
+
+export interface ShipResult {
+  ok: boolean;
+  exitCode: number;
+  rid: string;
+  hardened: boolean;
+  outputDir: string;
+  log: string;
+  artifacts: BuildArtifact[];
+  error?: string | null;
+}
+
 /** One interface, two implementations: realApi (HTTP/SSE) and mockApi (simulation). */
 export interface Api {
   health(): Promise<Health>;
@@ -191,4 +229,22 @@ export interface Api {
   nativeBrowse(): Promise<NativeBrowseResult>;
   /** Switch the active project (persisted server-side). */
   setActiveProject(path: string): Promise<void>;
+  /** Live SDK installs, feed registration, Vulkan & AOT toolchain status. */
+  sdkStatus(): Promise<SdkStatus>;
+  /** Scaffold & register a new standalone AmoyFeels project. */
+  createProject(name: string, parentDir: string, sdkVersion?: string): Promise<ProjectInfo>;
+  /** Remove a project from the Hub list (does not delete files). */
+  removeProject(path: string): Promise<void>;
+  /** Launch `dotnet run` for a project from the Hub. */
+  playProject(path: string): Promise<{ pid: number; path: string }>;
+  /** Stop a Hub-launched project process. */
+  stopProject(path: string): Promise<void>;
+  /** Poll Hub-launched running game processes & log tails. */
+  runningProjects(): Promise<RunningGame[]>;
+  /** Open a project in OS folder / VS Code / Rider. */
+  openProject(path: string, target: 'folder' | 'vscode' | 'rider'): Promise<void>;
+  /** Update pinned AmoyFeels SDK version in the project's .csproj. */
+  upgradeProjectSdk(path: string, version: string): Promise<string>;
+  /** Publish a hardened NativeAOT build for a project. */
+  shipProject(path: string, rid: string, hardened: boolean): Promise<ShipResult>;
 }

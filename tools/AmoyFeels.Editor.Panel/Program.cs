@@ -20,6 +20,7 @@
 //   3. ./panel-ui/dist   (dev fallback while the Svelte app is being built)
 //   With no bundle present a placeholder page explains what to build.
 
+using System.Net;
 using System.Text.Json;
 using AmoyFeels.Editor.Panel;
 using Microsoft.Extensions.FileProviders;
@@ -76,7 +77,8 @@ internal static class Program
         var builder = WebApplication.CreateBuilder(args);
         builder.Logging.ClearProviders(); // quiet tool: our own stdout lines are the interface
         var app = builder.Build();
-        app.Urls.Add($"http://127.0.0.1:{port}");
+        var loop = IPAddress.Loopback.ToString();
+        app.Urls.Add($"http://{loop}:{port}");
 
         // ---- auth filter ------------------------------------------------------------
         // Streams: Bearer OR ?ptoken= (EventSource limitation). Everything else /api/*:
@@ -126,6 +128,11 @@ internal static class Program
         // ---- project assets (tree, file previews, tilemap summaries) ------------
         AssetsApi.Map(app, projects);
 
+        // ---- Hub actions (SDK status, create/play/stop/open/upgrade/ship) -------
+        var hubProcs = new HubProcessManager();
+        HubApi.Map(app, projects, hubProcs);
+        app.Lifetime.ApplicationStopping.Register(() => hubProcs.StopAll());
+
         // ---- static UI bundle -------------------------------------------------------
         var uiDir = PanelInfo.ResolveUiDirectory();
         if (uiDir is not null)
@@ -149,11 +156,11 @@ internal static class Program
             });
         }
 
-        Console.WriteLine($"AmoyFeels Panel listening on http://127.0.0.1:{port}");
+        Console.WriteLine($"AmoyFeels Panel listening on http://{loop}:{port}");
         Console.WriteLine($"  token:       {token}");
         Console.WriteLine($"  game links:  {linksDir}");
         Console.WriteLine($"  ui bundle:   {uiDir ?? "(not built — placeholder served)"}");
-        Console.WriteLine($"  help:        curl -H \"Authorization: Bearer {token}\" http://127.0.0.1:{port}/api/help");
+        Console.WriteLine($"  help:        curl -H \"Authorization: Bearer {token}\" http://{loop}:{port}/api/help");
 
         app.Run();
 
@@ -187,6 +194,15 @@ internal static class PanelInfo
         new { method = "GET", path = "/api/assets/list?path=", auth = "bearer", note = "active project file tree (lazy directory listing)" },
         new { method = "GET", path = "/api/assets/file?path=", auth = "bearer", note = "raw project file bytes for image/audio/text previews" },
         new { method = "GET", path = "/api/assets/tilemap?path=", auth = "bearer", note = "ATIL/CSV/TMX/Tiled JSON tilemap summary + sample" },
+        new { method = "GET", path = "/api/sdk/status", auth = "bearer", note = "live SDK versions, NuGet feed, Vulkan, and AOT toolchain status" },
+        new { method = "POST", path = "/api/projects/create", auth = "bearer", note = "scaffold and register a new standalone AmoyFeels project" },
+        new { method = "POST", path = "/api/projects/remove", auth = "bearer", note = "remove a project folder from the Hub list" },
+        new { method = "GET", path = "/api/projects/running", auth = "bearer", note = "Hub-launched game processes and rolling logs" },
+        new { method = "POST", path = "/api/projects/play", auth = "bearer", note = "launch dotnet run for a project" },
+        new { method = "POST", path = "/api/projects/stop", auth = "bearer", note = "stop a Hub-launched project process" },
+        new { method = "POST", path = "/api/projects/open", auth = "bearer", note = "open a project in folder | vscode | rider" },
+        new { method = "POST", path = "/api/projects/upgrade-sdk", auth = "bearer", note = "update pinned AmoyFeels SDK version in .csproj" },
+        new { method = "POST", path = "/api/build/ship", auth = "bearer", note = "publish a hardened NativeAOT build for the active project" },
     };
 
     /// <summary>wwwroot next to the exe → ./wwwroot → ./panel-ui/dist.</summary>

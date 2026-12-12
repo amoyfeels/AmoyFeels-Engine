@@ -48,7 +48,7 @@
 
 <div class="app">
   <header class="topbar">
-    <span class="logo">◈ AmoyFeels Panel</span>
+    <span class="logo">◈ AmoyFeels Hub</span>
     <div class="projmenu">
       <button class="pill projbtn" onclick={() => (projOpen = !projOpen)}>Project: {activeName} ▾</button>
       {#if projOpen}
@@ -66,7 +66,7 @@
         </div>
       {/if}
     </div>
-    <span class="pill">SDK feed: amoyfeels-local ✓</span>
+    <span class="pill">AmoyFeels SDK Hub</span>
     {#if ready && !ui.simulated && ui.attached}
       <span class="pill live">● Live — {ui.attached.name} :{ui.attached.port}</span>
       <button class="detach" onclick={() => (ui.attached = null)}>Detach</button>

@@ -31,6 +31,34 @@ mkdir -p "$ROOT/usr/local/amoyfeels/sdk/$VERSION" "$ROOT/usr/local/amoyfeels/fee
 cp -R "$STAGE/sdk/." "$ROOT/usr/local/amoyfeels/sdk/$VERSION/"
 cp "$STAGE"/feed/*.nupkg "$ROOT/usr/local/amoyfeels/feed/"
 
+# Build native macOS desktop shell (/Applications/AmoyFeels Hub.app) via swiftc.
+if [ -f installer/macos/hub/AmoyFeelsHub.swift ] && command -v swiftc >/dev/null 2>&1; then
+  HUB_APP="$ROOT/Applications/AmoyFeels Hub.app"
+  mkdir -p "$HUB_APP/Contents/MacOS" "$HUB_APP/Contents/Resources"
+  swiftc -O -framework Cocoa -framework WebKit \
+    installer/macos/hub/AmoyFeelsHub.swift \
+    -o "$HUB_APP/Contents/MacOS/AmoyFeelsHub"
+  cat > "$HUB_APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>AmoyFeels Hub</string>
+  <key>CFBundleDisplayName</key><string>AmoyFeels Hub</string>
+  <key>CFBundleIdentifier</key><string>com.amoyfeels.hub</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleExecutable</key><string>AmoyFeelsHub</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict>
+</plist>
+PLIST
+  echo "built desktop app -> /Applications/AmoyFeels Hub.app"
+fi
+
 SCRIPTS="$OUT/.scripts-pkg"
 rm -rf "$SCRIPTS"; mkdir -p "$SCRIPTS"
 cp installer/macos/scripts/postinstall "$SCRIPTS/postinstall"
