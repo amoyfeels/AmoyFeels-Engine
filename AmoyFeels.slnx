@@ -13,12 +13,10 @@
   <Project Path="src/AmoyFeels.GameLink/AmoyFeels.GameLink.csproj" />
   <Project Path="src/AmoyFeels.Input/AmoyFeels.Input.csproj" />
   <Project Path="src/AmoyFeels.Jobs/AmoyFeels.Jobs.csproj" />
-  <Project Path="src/AmoyFeels.Net/AmoyFeels.Net.csproj" />
   <Project Path="src/AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
   <Project Path="src/AmoyFeels.Packs/AmoyFeels.Packs.csproj" />
   <Project Path="src/AmoyFeels.Pathfinding/AmoyFeels.Pathfinding.csproj" />
   <Project Path="src/AmoyFeels.Permissions/AmoyFeels.Permissions.csproj" />
-  <Project Path="src/AmoyFeels.Physics/AmoyFeels.Physics.csproj" />
   <Project Path="src/AmoyFeels.Physics2D/AmoyFeels.Physics2D.csproj" />
   <Project Path="src/AmoyFeels.Render/AmoyFeels.Render.csproj" />
   <Project Path="src/AmoyFeels.Save/AmoyFeels.Save.csproj" />
@@ -30,6 +28,5 @@
   <Project Path="src/AmoyFeels.Tween/AmoyFeels.Tween.csproj" />
   <Project Path="src/AmoyFeels.UI/AmoyFeels.UI.csproj" />
   <Project Path="tools/AmoyFeels.Cli/AmoyFeels.Cli.csproj" />
-  <Project Path="tools/AmoyFeels.Editor.Panel/AmoyFeels.Editor.Panel.csproj" />
   <Project Path="tools/LoopExample/LoopExample.csproj" />
 </Solution>

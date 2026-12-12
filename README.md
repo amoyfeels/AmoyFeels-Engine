@@ -58,32 +58,19 @@ The 🗺️ sandbox is a **tilemap world** — 480 tiles with run-merged collisi
 bodies), a flipbook walk-cycle player, parallax layers, deadzone camera follow, and
 coin juice on pickup: screen shake + a particle burst + an OutBack scale-pop.
 
-### 🔎 AmoyFeels Panel (live inspector)
+### 🛠️ AmoyFeels Editor (native)
 
-A browser control panel for the engine: attach to a running **dev build** and watch live
-stats (FPS, draw calls, entities…), stream logs, and drive the console verbs (`volume`,
-`music`, `fx`, `transition`, `stress`) — the exact verbs the in-game console uses. Plus a
-Build & Ship view (artifacts, honest signing status) and a self-documenting agent API
-(`GET /api/help` lists every endpoint with its curl form).
-
-Architecture: browser (Svelte 5 bundle in `panel-ui/`) ⇄ the `AmoyFeels.Editor.Panel` host tool
-(`tools/AmoyFeels.Editor.Panel/` — REST + SSE on localhost, token auth) ⇄ the running game via the
-`AmoyFeels.GameLink` package (dev-build default, off in Release). The UI/UX source of
-truth is [`docs/design/panel-uiux-map.html`](docs/design/panel-uiux-map.html).
-
-```sh
-# from the repo root — with the demo (or your game) running:
-dotnet run --project tools/AmoyFeels.Editor.Panel    # then open http://127.0.0.1:5177
-```
-
-The running game appears under **Detected games** → one-click **[Attach]**.
+The editor is its own native app now (Vulkan + Dear ImGui, separate repo) — project hub,
+Game View with in-process Play, hot reload, Build & Ship. The browser panel that used to
+live here was retired with it; `AmoyFeels.GameLink` remains the seam for a future
+out-of-process attach.
 
 ### Headless smokes (CI-friendly)
 
 One smoke per area under `smoke/` — `dotnet run smoke/CoreEcsSmoke.cs`
 and friends (core/ECS, rendering + materials, input, UI, text/story, physics2D, tilemaps,
 animation, tweening, game feel + transitions, assets, audio + music, packs, save, time,
-crash log, permissions, settings, jobs, pathfinding, panel (GameLink + server) — plus
+crash log, permissions, settings, jobs, pathfinding, game link — plus
 the legacy 3D triangle smoke). Exit 0 = healthy.
 
 ## Packages
@@ -111,13 +98,11 @@ the legacy 3D triangle smoke). Exit 0 = healthy.
 | `AmoyFeels.CrashLog` | `CrashReporter`, `Panic`, breadcrumbs, unclean-shutdown detection | — |
 | `AmoyFeels.Permissions` | OS permission seam: `PermissionService` (Query/Request/OpenSettings), macOS TCC backend | — |
 | `AmoyFeels.Settings` | Tolerant settings store (`settings.ini`, platform config dirs, portable mode) + appliers | — |
-| `AmoyFeels.GameLink` | Dev-build game link: localhost HTTP (stats, log ring, console verb registry) — the Panel's attach seam; off in Release | — (BCL only) |
+| `AmoyFeels.GameLink` | Dev-build game link: localhost HTTP (stats, log ring, console verb registry) — the out-of-process attach seam; off in Release | — (BCL only) |
 | `AmoyFeels.Physics2D` | `PhysicsWorld2D`: boxes/circles, sensors, raycasts, px→m conversion | Brutal.Box2D |
 | `AmoyFeels.Audio` | Audio buses (Master/Music/Sfx/Ui), `AudioPlayer` SFX, `MusicPlayer` (SDL3_mixer loops/fades) | Brutal.OpenAl / Brutal.Sdl.Mixer |
 | `AmoyFeels.Packs` | `PackWriter`/`PackReader`: ZLib asset container (CRC + name table) | Brutal.ZLib (natives) |
 | `AmoyFeels.Assets` | glTF → `RawMesh`, image → `RawTexture` (legacy — 3D era) | Brutal.Gltf/MeshOptimizer/Stb |
-| `AmoyFeels.Physics` | Jolt 3D (legacy — frozen with the 3D era) | Brutal.Jolt |
-| `AmoyFeels.Net` | `NetServer`/`NetClient` (frozen — product is offline-only) | Brutal.RakNet |
 | `AmoyFeels.DemoGame` | The demo game: menu, pause, save/load, 🎭 VN card + 🗺️ tilemap sandbox with juice | — |
 
 ## NativeAOT (anti-reverse-engineering)
@@ -143,7 +128,7 @@ Known upstream limitations (details and reports in `upstream/`):
    AOT-safe `LibraryImport("freetype")` layer (see FreeTypeNative.cs for the struct-alignment
    ABI notes).
 
-Everything else (Stb, MeshOptimizer, Box2D, Jolt, Vulkan, GLFW, RakNet) is AOT-clean.
+Everything else (Stb, MeshOptimizer, Box2D, Vulkan, GLFW) is AOT-clean.
 
 ## Shipping a game on this stack
 
@@ -161,8 +146,7 @@ you touch microphone/camera/user files.
       docs/guides/       guides (getting started, licensing, support matrix,
                            versioning, permissions)
       src/AmoyFeels.*/     one package per folder (own .csproj, own NuGet pins)
-      tools/AmoyFeels.Editor.Panel/  the panel host tool (REST/SSE, serves the UI)
-      panel-ui/             the panel's Svelte 5 web UI (npm run build -> dist/)
+      tools/AmoyFeels.Cli/  the `amoyfeels` CLI (new / doctor / run / ship)
       smoke/               single-file smoke programs, one per area
       upstream/            ready-to-file issue reports for BRUTAL
 

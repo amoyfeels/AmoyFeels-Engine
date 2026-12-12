@@ -192,22 +192,6 @@
         "AmoyFeels"
       ]
     },
-    "AmoyFeels.Net": {
-      "family": "runtime",
-      "ships": false,
-      "publicNamespaces": [
-        "AmoyFeels"
-      ],
-      "_note": "EXCLUDED BY DESIGN: optional RakNet wrapper, referenced by nothing, not productized. Add to PACKAGES when a game needs it."
-    },
-    "AmoyFeels.Physics": {
-      "family": "runtime",
-      "ships": false,
-      "publicNamespaces": [
-        "AmoyFeels"
-      ],
-      "_note": "EXCLUDED BY DESIGN: Jolt 3D wrapper, referenced by nothing, 3D unproductized (Physics2D is the productized one)."
-    },
     "AmoyFeels.Generator": {
       "family": "analyzer",
       "ships": true,
@@ -233,14 +217,6 @@
       "family": "test",
       "ships": false,
       "publicNamespaces": []
-    },
-    "AmoyFeels.Editor.Panel": {
-      "family": "editor",
-      "ships": false,
-      "publicNamespaces": [
-        "AmoyFeels.Editor.Panel"
-      ],
-      "_note": "the editor control-plane host (rehomed 2026-12-06)"
     },
     "AmoyFeels.Cli": {
       "family": "editor",
