@@ -32,7 +32,8 @@ public sealed class DebugOverlay : IDisposable
     private readonly VulkanBackend _backend;
     private readonly VkRenderPass _renderPass;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly HashSet<ulong> _registeredTextures = [];
+    private readonly Dictionary<ulong, ImTextureRef> _registeredTextures = [];
+    private ulong _nextTextureId = 1;
 
     private double _lastTime;
     private bool _uiFrameActive;
@@ -126,25 +127,25 @@ public sealed class DebugOverlay : IDisposable
         ArgumentNullException.ThrowIfNull(texture);
         var sampler = nearest ? _renderer.ImGuiNearestSampler : _renderer.ImGuiLinearSampler;
         var texRef = _backend.AddTexture(sampler, texture.View, VkImageLayout.ShaderReadOnlyOptimal);
-        var id = (ulong)texRef._TexID;
-        _registeredTextures.Add(id);
+        var id = _nextTextureId++;
+        _registeredTextures[id] = texRef;
         return id;
     }
 
     /// <summary>Unregisters a texture handle previously returned by <see cref="RegisterTexture"/>.</summary>
     public void UnregisterTexture(ulong textureId)
     {
-        if (_disposed || textureId == 0 || !_registeredTextures.Remove(textureId))
+        if (_disposed || textureId == 0 || !_registeredTextures.Remove(textureId, out var texRef))
             return;
         _renderer.Device.WaitIdle();
-        _backend.RemoveTexture(new ImTextureRef { _TexID = (ImTextureID)textureId });
+        _backend.RemoveTexture(texRef);
     }
 
     /// <summary>Draws a registered GPU texture inside the current ImGui window.</summary>
     public void Image(ulong textureId, float2 size)
     {
-        if (_uiFrameActive && textureId != 0)
-            ImGui.Image(new ImTextureRef { _TexID = (ImTextureID)textureId }, size);
+        if (_uiFrameActive && textureId != 0 && _registeredTextures.TryGetValue(textureId, out var texRef))
+            ImGui.Image(texRef, size);
     }
 
     /// <summary>Begins an ImGui window. Follow with <see cref="Text"/> etc., then <see cref="End"/>.</summary>
@@ -294,8 +295,8 @@ public sealed class DebugOverlay : IDisposable
         _disposed = true;
 
         _renderer.Device.WaitIdle();
-        foreach (var id in _registeredTextures)
-            _backend.RemoveTexture(new ImTextureRef { _TexID = (ImTextureID)id });
+        foreach (var texRef in _registeredTextures.Values)
+            _backend.RemoveTexture(texRef);
         _registeredTextures.Clear();
 
         _backend.Dispose();
