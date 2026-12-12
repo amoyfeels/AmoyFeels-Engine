@@ -101,7 +101,7 @@ internal static class Program
                 "namespace MyGame { public class NightShift : AmoyFeels.Game { public NightShift() : base(\"Night Shift\") { } } }");
             var generated = run.Results.SelectMany(r => r.GeneratedSources).ToList();
             Require(generated.Count == 1, "single game: exactly one generated source");
-            Require(generated.Count == 1 && generated[0].SourceText.ToString().Replace("\r\n", "\n") == ExpectedEntry + "\n",
+            Require(generated.Count == 1 && generated[0].SourceText.ToString().Replace("\r\n", "\n") == ExpectedEntry.Replace("\r\n", "\n") + "\n",
                 "single game: emitted source matches the snapshot byte-for-byte");
             Require(!diags.All.Any(d => d.Severity == DiagnosticSeverity.Error), "single game: no diagnostics");
         }
