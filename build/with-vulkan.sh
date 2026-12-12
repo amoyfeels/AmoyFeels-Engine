@@ -12,7 +12,7 @@
 #     because dyld's default search misses non-/usr/local locations on arm64);
 #   - exports VK_DRIVER_FILES/VK_ICD_FILENAMES pointing at the chosen ICD.
 #
-# Usage: ./build/with-vulkan.sh dotnet run smoke/Render2DSmoke.cs
+# Usage: ./build/with-vulkan.sh dotnet run smoke/gpu/Render2DSmoke.cs
 set -e
 . "$(dirname "$0")/vk-driver.sh"
 amoyfeels_resolve_vk_driver

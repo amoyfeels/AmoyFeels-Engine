@@ -170,7 +170,7 @@ Installing the engine (SDK packages, hardened builds, installers): [INSTALL](INS
 
 ## Health checks
 
-Every subsystem ships a small smoke program under `smoke/` (one per area:
+Every subsystem ships a small smoke program under `smoke/cpu/` (headless) and `smoke/gpu/` (Vulkan/windowed) (one per area:
 core/ECS, rendering + materials, input, UI, text/story, physics, assets, audio + music,
 packs, save, time, crash log, permissions, settings, jobs, tilemaps, animation,
 tweening, game feel/transitions, pathfinding, panel (GameLink + server)). They are headless
@@ -178,7 +178,7 @@ where possible and exit 0 on success — run them after any environment change t
 your machine is healthy:
 
 ```sh
-dotnet run smoke/CoreEcsSmoke.cs     # …and the rest of the suite
+dotnet run smoke/cpu/CoreEcsSmoke.cs     # …and the rest of the suite
 ```
 
 ## Next steps

@@ -46,16 +46,15 @@ if [ -n "$DIRTY" ]; then
 fi
 
 # ---- 3. optional smoke gate ---------------------------------------------
-SMOKES=(CoreEcsSmoke AssetsPhysicsSmoke PacksSmoke NetSmoke InputSmoke \
-        TextStorySmoke AudioSmoke MusicSmoke SaveSmoke UISmoke TimeSmoke \
-        CrashLogSmoke PermissionsSmoke TilemapSmoke AnimateSmoke TweenSmoke \
-        FeelSmoke MaterialSmoke SettingsSmoke JobsSmoke PathfindingSmoke \
-        GameLinkSmoke PanelSmoke)
+shopt -s nullglob
+SMOKES=(smoke/cpu/*.cs)
 if $SMOKE; then
-  echo "== smoke gate (${#SMOKES[@]} headless smokes)"
+  touch smoke/cpu/*.cs
+  echo "== smoke gate (${#SMOKES[@]} CPU smokes)"
   fails=0
-  for s in "${SMOKES[@]}"; do
-    if dotnet run "smoke/$s.cs" > /tmp/release-smoke.log 2>&1; then
+  for f in "${SMOKES[@]}"; do
+    s=$(basename "$f" .cs)
+    if bash ./build/with-natives.sh dotnet run "$f" > /tmp/release-smoke.log 2>&1; then
       echo "   ok   $s"
     else
       echo "   FAIL $s (see /tmp/release-smoke.log)"

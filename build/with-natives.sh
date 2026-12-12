@@ -8,7 +8,7 @@
 # NuGet runtimes/<rid>/native dir it can find — to the platform loader path, then
 # execs the command unchanged.
 #
-#   ./build/with-natives.sh dotnet run smoke/AssetsPhysicsSmoke.cs
+#   ./build/with-natives.sh dotnet run smoke/cpu/AssetsPhysicsSmoke.cs
 #
 # Windows (git-bash): dirs are appended to PATH (the DLL search path).
 # macOS: DYLD_FALLBACK_LIBRARY_PATH (Apple silicon target).

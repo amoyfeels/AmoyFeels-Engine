@@ -87,15 +87,12 @@ jobs:
           # DllNotFoundException because runfile builds do not copy them on Linux/Windows.
           # RIDs whose natives upstream does not ship yet (linux/win arm64) skip the
           # native-dependent smokes with an honest warning instead of failing.
-          # Enumerate the smoke set (a hardcoded list drifts — it already missed new
-          # smokes twice). Workstation-only smokes need a display/Vulkan/audio device
-          # and run in the release gauntlet on a real machine instead.
-          WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke RenderTargetSmoke PostFxSmoke ShapeSmoke TextureUpdateSmoke ScissorSmoke WrapSmoke CaptureSmoke BlurSmoke MultiBlockSmoke HostedInputSmoke RendererLifetimeSmoke"
-          NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke TextAbiSmoke TilemapSmoke"
+          # CPU/headless smokes live under smoke/cpu/ (GPU/window smokes live under
+          # smoke/gpu/ and run in the release gauntlet on a workstation instead).
+          NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MaterialSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke TextAbiSmoke TilemapSmoke"
           HAVE_N="$(bash ./build/with-natives.sh --check)"
-          for f in smoke/*.cs; do
+          for f in smoke/cpu/*.cs; do
             s=$(basename "$f" .cs)
-            case " $WORKSTATION_ONLY " in *" $s "*) continue ;; esac
             if [ -z "$HAVE_N" ] && case " $NATIVE_SMOKES " in *" $s "*) true ;; *) false ;; esac; then
               echo "::warning::skipping $s on this RID — third-party natives not provisioned yet (see RELEASING.md §4)"
               continue
@@ -109,7 +106,7 @@ jobs:
             fi
             echo "::group::$s"
             rc=0
-            bash ./build/with-natives.sh dotnet run "smoke/$s.cs" > "/tmp/$s.out" 2>&1 || rc=$?
+            bash ./build/with-natives.sh dotnet run "$f" > "/tmp/$s.out" 2>&1 || rc=$?
             cat "/tmp/$s.out"
             echo "::endgroup::"
             if [ "$rc" -ne 0 ]; then

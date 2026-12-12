@@ -2,7 +2,7 @@
 # gauntlet.sh — the canonical full smoke run with explicit crash detection.
 #
 # WHY THIS EXISTS (learned the hard way, 2026-12-06):
-#  (1) `dotnet run smoke/X.cs` caches per FILE NAME and does not track
+#  (1) `dotnet run smoke/cpu/X.cs` caches per FILE NAME and does not track
 #      project-reference changes — after engine edits, long-lived smoke files can
 #      silently run STALE engine code. Touching the smoke files fixes it. (Do not
 #      remove the touch.)
@@ -11,22 +11,40 @@
 #      (128+signum through the shell: 134 SIGABRT, 139 SIGSEGV). The verdict is
 #      PASS only when rc == 0 AND the smoke printed its OK marker.
 #
-#   ./build/gauntlet.sh                   # all auto-exit smokes
-#   SMOKES="smoke/PickSmoke.cs" ./build/gauntlet.sh   # a subset
+#   ./build/gauntlet.sh                                  # all auto-exit smokes (cpu + gpu)
+#   ./build/gauntlet.sh --cpu                            # headless CPU smokes only
+#   ./build/gauntlet.sh --gpu                            # GPU/window smokes only
+#   SMOKES="smoke/cpu/PickSmoke.cs" ./build/gauntlet.sh  # a subset
 #
 # Verdicts: PASS | FAIL(no-OK) | CRASH | TIMEOUT | FAIL(rc=N)
 set -u
 cd "$(dirname "$0")/.."
 
+shopt -s nullglob
+MODE="${1:-all}"
+case "$MODE" in
+  --cpu) DEFAULT_SMOKES=(smoke/cpu/*.cs) ;;
+  --gpu) DEFAULT_SMOKES=(smoke/gpu/*.cs) ;;
+  all|--all|"") DEFAULT_SMOKES=(smoke/cpu/*.cs smoke/gpu/*.cs) ;;
+  *) echo "usage: gauntlet.sh [--cpu|--gpu|--all]" >&2; exit 2 ;;
+esac
+
 # the stale-cache remedy — do NOT remove
-touch smoke/*.cs
+touch smoke/cpu/*.cs smoke/gpu/*.cs
 
 DIAG_DIR="$HOME/Library/Logs/DiagnosticReports"
 diag_snapshot() { ls -t "$DIAG_DIR" 2>/dev/null | head -5; }
 
+if [ -n "${SMOKES:-}" ]; then
+  # shellcheck disable=SC2206
+  TARGETS=($SMOKES)
+else
+  TARGETS=("${DEFAULT_SMOKES[@]}")
+fi
+
 pass=0; fail=0
 declare -a failures
-for f in ${SMOKES:-smoke/*.cs}; do
+for f in "${TARGETS[@]}"; do
   s=$(basename "$f" .cs)
   case "$s" in
     Render2DSmoke|RenderTriangleSmoke)  # interactive windowed pair (RELEASING.md)

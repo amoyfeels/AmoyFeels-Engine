@@ -4,7 +4,7 @@ Both ride the same loop — the only question is how you store your things. A ga
 is a `Game` class either way ([no `Program.cs`](NO-PROGRAM-CS.md)); plain classes
 are lists of structs, ECS is the same structs in shared columns you sweep.
 
-**One rule of thumb — measured, not guessed** (scorecard: `smoke/LoopEcsStressSmoke.cs`):
+**One rule of thumb — measured, not guessed** (scorecard: `smoke/cpu/LoopEcsStressSmoke.cs`):
 
 | Things updated per frame | Use | Why (entity-updates/second, same machine, same math) |
 |---|---|---|
@@ -13,7 +13,7 @@ are lists of structs, ECS is the same structs in shared columns you sweep.
 | 50,000+ | **ECS** | `QuerySoa` + SIMD is **1.5–1.8× faster** at 50k–250k, **3.6× faster** at 500k |
 | growing / composed things | **ECS** | speed is free and composition scales |
 
-Run the scorecard yourself: `dotnet run smoke/LoopEcsStressSmoke.cs`. It is a test,
+Run the scorecard yourself: `dotnet run smoke/cpu/LoopEcsStressSmoke.cs`. It is a test,
 not a marketing page.
 
 ## Sample A — plain classes (start here)

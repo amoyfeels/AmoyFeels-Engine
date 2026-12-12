@@ -13,8 +13,8 @@ drives in the same direction.
 2. **Reciprocity** — if you maintain a fork with engine Modifications, publish
    them (PR upstream preferred) within 30 days of using or distributing them —
    `LICENSE.md` §5. Every fork must also improve AmoyFeels.
-3. **Keep the gates green** — the smoke suites (`smoke/*.cs`) are the contract:
-   run what you touch (`dotnet run smoke/X.cs`), and `./build/check-pack-list.sh`
+3. **Keep the gates green** — the smoke suites (`smoke/cpu/*.cs` and `smoke/gpu/*.cs`) are the contract:
+   run what you touch (`dotnet run smoke/cpu/X.cs`), and `./build/check-pack-list.sh`
    if you add a package. New public API needs XML doc comments (the docs site is
    generated from them) and, where practical, a smoke.
 4. **House style** — AOT-safe, zero reflection in `src/` packages, small focused
@@ -27,7 +27,7 @@ drives in the same direction.
 
 ```bash
 dotnet build AmoyFeels.slnx      # or per-project
-./build/with-natives.sh dotnet run smoke/CoreEcsSmoke.cs   # the CI's own path
+./build/with-natives.sh dotnet run smoke/cpu/CoreEcsSmoke.cs   # the CI's own path
 ```
 
 `RELEASING.md` documents the full pre-release gate if you're touching

@@ -20,7 +20,7 @@ types used to leak).
 | Level | Mechanism | Catches |
 |---|---|---|
 | **1. Source** | every engine file speaks `AmoyFeels.Numerics`; Brutal appears only at engine seams (Glfw/Vulkan/Jolt/OpenAL call sites), never in a public signature | reviewable by eye |
-| **2. API smoke** | `smoke/ApiBoundarySmoke.cs` reflects the **public surface of every `AmoyFeels.*` assembly** and fails on any parameter/return/field/property whose type lives in a `Brutal.*` assembly | enforced on every gauntlet + CI run |
+| **2. API smoke** | `smoke/cpu/ApiBoundarySmoke.cs` reflects the **public surface of every `AmoyFeels.*` assembly** and fails on any parameter/return/field/property whose type lives in a `Brutal.*` assembly | enforced on every gauntlet + CI run |
 | **3. Packaging** | every engine csproj marks its `Ahwoo.Brutal.*` dependencies `PrivateAssets="compile"` — COMPILE assets never flow to package consumers (runtime assets still flow, so the native dylibs ship) | a NuGet consumer literally cannot `using Brutal...` |
 
 ## The plumbing exception (documented, counted)

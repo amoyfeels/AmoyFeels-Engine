@@ -80,7 +80,7 @@ The running game appears under **Detected games** → one-click **[Attach]**.
 
 ### Headless smokes (CI-friendly)
 
-One smoke per area under `smoke/` — `dotnet run smoke/CoreEcsSmoke.cs`
+One smoke per area under `smoke/cpu/` (headless, CI-gated) and `smoke/gpu/` (Vulkan/windowed, workstation gauntlet) — e.g. `dotnet run smoke/cpu/CoreEcsSmoke.cs`
 and friends (core/ECS, rendering + materials, input, UI, text/story, physics2D, tilemaps,
 animation, tweening, game feel + transitions, assets, audio + music, packs, save, time,
 crash log, permissions, settings, jobs, pathfinding, panel (GameLink + server) — plus
@@ -163,7 +163,7 @@ you touch microphone/camera/user files.
       src/AmoyFeels.*/     one package per folder (own .csproj, own NuGet pins)
       tools/AmoyFeels.Editor.Panel/  the panel host tool (REST/SSE, serves the UI)
       panel-ui/             the panel's Svelte 5 web UI (npm run build -> dist/)
-      smoke/               single-file smoke programs, one per area
+      smoke/               single-file smoke programs (cpu/ headless, gpu/ Vulkan+windowed)
       upstream/            ready-to-file issue reports for BRUTAL
 
 ## License

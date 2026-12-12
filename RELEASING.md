@@ -28,16 +28,11 @@ The one place that must always be updated by hand:
 ```sh
 # pack-allowlist vs docs drift gate (the allowlist has missed packages twice)
 ./build/check-pack-list.sh
-# all headless smokes — enumerate smoke/*.cs so the list cannot go stale
-# (26 today; the two windowed smokes are excluded and run below)
-for f in smoke/*.cs; do
-  s=$(basename "$f" .cs)
-  case "$s" in Render2DSmoke|RenderTriangleSmoke) continue ;; esac
-  dotnet run "$f" || echo "FAIL $s"
-done
-# windowed render smokes (macOS: needs the Vulkan SDK / MoltenVK)
-./build/with-vulkan.sh dotnet run smoke/Render2DSmoke.cs
-./build/with-vulkan.sh dotnet run smoke/RenderTriangleSmoke.cs
+# all auto-exit smokes (CPU + GPU) via the canonical gauntlet
+./build/gauntlet.sh           # or --cpu / --gpu individually
+# interactive windowed render smokes (macOS: needs the Vulkan runtime)
+./build/with-vulkan.sh dotnet run smoke/gpu/Render2DSmoke.cs
+./build/with-vulkan.sh dotnet run smoke/gpu/RenderTriangleSmoke.cs
 # full selftest (behavior markers, 0 FAILs)
 ANVIL_SELFTEST=1 ./build/with-vulkan.sh dotnet run --project src/AmoyFeels.DemoGame
 # NativeAOT publish + native selftest (0 trim warnings)
@@ -50,7 +45,7 @@ Shortcut: `./build/release.sh <version> --smoke` runs the headless set.
 > per file name and does NOT track changes in the referenced project — after editing
 > engine sources, a smoke can silently run an OLD engine build (seen: KosmicKrisp-only
 > pixel failures that no reproducer could find — the code was already fixed, the smoke
-> binary was not). If a smoke fails unexpectedly, `touch smoke/*.cs` (or that one file)
+> binary was not). If a smoke fails unexpectedly, `touch smoke/cpu/*.cs smoke/gpu/*.cs` (or that one file)
 > and re-run before believing it.
 
 ## 3. Tag

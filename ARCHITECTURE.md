@@ -121,7 +121,7 @@ the main thread exactly like the in-game console's (the marshal in `AmoyFeels.Ga
    with the neighbor's *predicted* intent (its preferred velocity — reciprocal
    blame). Found and fixed during verification (head-on swap evidence).
 8. **The runfile stale-build trap (recurring — third strike).** `dotnet run
-   smoke/X.cs` can serve a cached build and silently ignore project-source
+   smoke/cpu/X.cs` (or `smoke/gpu/X.cs`) can serve a cached build and silently ignore project-source
    changes (three identical failing runs of changed code). Bust it with the
    content-bump header edit; when code changes "didn't take", suspect the cache
    before the code.
@@ -174,7 +174,7 @@ and exists only for Apple silicon).
 ## Names — the surface vocabulary law (2026-12-06)
 
 The game-facing vocabulary is small and deliberate; `build/assemblies.json`
-(assembly definitions) + `smoke/ArchitectureSmoke.cs` enforce it.
+(assembly definitions) + `smoke/cpu/ArchitectureSmoke.cs` enforce it.
 
 - **One surface namespace: `AmoyFeels`.** Every public runtime type lives there —
   one `using AmoyFeels;` is the whole import. Exactly two declared exceptions:
@@ -192,7 +192,7 @@ The game-facing vocabulary is small and deliberate; `build/assemblies.json`
 
 ## Verification
 
-- Smokes per area (`smoke/`), headless where possible; input/UI/save/time/
+- Smokes per area (`smoke/cpu/` headless, `smoke/gpu/` Vulkan/windowed); input/UI/save/time/
   crashlog/permissions all have headless seams (injected input, fake draw sink, fake
   permission backend) so the suite runs without a window or devices.
 - `dotnet publish -p:PublishAot=true` is the AOT gate (DemoGame is the reference target,
