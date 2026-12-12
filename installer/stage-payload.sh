@@ -31,7 +31,7 @@ rm -rf "$DEST"
 mkdir -p "$DEST/feed" "$DEST/sdk"
 
 # (a) this version's slice of the shared feed
-./build/pack.sh "$VERSION" "$DEST/feed" > /dev/null
+bash ./build/pack.sh "$VERSION" "$DEST/feed" > /dev/null
 echo "staged feed slice: $(ls "$DEST/feed"/*.nupkg | wc -l | tr -d ' ') packages @ $VERSION"
 
 # (b) starter project, versions substituted
