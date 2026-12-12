@@ -29,6 +29,7 @@
   <Project Path="src/AmoyFeels.Time/AmoyFeels.Time.csproj" />
   <Project Path="src/AmoyFeels.Tween/AmoyFeels.Tween.csproj" />
   <Project Path="src/AmoyFeels.UI/AmoyFeels.UI.csproj" />
+  <Project Path="tools/AmoyFeels.Cli/AmoyFeels.Cli.csproj" />
   <Project Path="tools/AmoyFeels.Editor.Panel/AmoyFeels.Editor.Panel.csproj" />
   <Project Path="tools/LoopExample/LoopExample.csproj" />
 </Solution>

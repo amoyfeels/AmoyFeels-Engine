@@ -58,8 +58,15 @@ if ! command -v dotnet >/dev/null 2>&1; then
   echo "  dotnet nuget add source $PREFIX/feed --name $SOURCE_NAME"
   exit 0
 fi
+LATEST_CLI="$(ls -1dt "$PREFIX"/sdk/*/cli/amoyfeels 2>/dev/null | head -n 1)"
+if [ -n "$LATEST_CLI" ] && [ -x "$LATEST_CLI" ]; then
+  mkdir -p /usr/local/bin 2>/dev/null || true
+  ln -sf "$LATEST_CLI" /usr/local/bin/amoyfeels 2>/dev/null || true
+fi
 if su "$TARGET_USER" -c "dotnet nuget list source" 2>/dev/null | grep -q "$SOURCE_NAME"; then
-  echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' already registered — left as is"
+  su "$TARGET_USER" -c "dotnet nuget update source '$SOURCE_NAME' --source '$PREFIX/feed'" >/dev/null 2>&1 \
+    && echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' updated to $PREFIX/feed for $TARGET_USER" \
+    || echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' already registered — verify it points to $PREFIX/feed"
 elif su "$TARGET_USER" -c "dotnet nuget add source '$PREFIX/feed' --name $SOURCE_NAME" >/dev/null 2>&1; then
   echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' registered for $TARGET_USER"
 else
@@ -74,6 +81,7 @@ cat > "$ROOT/DEBIAN/postrm" <<'EOF'
 set -e
 # Only advise — the feed + NuGet source are SHARED between installed versions.
 if ! dpkg -l 'amoyfeels-sdk-*' 2>/dev/null | grep -q '^ii'; then
+  rm -f /usr/local/bin/amoyfeels 2>/dev/null || true
   echo "AmoyFeels SDK: last version removed."
   echo "  Clean up the shared feed + NuGet source if you no longer need them:"
   echo "  dotnet nuget remove source amoyfeels-local"
