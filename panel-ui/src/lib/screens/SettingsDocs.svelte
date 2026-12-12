@@ -98,7 +98,7 @@
 </div>
 
 <style>
-  .layout { display: flex; flex-direction: column; gap: 16px; max-width: 1000px; }
+  .layout { display: flex; flex-direction: column; gap: 14px; padding: 14px; max-width: 980px; }
   .statusrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .statusleft, .statusactions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .msg { color: var(--ok); font-size: 12px; margin-top: 8px; }

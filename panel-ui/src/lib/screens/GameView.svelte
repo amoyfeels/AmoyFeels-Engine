@@ -1,7 +1,9 @@
 <script lang="ts">
+  // GameView — read-only live framebuffer from the attached game inside the dockable workspace.
   import { onMount } from 'svelte';
   import Card from '../ui/Card.svelte';
-  import { api, ui } from '../state.svelte';
+  import Pill from '../ui/Pill.svelte';
+  import { api, togglePlayProject, ui } from '../state.svelte';
 
   let frameUrl = $state('');
   let error = $state('');
@@ -53,102 +55,69 @@
   });
 </script>
 
-{#if !ui.attached && !ui.simulated}
-  <Card title="No game attached" desc="Attach a dev build from the Dashboard to see its framebuffer.">
-    <button class="primary" onclick={() => (ui.screen = 'dashboard')}>Go to Dashboard</button>
-  </Card>
-{:else}
-  <div class="head">
-    <div>
-      <h1>Game View</h1>
-      <p class="sub">Read-only framebuffer · refreshes every second</p>
-    </div>
-    <div class="status">
-      {#if ui.simulated}
-        <span class="pill sim">Simulated</span>
-      {:else if ui.attached}
-        <span class="pill live">● {ui.attached.name} :{ui.attached.port}</span>
+<div class="wrap">
+  {#if !ui.attached && !ui.simulated}
+    <Card title="Game View" desc="Read-only live framebuffer captured over GameLink.">
+      <p class="dim">No live dev build attached yet. Launch your project to mirror its framebuffer here.</p>
+      {#if ui.activeProjectPath}
+        <button class="primary mt" onclick={() => void togglePlayProject()}>▶ Play Active Project</button>
       {/if}
-      {#if loading}<span class="dim">refreshing…</span>{/if}
+    </Card>
+  {:else}
+    <div class="hud">
+      <div class="left">
+        {#if ui.simulated}
+          <Pill tone="warn">Simulated</Pill>
+        {:else if ui.attached}
+          <Pill tone="ok">● {ui.attached.name} :{ui.attached.port}</Pill>
+        {/if}
+        {#if ui.stats}
+          <span class="mono dim">{ui.stats.fps.toFixed(1)} FPS · {ui.stats.frameMs.toFixed(1)} ms</span>
+        {/if}
+      </div>
+      <div class="right">
+        {#if lastUpdated}<span class="dim">Updated {lastUpdated}</span>{/if}
+        <button class="mini" onclick={() => void refresh()} disabled={loading}>↻</button>
+      </div>
     </div>
-  </div>
 
-  {#if error}
-    <div class="error">
-      <b>Frame unavailable</b>
-      <span>{error}</span>
-      <button onclick={() => void refresh()}>Retry</button>
+    {#if error}
+      <div class="error">
+        <b>Frame unavailable:</b>
+        <span>{error}</span>
+        <button onclick={() => void refresh()}>Retry</button>
+      </div>
+    {/if}
+
+    <div class="stage">
+      {#if frameUrl}
+        <img class="frame" src={frameUrl} alt="Read-only game framebuffer" />
+      {:else if !error}
+        <p class="dim">Waiting for the first frame…</p>
+      {/if}
     </div>
   {/if}
-
-  <Card
-    title={ui.simulated ? 'Simulated frame' : (ui.attached?.name ?? 'Game frame')}
-    desc="The image is captured on the game's render thread. This view never sends input."
-  >
-    {#if frameUrl}
-      <img class="frame" src={frameUrl} alt="Read-only game framebuffer" />
-    {:else if !error}
-      <p class="dim">Waiting for the first frame…</p>
-    {/if}
-    <div class="foot">
-      {#if lastUpdated}<span>Updated {lastUpdated}</span>{/if}
-      <span class="dim">PNG over GameLink</span>
-    </div>
-  </Card>
-{/if}
+</div>
 
 <style>
-  .head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 14px;
+  .wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 12px; gap: 10px; }
+  .hud {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
   }
-  h1 { margin: 0 0 4px; font-size: 20px; }
-  .sub { margin: 0; color: var(--dim); font-size: 12px; }
-  .status { display: flex; align-items: center; gap: 10px; }
-  .pill {
-    background: var(--panel2); border: 1px solid var(--line); border-radius: 20px;
-    padding: 2px 12px; font-size: 11.5px; color: var(--dim);
+  .left, .right { display: flex; align-items: center; gap: 8px; }
+  .mini { padding: 2px 7px; font-size: 11px; }
+  .stage {
+    flex: 1; min-height: 0; display: grid; place-items: center;
+    background: #05080f; border: 1px solid var(--line); border-radius: var(--radius-sm);
+    overflow: hidden; padding: 8px;
   }
-  .pill.live { color: var(--ok); border-color: var(--ok); }
-  .pill.sim { color: var(--warn); border-color: var(--warn); }
-  .frame {
-    display: block;
-    width: 100%;
-    height: auto;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: #05080f;
-  }
-  .foot {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: 10px;
-    color: var(--dim);
-    font-size: 11px;
-  }
-  .dim { color: var(--dim); font-size: 12px; }
+  .frame { max-width: 100%; max-height: 100%; object-fit: contain; image-rendering: pixelated; }
+  .dim { color: var(--dim); font-size: 11.5px; }
+  .mt { margin-top: 10px; }
   .error {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
-    padding: 8px 12px;
-    border: 1px solid var(--bad);
-    border-radius: var(--radius-sm);
-    color: var(--bad);
-    font-size: 12px;
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    border: 1px solid var(--bad); border-radius: var(--radius-sm); color: var(--bad); font-size: 11.5px;
   }
   .error span { flex: 1; }
-  .error button {
-    background: none; border: 1px solid var(--bad); border-radius: 8px;
-    color: var(--bad); padding: 3px 10px; cursor: pointer;
-  }
-  .primary {
-    background: var(--acc); border: none; border-radius: 8px;
-    color: var(--bg); padding: 6px 12px; font-weight: 600; cursor: pointer;
-  }
 </style>

@@ -1,27 +1,30 @@
-/* AmoyFeels Panel design tokens — engine/docs/design/panel-uiux-map.html is the source of truth. */
+/* AmoyFeels Hub design tokens — unified dockable IDE theme. */
 :root {
   --bg: #0b1220;
-  --panel: #121c2e;
-  --panel2: #182640;
-  --line: #24344f;
-  --txt: #d7e2f4;
-  --dim: #8aa0bf;
+  --panel: #101929;
+  --panel2: #162238;
+  --surface: #0e1626;
+  --line: #22324d;
+  --line-hi: #344d75;
+  --txt: #d8e3f5;
+  --dim: #849bb8;
   --acc: #38d0c4;
   --acc2: #7c9cff;
   --warn: #ffb454;
   --ok: #4ade80;
   --bad: #f87171;
-  --radius: 12px;
-  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-sm: 7px;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; }
+html, body { height: 100%; overflow: hidden; }
 body {
   background: var(--bg);
   color: var(--txt);
-  font: 13px/1.5 -apple-system, 'Segoe UI', sans-serif;
+  font: 12.5px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 button {
@@ -30,13 +33,27 @@ button {
   background: var(--panel2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  padding: 5px 12px;
+  padding: 5px 11px;
   cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
 }
-button:hover { border-color: var(--acc); color: var(--acc); }
-button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-button.primary { background: var(--acc); border-color: var(--acc); color: #062825; font-weight: 600; }
-button.primary:hover { filter: brightness(1.1); color: #062825; }
+button:hover:not(:disabled) { border-color: var(--acc); color: var(--acc); }
+button:disabled { opacity: 0.48; cursor: default; }
+button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+button.primary {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #052623;
+  font-weight: 600;
+}
+button.primary:hover:not(:disabled) { filter: brightness(1.08); color: #052623; }
+button.danger {
+  background: #dc2626;
+  border-color: #ef4444;
+  color: #fff;
+  font-weight: 600;
+}
+button.danger:hover:not(:disabled) { filter: brightness(1.1); color: #fff; border-color: #f87171; }
 
 input, select {
   font: inherit;
@@ -44,12 +61,13 @@ input, select {
   background: var(--panel2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  padding: 5px 10px;
+  padding: 5px 9px;
 }
 input:focus-visible, select:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 
 code, .mono { font-family: var(--mono); font-size: 11.5px; }
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: var(--line-hi); }
 ::-webkit-scrollbar-track { background: transparent; }

@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func setupWindow() {
-        let rect = NSRect(x: 0, y: 0, width: 1280, height: 820)
+        let rect = NSRect(x: 0, y: 0, width: 1400, height: 860)
         window = NSWindow(
             contentRect: rect,
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             defer: false
         )
         window.title = "AmoyFeels Hub"
+        window.minSize = NSSize(width: 960, height: 600)
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.043, green: 0.071, blue: 0.125, alpha: 1.0)
         window.delegate = self

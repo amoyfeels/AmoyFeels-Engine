@@ -1,19 +1,17 @@
 <script lang="ts">
-  // InspectorPane — the selected entity's components and fields.
-  // P2: writable fields are editable. Enter or blur applies (NOT per-keystroke);
-  // bool applies immediately; the two vec2 boxes apply together as one write.
-  // Values ride the FieldText wire format (vec2 "x,y", invariant floats).
-  import type { EntityDesc, FieldDesc, WorldData } from '../api/types';
-  import { api, ui } from '../state.svelte';
+  // InspectorPane — live ECS component editor when an entity is selected,
+  // or a clean active Project / Selected Asset summary when idle.
+  import Pill from '../ui/Pill.svelte';
+  import type { FieldDesc } from '../api/types';
+  import { api, openWorkspacePanel, ui } from '../state.svelte';
 
-  let { entity, onWorld }: { entity: EntityDesc | null; onWorld?: (w: WorldData) => void } = $props();
-
-  // Per-field editor state, keyed `entityId.type.field` (never bleeds across entities).
   let drafts = $state<Record<string, string>>({});
   let flash = $state<Record<string, boolean>>({});
   let errors = $state<Record<string, string>>({});
   let busy = $state<Record<string, boolean>>({});
 
+  const entity = $derived(ui.world?.entities.find(e => e.id === ui.selectedEntity) ?? null);
+  const activeProject = $derived(ui.projects.find(p => p.path === ui.activeProjectPath) ?? null);
   const editable = $derived(
     entity !== null && entity.components.some(c => c.fields.some(f => f.writable))
   );
@@ -38,25 +36,23 @@
   async function apply(comp: string, f: FieldDesc, value: string): Promise<void> {
     const g = ui.attached;
     const k = key(comp, f);
-    if (!g || !entity || busy[k]) return; // row in flight — never double-submit
+    if (!g || !entity || busy[k]) return;
     busy[k] = true;
     errors[k] = '';
     try {
       await api.setField(g.port, g.token, entity.id, comp, f.name, value);
-      drafts[k] = value; // optimistic display until the refetch lands
+      drafts[k] = value;
       flash[k] = true;
       setTimeout(() => (flash[k] = false), 700);
-      if (onWorld) {
-        try {
-          onWorld(await api.world(g.port, g.token)); // background refetch
-          delete drafts[k]; // the refetched entity carries the canonical value
-        } catch {
-          // refetch failed — the optimistic value stands; the poll catches up
-        }
+      try {
+        ui.world = await api.world(g.port, g.token);
+        delete drafts[k];
+      } catch {
+        // Poll catches up.
       }
     } catch (e) {
       errors[k] = e instanceof Error ? e.message : String(e);
-      delete drafts[k]; // revert to the last known value
+      delete drafts[k];
     } finally {
       busy[k] = false;
     }
@@ -72,17 +68,21 @@
   function onBlur(comp: string, f: FieldDesc): void {
     const k = key(comp, f);
     if (drafts[k] !== undefined && drafts[k] !== f.value) void apply(comp, f, drafts[k]);
-    else delete drafts[k]; // untouched — drop the draft, keep the known value
+    else delete drafts[k];
   }
 
   function onBool(comp: string, f: FieldDesc, checked: boolean): void {
     if (f.writable) void apply(comp, f, checked ? 'true' : 'false');
   }
+
+  function fmtBytes(n: number): string {
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
 </script>
 
-{#if !entity}
-  <p class="empty">Select an entity in the Hierarchy.</p>
-{:else}
+{#if entity}
   <header class="head">
     <span class="name">{entity.name}</span>
     <span class="id">#{entity.id}</span>
@@ -136,6 +136,46 @@
       </section>
     {/each}
   {/if}
+{:else}
+  <div class="idle">
+    {#if ui.selectedAsset}
+      <section class="comp">
+        <h4>Selected Asset</h4>
+        <div class="kv"><span>File</span><b class="mono">{ui.selectedAsset.name}</b></div>
+        <div class="kv"><span>Path</span><span class="mono dim">{ui.selectedAsset.path}</span></div>
+        <div class="kv"><span>Type</span><span class="mono">.{ui.selectedAsset.ext || 'bin'}</span></div>
+        <div class="kv"><span>Size</span><span class="mono">{fmtBytes(ui.selectedAsset.size)}</span></div>
+      </section>
+    {/if}
+
+    {#if activeProject}
+      <section class="comp">
+        <h4>Active Project</h4>
+        <div class="kv"><span>Name</span><b>{activeProject.name}</b></div>
+        <div class="kv"><span>SDK</span><Pill tone="acc">{activeProject.engineVersion}</Pill></div>
+        <div class="kv"><span>Path</span><span class="mono dim">{activeProject.path}</span></div>
+        <div class="actrow">
+          <button onclick={() => void api.openProject(activeProject.path, 'folder')}>Finder</button>
+          <button onclick={() => void api.openProject(activeProject.path, 'vscode')}>VS Code</button>
+          <button onclick={() => openWorkspacePanel('ship')}>⛭ Ship</button>
+        </div>
+      </section>
+    {/if}
+
+    {#if ui.sdk}
+      <section class="comp">
+        <h4>SDK Health</h4>
+        <div class="kv"><span>.NET</span><Pill tone={ui.sdk.dotnetVersion ? 'ok' : 'bad'}>{ui.sdk.dotnetVersion ?? 'missing'}</Pill></div>
+        <div class="kv"><span>Feed</span><Pill tone={ui.sdk.feedRegistered && ui.sdk.feedMatches ? 'ok' : 'warn'}>{ui.sdk.feedPackageCount} pkgs</Pill></div>
+        <div class="kv"><span>Vulkan</span><Pill tone={ui.sdk.vulkanOk ? 'ok' : 'bad'}>{ui.sdk.vulkanOk ? 'ready' : 'error'}</Pill></div>
+        <div class="kv"><span>AOT</span><Pill tone={ui.sdk.aotToolchain ? 'ok' : 'warn'}>{ui.sdk.aotToolchain ? 'ready' : 'missing'}</Pill></div>
+      </section>
+    {/if}
+
+    <p class="hint">
+      {ui.attached ? 'Select an entity in Hierarchy to live-edit its components.' : 'When a game is running with GameLink, select an entity in Hierarchy to inspect & edit it live.'}
+    </p>
+  </div>
 {/if}
 
 <style>
@@ -151,32 +191,39 @@
     text-transform: uppercase; letter-spacing: .4px;
   }
   .badge.edit { color: var(--acc); border-color: var(--acc); }
-  .comp { padding: 6px 10px; border-bottom: 1px dashed var(--line); }
+  .comp { padding: 8px 10px; border-bottom: 1px dashed var(--line); }
   .comp h4 {
-    margin: 0 0 4px; font-size: 10.5px; color: var(--acc);
-    text-transform: uppercase; letter-spacing: .5px; font-weight: 600;
+    margin: 0 0 6px; font-size: 10px; color: var(--acc);
+    text-transform: uppercase; letter-spacing: .6px; font-weight: 700;
   }
   .field {
-    display: grid; grid-template-columns: 72px 40px 1fr;
+    display: grid; grid-template-columns: 72px 38px 1fr;
     align-items: start; gap: 6px; padding: 2px 0; font-size: 11.5px;
   }
   .field.flash { background: color-mix(in srgb, var(--ok) 14%, transparent); }
   .fname { color: var(--dim); overflow: hidden; text-overflow: ellipsis; padding-top: 3px; }
   .kind {
     font-size: 8.5px; text-transform: uppercase; letter-spacing: .3px;
-    color: var(--acc2); opacity: .8; padding-top: 4px;
+    color: var(--acc2); opacity: .85; padding-top: 4px;
   }
   .cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .cell input[type='number'], .cell input[type='text'] {
     width: 100%; font-family: var(--mono); font-size: 11px;
-    padding: 2px 6px; opacity: .85;
+    padding: 2px 6px; opacity: .9;
   }
   .cell input:disabled { opacity: .45; }
   .vec2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  .ro {
-    font-size: 8.5px; color: var(--dim); text-transform: uppercase;
-    letter-spacing: .3px; opacity: .7;
-  }
+  .ro { font-size: 8.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .3px; opacity: .7; }
   .err { color: var(--bad); font-size: 9.5px; overflow-wrap: anywhere; }
+  .idle { display: flex; flex-direction: column; }
+  .kv {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 3px 0; font-size: 11.5px;
+  }
+  .kv > span:first-child { color: var(--dim); flex: none; }
+  .kv .dim { color: var(--dim); overflow: hidden; text-overflow: ellipsis; text-align: right; word-break: break-all; }
+  .actrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .actrow button { padding: 3px 9px; font-size: 11px; }
+  .hint { color: var(--dim); padding: 10px; font-size: 11px; line-height: 1.45; }
   .empty { color: var(--dim); padding: 12px; font-size: 12px; }
 </style>
