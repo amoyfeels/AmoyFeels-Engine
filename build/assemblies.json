@@ -1,16 +1,16 @@
 {
   "_doc": "AmoyFeels assembly definitions (the asmdef analog). ONE source of truth for: family, shipping, and public namespaces. ENFORCED by smoke/ArchitectureSmoke.cs; the 'what ships' docs and build/pack.sh must agree with this file. LESS IS BETTER: families are few, rules are checkable.",
   "_families": {
-    "runtime": "the game's world — ships inside games",
-    "editor": "dev tooling — never ships; games may reference only as a dev-dependency (PrivateAssets)",
-    "analyzer": "build-time codegen — never appears in runtime output",
-    "example": "demos/proofs — never ships",
-    "test": "verification — never ships"
+    "runtime": "the game's world \u2014 ships inside games",
+    "editor": "dev tooling \u2014 never ships; games may reference only as a dev-dependency (PrivateAssets)",
+    "analyzer": "build-time codegen \u2014 never appears in runtime output",
+    "example": "demos/proofs \u2014 never ships",
+    "test": "verification \u2014 never ships"
   },
-  "_surface_rule": "PUBLIC types live in ONE namespace: AmoyFeels. Exactly two declared exceptions: AmoyFeels.UI (widgets) and AmoyFeels.Editor.* (dev tooling). AmoyFeels.Generator keeps its own analyzer namespace; examples/tests keep their own. INTERNAL types may use any namespace. ENFORCED by smoke/ArchitectureSmoke.cs (PHASE2_STRICT). The float2/float3/float4 lowercase names are the deliberate math-notation exception (HLSL/Unity.Mathematics heritage; collision-free with System.Numerics); Color is the color type — never float4 in game code for colors.",
+  "_surface_rule": "PUBLIC types live in ONE namespace: AmoyFeels. Exactly two declared exceptions: AmoyFeels.UI (widgets) and AmoyFeels.Editor.* (dev tooling). AmoyFeels.Generator keeps its own analyzer namespace; examples/tests keep their own. INTERNAL types may use any namespace. ENFORCED by smoke/ArchitectureSmoke.cs (PHASE2_STRICT). The float2/float3/float4 lowercase names are the deliberate math-notation exception (HLSL/Unity.Mathematics heritage; collision-free with System.Numerics); Color is the color type \u2014 never float4 in game code for colors.",
   "_templates": {
     "AmoyFeels.Templates": {
-      "note": "dotnet new template (build/templates/amoyfeels) — example/tooling family; ships:false until the nuget.org publish day. Generates a game: Game class + generated entry (AmoyFeels.Generator analyzer)."
+      "note": "dotnet new template (build/templates/amoyfeels) \u2014 example/tooling family; ships:false until the nuget.org publish day. Generates a game: Game class + generated entry (AmoyFeels.Generator analyzer)."
     }
   },
   "projects": {
@@ -183,7 +183,7 @@
       "publicNamespaces": [
         "AmoyFeels"
       ],
-      "_note": "HONESTY CARVE-OUT: runtime, NOT editor — the localhost API ships inside games so the editor can talk to them."
+      "_note": "HONESTY CARVE-OUT: runtime, NOT editor \u2014 the localhost API ships inside games so the editor can talk to them."
     },
     "AmoyFeels.Assets": {
       "family": "runtime",
@@ -191,22 +191,6 @@
       "publicNamespaces": [
         "AmoyFeels"
       ]
-    },
-    "AmoyFeels.Net": {
-      "family": "runtime",
-      "ships": false,
-      "publicNamespaces": [
-        "AmoyFeels"
-      ],
-      "_note": "EXCLUDED BY DESIGN: optional RakNet wrapper, referenced by nothing, not productized. Add to PACKAGES when a game needs it."
-    },
-    "AmoyFeels.Physics": {
-      "family": "runtime",
-      "ships": false,
-      "publicNamespaces": [
-        "AmoyFeels"
-      ],
-      "_note": "EXCLUDED BY DESIGN: Jolt 3D wrapper, referenced by nothing, 3D unproductized (Physics2D is the productized one)."
     },
     "AmoyFeels.Generator": {
       "family": "analyzer",
@@ -234,13 +218,13 @@
       "ships": false,
       "publicNamespaces": []
     },
-    "AmoyFeels.Editor.Panel": {
+    "AmoyFeels.Cli": {
       "family": "editor",
       "ships": false,
       "publicNamespaces": [
-        "AmoyFeels.Editor.Panel"
+        "AmoyFeels.Editor.Cli"
       ],
-      "_note": "the editor control-plane host (rehomed 2026-12-06)"
+      "_note": "standalone SDK developer CLI (amoyfeels new / doctor / run / ship / versions)"
     }
   }
 }

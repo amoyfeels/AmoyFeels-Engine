@@ -25,6 +25,15 @@ for f in "$SRC/libvulkan.1.dylib" "$SRC/libvulkan_kosmickrisp.dylib" \
          LICENSES/Apache-2.0.txt LICENSES/Mesa-MIT.txt; do
   [ -f "$f" ] || { echo "::error::pack-vulkan-runtime.sh: missing $f" >&2; exit 2; }
 done
+
+# Guard against Git LFS pointer stubs (132-byte ASCII files when checkout omits lfs: true).
+for lib in "$SRC/libvulkan.1.dylib" "$SRC/libvulkan_kosmickrisp.dylib"; do
+  size="$(wc -c < "$lib" | tr -d ' ')"
+  if [ "$size" -lt 10000 ] || head -n 1 "$lib" 2>/dev/null | grep -q '^version https://git-lfs\.github\.com/'; then
+    echo "::error::pack-vulkan-runtime.sh: $lib is a Git LFS pointer ($size bytes), not a real dylib! Run 'git lfs pull' locally or set 'lfs: true' on actions/checkout in CI." >&2
+    exit 2
+  fi
+done
 command -v python3 >/dev/null || { echo "::error::pack-vulkan-runtime.sh: python3 required" >&2; exit 127; }
 mkdir -p "$OUT"
 

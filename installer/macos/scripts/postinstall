@@ -1,11 +1,21 @@
 #!/bin/sh
-# AmoyFeels SDK postinstall (macOS .pkg) — registers the shared NuGet feed once.
-# The feed folder is shared by ALL installed SDK versions; registration is
-# idempotent (never re-adds or clobbers). User-scope is best-effort, never fatal.
+# AmoyFeels SDK postinstall (macOS .pkg) — registers/updates the shared NuGet
+# feed and links the `amoyfeels` CLI into /usr/local/bin. Best-effort, never fatal.
 PREFIX=/usr/local/amoyfeels
 SOURCE_NAME=amoyfeels-local
+export PATH="/usr/local/share/dotnet:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-if ! command -v dotnet >/dev/null 2>&1; then
+# Symlink the most recently installed SDK's `amoyfeels` CLI onto PATH.
+LATEST_CLI="$(ls -1dt "$PREFIX"/sdk/*/cli/amoyfeels 2>/dev/null | head -n 1)"
+if [ -n "$LATEST_CLI" ] && [ -x "$LATEST_CLI" ]; then
+  mkdir -p /usr/local/bin 2>/dev/null || true
+  ln -sf "$LATEST_CLI" /usr/local/bin/amoyfeels 2>/dev/null \
+    && echo "AmoyFeels SDK: linked /usr/local/bin/amoyfeels -> $LATEST_CLI" \
+    || echo "AmoyFeels SDK: could not link /usr/local/bin/amoyfeels (run: sudo ln -sf '$LATEST_CLI' /usr/local/bin/amoyfeels)"
+fi
+
+DOTNET_BIN="$(command -v dotnet 2>/dev/null || true)"
+if [ -z "$DOTNET_BIN" ]; then
   echo "AmoyFeels SDK files installed under $PREFIX"
   echo "  NOTE: the .NET 10 SDK was NOT found — install it from https://dotnet.microsoft.com/download"
   echo "  then register the feed:  dotnet nuget add source $PREFIX/feed --name $SOURCE_NAME"
@@ -13,9 +23,13 @@ if ! command -v dotnet >/dev/null 2>&1; then
 fi
 
 CONSOLE_USER="$(stat -f%Su /dev/console 2>/dev/null || echo root)"
-if su "$CONSOLE_USER" -c "dotnet nuget list source" 2>/dev/null | grep -q "$SOURCE_NAME"; then
-  echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' already registered — left as is"
-elif su "$CONSOLE_USER" -c "dotnet nuget add source '$PREFIX/feed' --name $SOURCE_NAME" >/dev/null 2>&1; then
+if su "$CONSOLE_USER" -c "'$DOTNET_BIN' nuget list source" 2>/dev/null | grep -q "$SOURCE_NAME"; then
+  if su "$CONSOLE_USER" -c "'$DOTNET_BIN' nuget update source '$SOURCE_NAME' --source '$PREFIX/feed'" >/dev/null 2>&1; then
+    echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' updated to $PREFIX/feed for $CONSOLE_USER"
+  else
+    echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' already registered — verify it points to $PREFIX/feed"
+  fi
+elif su "$CONSOLE_USER" -c "'$DOTNET_BIN' nuget add source '$PREFIX/feed' --name '$SOURCE_NAME'" >/dev/null 2>&1; then
   echo "AmoyFeels SDK: NuGet source '$SOURCE_NAME' registered for $CONSOLE_USER"
 else
   echo "AmoyFeels SDK: could not register the NuGet source automatically — run:"

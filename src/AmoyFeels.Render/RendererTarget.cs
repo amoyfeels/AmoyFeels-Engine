@@ -33,6 +33,7 @@ namespace AmoyFeels;
 public sealed partial class Renderer
 {
     private RenderTarget2D? _targetOpen;
+    private RenderTarget2D? _defaultTarget;
     private bool _mainBlockOpen;
     private int _renderWidth;
     private int _renderHeight;
@@ -177,7 +178,7 @@ public sealed partial class Renderer
     /// <summary>Destroys one render target early (the post-FX chain does this on resize). Outside
     /// an open frame only; the renderer's own disposal covers whatever is left.
     /// </summary>
-    internal void DestroyRenderTarget(RenderTarget2D target)
+    public void DestroyRenderTarget(RenderTarget2D target)
     {
         if (_frameOpen) throw new InvalidOperationException("DestroyRenderTarget must be called outside BeginFrame/EndFrame.");
         ArgumentNullException.ThrowIfNull(target);
@@ -319,6 +320,107 @@ public sealed partial class Renderer
 
         // Reopen the main block. Colour loads (nothing already drawn is lost); depth is
         // per-block scratch and resets (see the partial's doc).
+        ReopenMainBlock();
+    }
+
+    /// <summary>
+    /// Redirects the frame's main rendering block to <paramref name="target"/> until
+    /// <see cref="EndDefaultTarget"/> is called. Unlike <see cref="BeginTarget"/>, this
+    /// keeps <see cref="TargetIsOpen"/> false so nested offscreen passes (such as
+    /// <see cref="PostFx.Apply(PostFxEffect[], RenderTarget2D?)"/>) return cleanly into
+    /// <paramref name="target"/> instead of the swapchain. Used by hosted editors to render
+    /// an entire game frame straight into a zero-copy viewport texture.
+    /// </summary>
+    public unsafe void BeginDefaultTarget(RenderTarget2D target, bool clear = true, float4? clearColor = null)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        if (!_frameOpen) throw new InvalidOperationException("BeginDefaultTarget must be called between BeginFrame and EndFrame.");
+        ArgumentNullException.ThrowIfNull(target);
+        if (_defaultTarget is not null) throw new InvalidOperationException("BeginDefaultTarget cannot nest; call EndDefaultTarget first.");
+        if (_targetOpen is not null) throw new InvalidOperationException("BeginDefaultTarget cannot be called inside BeginTarget/EndTarget.");
+        if (_spriteActive) throw new InvalidOperationException("BeginDefaultTarget cannot be called between Begin2D and End2D.");
+        if (_frameSkipped) return;
+
+        _commandBuffer.EndRendering();
+        _mainBlockOpen = false;
+
+        var fromUndefined = target.CurrentLayout == VkImageLayout.Undefined;
+        TransitionImage(
+            _commandBuffer,
+            target.Image,
+            target.CurrentLayout,
+            VkImageLayout.ColorAttachmentOptimal,
+            fromUndefined ? VkPipelineStageFlags.TopOfPipeBit : VkPipelineStageFlags.FragmentShaderBit,
+            VkPipelineStageFlags.ColorAttachmentOutputBit,
+            fromUndefined ? VkAccessFlags.None : VkAccessFlags.ShaderReadBit,
+            VkAccessFlags.ColorAttachmentWriteBit
+        );
+        target.CurrentLayout = VkImageLayout.ColorAttachmentOptimal;
+
+        var colorAttachment = new VkRenderingAttachmentInfo
+        {
+            ImageView = target.View,
+            ImageLayout = VkImageLayout.ColorAttachmentOptimal,
+            LoadOp = clear ? VkAttachmentLoadOp.Clear : VkAttachmentLoadOp.Load,
+            StoreOp = VkAttachmentStoreOp.Store,
+            ClearValue = new VkClearValue { Color = new VkClearColorValue { Float32 = clearColor ?? FrameClearColor } },
+        };
+        var depthAttachment = new VkRenderingAttachmentInfo
+        {
+            ImageView = target.DepthView,
+            ImageLayout = VkImageLayout.DepthStencilAttachmentOptimal,
+            LoadOp = VkAttachmentLoadOp.Clear,
+            StoreOp = VkAttachmentStoreOp.DontCare,
+            ClearValue = new VkClearValue { DepthStencil = new VkClearDepthStencilValue { Depth = 1.0f, Stencil = 0 } },
+        };
+        var extent = new VkExtent2D(target.Width, target.Height);
+        _commandBuffer.BeginRendering(
+            new VkRenderingInfo
+            {
+                RenderArea = new VkRect2D(extent),
+                LayerCount = 1,
+                ColorAttachmentCount = 1,
+                ColorAttachments = &colorAttachment,
+                DepthAttachment = &depthAttachment,
+            }
+        );
+        _commandBuffer.SetViewport(0, [new VkViewport { Width = target.Width, Height = target.Height, MaxDepth = 1 }]);
+        _commandBuffer.SetScissor(0, [new VkRect2D(extent)]);
+        ResetScissorState();
+
+        _defaultTarget = target;
+        _mainBlockOpen = true;
+        _renderWidth = target.Width;
+        _renderHeight = target.Height;
+    }
+
+    /// <summary>
+    /// Ends the default-target override opened by <see cref="BeginDefaultTarget"/>,
+    /// transitions the target to <see cref="VkImageLayout.ShaderReadOnlyOptimal"/> so it can
+    /// be sampled immediately (e.g. by ImGui), and reopens the swapchain main block.
+    /// </summary>
+    public unsafe void EndDefaultTarget()
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
+        if (!_frameOpen) throw new InvalidOperationException("EndDefaultTarget must be called between BeginFrame and EndFrame.");
+        if (_targetOpen is not null) throw new InvalidOperationException("EndDefaultTarget called while BeginTarget is still open; call EndTarget first.");
+        if (_defaultTarget is not { } target) throw new InvalidOperationException("EndDefaultTarget called without BeginDefaultTarget.");
+        _defaultTarget = null;
+        if (_frameSkipped) return;
+
+        _commandBuffer.EndRendering();
+        _mainBlockOpen = false;
+        TransitionImage(
+            _commandBuffer,
+            target.Image,
+            VkImageLayout.ColorAttachmentOptimal,
+            VkImageLayout.ShaderReadOnlyOptimal,
+            VkPipelineStageFlags.ColorAttachmentOutputBit,
+            VkPipelineStageFlags.FragmentShaderBit,
+            VkAccessFlags.ColorAttachmentWriteBit,
+            VkAccessFlags.ShaderReadBit
+        );
+        target.CurrentLayout = VkImageLayout.ShaderReadOnlyOptimal;
         ReopenMainBlock();
     }
 

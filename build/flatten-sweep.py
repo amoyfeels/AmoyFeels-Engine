@@ -20,7 +20,7 @@ using_re = re.compile(rf'^using AmoyFeels\.(?:{falt})[\w.]*;\s*$')
 ns_re = re.compile(rf'^namespace AmoyFeels\.(?:{falt})[\w.]*;(\s*)$')
 qual_re = re.compile(rf'\bAmoyFeels\.(?:{falt})\.(?!csproj\b)')
 
-dirs = ['src', 'smoke', 'tools', 'vendor/night-shift/amoyfeels', 'docs']
+dirs = ['src', 'smoke', 'tools', 'docs']
 changed = 0
 for base in dirs:
     for root, ds, fs in os.walk(os.path.join(ROOT, base)):

@@ -20,11 +20,17 @@ namespace AmoyFeels;
 /// The execution order is fixed and identical in every game:
 /// <c>FixedUpdate</c> (0..n fixed steps) → <c>Update</c> (once) → <c>Draw</c> (once).
 /// Pausing the "gameplay" clock zeroes <c>FixedUpdate</c>/<c>Update</c> while
-/// <c>Draw</c> keeps running. Custom cadences are plain C# — an accumulator
-/// inside <c>Update</c>; there is deliberately nothing to register.
+/// <c>Draw</c> keeps running. In hosted editor mode (<see cref="AttachEditorHost"/>),
+/// the editor drives <see cref="UpdateHosted"/> before <c>BeginFrame</c> and
+/// <see cref="DrawHosted"/> inside <c>BeginFrame</c>/<c>EndFrame</c> into an offscreen
+/// <see cref="RenderTarget2D"/> so both Edit-mode first-frame preview and live Play run
+/// zero-copy inside the editor viewport.
 /// </remarks>
 public abstract class Game : IDisposable
 {
+    private static readonly Key[] s_allKeys = Enum.GetValues<Key>();
+    private static readonly MouseButton[] s_allMouseButtons = Enum.GetValues<MouseButton>();
+
     private readonly string _title;
     private readonly int _width;
     private readonly int _height;
@@ -35,6 +41,10 @@ public abstract class Game : IDisposable
     private GameConfig _config = new();
     private SettingsScreen? _settings;
     private FontAtlas? _font;
+    private GameLinkHost? _linkHost;
+    private bool _hostedMode;
+    private Action? _hostedCloseHandler;
+    private bool _editAudioMuted;
     private bool _initialized;
     private int _frame;
 
@@ -53,6 +63,35 @@ public abstract class Game : IDisposable
         Time = new TimeSystem();
         Gameplay = Time.Create("gameplay");
     }
+
+    /// <summary>The game's declared window/project title.</summary>
+    public string Title => _title;
+
+    /// <summary>Default design width passed to the <see cref="Game"/> constructor.</summary>
+    public int DefaultWidth => _width;
+
+    /// <summary>Default design height passed to the <see cref="Game"/> constructor.</summary>
+    public int DefaultHeight => _height;
+
+    /// <summary>Monotonic update frame count.</summary>
+    public int CurrentFrame => _frame;
+
+    /// <summary>True when the gameplay clock is paused (live-editable by hosts/inspectors).</summary>
+    public bool IsGameplayPaused
+    {
+        get => Gameplay.Paused;
+        set => Gameplay.Paused = value;
+    }
+
+    /// <summary>Gameplay clock time scale (live-editable by hosts/inspectors).</summary>
+    public float GameplayTimeScale
+    {
+        get => Gameplay.TimeScale;
+        set => Gameplay.TimeScale = value;
+    }
+
+    /// <summary>The active audio mixer if the game has touched <see cref="Audio"/>; otherwise null.</summary>
+    public Audio? ActiveAudio => _audio;
 
     /// <summary>The command-line arguments given to <c>Run</c> — mode flags like
     /// <c>--smoke</c> are read here (typically in <c>Initialize</c>).</summary>
@@ -79,16 +118,13 @@ public abstract class Game : IDisposable
                 Vsync = true,
             });
 
-            // The Vulkan runtime must exist before any window/surface: find the
-            // shipped KosmicKrisp runtime and preload the loader (dotnet run works
-            // out of the box — no env recipe). No-op off macOS / when overridden.
             VulkanBootstrap.EnsureLoaded();
 
             game._window = new AppWindow(
                 game._title,
                 new int2(game._config.Width, game._config.Height),
                 game._resizable,
-                appName: game._title);   // the game's identity in crash reports
+                appName: game._title);
             game.Input.AttachWindow(game._window);
 
             if (game._config.WindowMode == WindowMode.BorderlessFullscreen)
@@ -98,6 +134,11 @@ public abstract class Game : IDisposable
                 game._renderer.SetVsync(false);
 
             game.EnsureInitialized();
+
+            // Start the dev-time GameLink seam after Initialize() so headless --smoke
+            // exits inside Initialize() never open a localhost socket.
+            game._linkHost = new GameLinkHost(game, game._title);
+            game._linkHost.Start();
 
             var clock = Stopwatch.StartNew();
             while (!game._window.ShouldClose)
@@ -111,6 +152,7 @@ public abstract class Game : IDisposable
         }
         finally
         {
+            game._linkHost?.Dispose();
             game.Dispose();
             game.Input.Hub.Dispose();
             game._audio?.Dispose();
@@ -118,6 +160,223 @@ public abstract class Game : IDisposable
             game._window?.Dispose();
         }
     }
+
+    // ------------------------------------------------------------------ hosted editor lifecycle
+
+    /// <summary>
+    /// Attaches an external editor host (such as AmoyFeels Editor) to drive this game
+    /// using the host's shared <paramref name="window"/> and <paramref name="renderer"/>
+    /// without creating a second OS window. Call before <see cref="InitializeHosted"/>.
+    /// </summary>
+    public void AttachEditorHost(AppWindow window, Renderer renderer, Action? onRequestClose = null)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(renderer);
+        _hostedMode = true;
+        _window = window;
+        _renderer = renderer;
+        _hostedCloseHandler = onRequestClose;
+        _config = new GameConfig
+        {
+            WindowMode = WindowMode.Windowed,
+            Width = _width,
+            Height = _height,
+            Vsync = true,
+        };
+        Input.AttachWindow(window);
+    }
+
+    /// <summary>
+    /// Runs <see cref="Initialize"/> once under an editor host (must be called OUTSIDE
+    /// <c>Renderer.BeginFrame</c>/<c>EndFrame</c>). <paramref name="viewportSize"/> sets
+    /// what <see cref="Window"/> reports as <c>Size</c> during initialization.
+    /// </summary>
+    public void InitializeHosted(int2 viewportSize, string[]? args = null)
+    {
+        if (!_hostedMode || _window is null)
+            throw new InvalidOperationException("Call AttachEditorHost before InitializeHosted.");
+        Args = args ?? [];
+        _window.SetHostedViewport(viewportSize, _hostedCloseHandler);
+        try
+        {
+            EnsureInitialized();
+            // Keep audio silent until the user presses Play so Edit-mode first-frame preview stays quiet.
+            if (_audio is not null && !_audio.Master.Mute)
+            {
+                _audio.Master.Mute = true;
+                _editAudioMuted = true;
+            }
+        }
+        finally
+        {
+            _window.SetHostedViewport(null);
+        }
+    }
+
+    /// <summary>
+    /// Advances one hosted frame BEFORE <c>Renderer.BeginFrame</c>.
+    /// When <paramref name="simulate"/> is <c>false</c> (Edit-mode preview), gameplay updates
+    /// stay frozen while <see cref="DrawHosted"/> still renders the live first frame of the scene.
+    /// When <paramref name="simulate"/> is <c>true</c> (Play mode), runs <c>FixedUpdate</c>
+    /// and <c>Update</c> with remapped viewport input.
+    /// </summary>
+    public void UpdateHosted(
+        float realDelta,
+        int2 viewportSize,
+        bool simulate,
+        bool acceptInput,
+        float2? remappedMousePosition = null)
+    {
+        if (!_hostedMode || _window is null)
+            return;
+
+        _window.SetHostedViewport(viewportSize, _hostedCloseHandler);
+        try
+        {
+            if (simulate)
+            {
+                if (_editAudioMuted && _audio is not null)
+                {
+                    _audio.Master.Mute = false;
+                    _editAudioMuted = false;
+                }
+
+                // Route input only when the Game View panel has focus.
+                if (acceptInput)
+                {
+                    Input.Hub.ClearInjected();
+                    if (remappedMousePosition is { } pos)
+                        Input.Hub.InjectMousePosition(pos);
+                }
+                else
+                {
+                    SuppressHostedInput(remappedMousePosition);
+                }
+
+                Input.Poll();
+                Housekeeping?.Invoke();
+                _audio?.Update(realDelta);
+                Time.Tick(realDelta);
+                _fixed.Advance(Gameplay, FixedUpdate);
+                Update(new TimeInfo
+                {
+                    Delta = Gameplay.Delta,
+                    Total = Gameplay.Total,
+                    Frame = ++_frame,
+                });
+            }
+            else
+            {
+                if (_audio is not null && !_audio.Master.Mute)
+                {
+                    _audio.Master.Mute = true;
+                    _editAudioMuted = true;
+                }
+                SuppressHostedInput(remappedMousePosition);
+                Input.Poll();
+            }
+        }
+        finally
+        {
+            _window.SetHostedViewport(null);
+        }
+    }
+
+    /// <summary>
+    /// Advances exactly <paramref name="steps"/> fixed 60 Hz gameplay steps while paused in Play mode.
+    /// Call outside <c>Renderer.BeginFrame</c>/<c>EndFrame</c>.
+    /// </summary>
+    public void StepHosted(int steps, int2 viewportSize)
+    {
+        if (!_hostedMode || _window is null || steps <= 0)
+            return;
+
+        _window.SetHostedViewport(viewportSize, _hostedCloseHandler);
+        try
+        {
+            StepFromLink(steps);
+        }
+        finally
+        {
+            _window.SetHostedViewport(null);
+        }
+    }
+
+    /// <summary>
+    /// Renders one hosted frame directly into <paramref name="viewportTarget"/> (zero-copy)
+    /// INSIDE an open <c>Renderer.BeginFrame</c>/<c>EndFrame</c> pair.
+    /// </summary>
+    public void DrawHosted(RenderTarget2D viewportTarget, float4? clearColor = null)
+    {
+        if (!_hostedMode || _window is null || _renderer is null)
+            return;
+        ArgumentNullException.ThrowIfNull(viewportTarget);
+
+        var size = new int2(viewportTarget.Width, viewportTarget.Height);
+        _window.SetHostedViewport(size, _hostedCloseHandler);
+        try
+        {
+            _renderer.BeginDefaultTarget(viewportTarget, clear: true, clearColor: clearColor);
+            try
+            {
+                Draw();
+                if (_settings is { Visible: true } screen)
+                {
+                    var cam = new OrthoCamera2D
+                    {
+                        Position = new float2(size.X * 0.5f, size.Y * 0.5f),
+                        ViewSize = new float2(size.X, size.Y),
+                        Zoom = 1f,
+                    };
+                    _renderer.Begin2D(cam);
+                    screen.Frame(cam, Input.Hub, size);
+                    _renderer.End2D();
+                }
+                DrawOverlay();
+            }
+            finally
+            {
+                _renderer.EndDefaultTarget();
+            }
+        }
+        finally
+        {
+            _window.SetHostedViewport(null);
+        }
+    }
+
+    /// <summary>
+    /// Tears down a hosted game cleanly without disposing the editor's shared window or renderer.
+    /// </summary>
+    public void DetachEditorHost()
+    {
+        if (!_hostedMode)
+            return;
+        try { Dispose(); } catch { /* isolate user teardown faults from the editor */ }
+        try { Input.Hub.Dispose(); } catch { }
+        try { _audio?.Dispose(); } catch { }
+        _audio = null;
+        _settings = null;
+        _font = null;
+        _window?.SetHostedViewport(null);
+        _window = null;
+        _renderer = null;
+        _hostedCloseHandler = null;
+        _hostedMode = false;
+        _initialized = false;
+    }
+
+    private void SuppressHostedInput(float2? mousePos)
+    {
+        foreach (var k in s_allKeys)
+            Input.Hub.InjectKey(k, false);
+        foreach (var b in s_allMouseButtons)
+            Input.Hub.InjectMouse(b, false);
+        if (mousePos is { } pos)
+            Input.Hub.InjectMousePosition(pos);
+    }
+
+    // ------------------------------------------------------------------ headless test seam
 
     /// <summary>
     /// The deterministic test seam: runs <paramref name="frameCount"/> frames with
@@ -166,10 +425,6 @@ public abstract class Game : IDisposable
     /// <summary>
     /// The engine's player settings screen — the whole integration is one line:
     /// <code>if (Input.Pressed(Key.P)) Settings.Toggle();</code>
-    /// The loop drives it (update + draw as an overlay over the game's Draw output)
-    /// whenever <see cref="SettingsScreen.Visible"/>; while it is open the game's
-    /// Update keeps running — check <see cref="SettingsScreen.Visible"/> to pause
-    /// gameplay. Created on first access (safe at Update time; never mid-frame).
     /// </summary>
     public SettingsScreen Settings => _settings ??= CreateSettingsScreen();
 
@@ -203,6 +458,25 @@ public abstract class Game : IDisposable
     {
     }
 
+    /// <summary>
+    /// Optional dev-time hook: register custom console verbs or live-editable Inspector
+    /// components for GameLink / AI agents.
+    /// </summary>
+    protected virtual void ConfigureGameLink(VerbRegistry verbs, InspectRegistry inspect)
+    {
+    }
+
+    /// <summary>
+    /// Optional dev-time hook: append custom scene objects or ECS entities to the
+    /// Hierarchy panel (parent id 1 is the root Game node).
+    /// </summary>
+    protected virtual void PopulateHierarchy(List<EntityInfo> entities)
+    {
+    }
+
+    /// <summary>Writes a log entry to the live GameLink log stream (no-op in Release builds).</summary>
+    protected void LogToHub(string level, string message) => _linkHost?.Log(level, message);
+
     /// <summary>Game teardown, called on the way out.</summary>
     public virtual void Dispose()
     {
@@ -211,6 +485,43 @@ public abstract class Game : IDisposable
     /// <summary>Engine-package seam: runs once per frame after the input poll and
     /// before the clocks (hot reload, queued verbs). Not game vocabulary.</summary>
     internal Action? Housekeeping { get; set; }
+
+    internal AppWindow? WindowOrNull => _window;
+    internal Renderer? RendererOrNull => _renderer;
+    internal Audio? AudioOrNull => _audio;
+    internal GameClock GameplayClock => Gameplay;
+    internal GameConfig ConfigCurrent => _config;
+    internal void InvokeConfigureGameLink(VerbRegistry verbs, InspectRegistry inspect) => ConfigureGameLink(verbs, inspect);
+    internal void InvokePopulateHierarchy(List<EntityInfo> entities) => PopulateHierarchy(entities);
+
+    internal void RequestCloseFromLink() => _window?.RequestClose();
+
+    internal bool SetVsyncFromLink(bool enable)
+    {
+        _config.Vsync = enable;
+        return _renderer?.SetVsync(enable) ?? false;
+    }
+
+    internal void SetFullscreenFromLink(bool enable)
+    {
+        _config.WindowMode = enable ? WindowMode.BorderlessFullscreen : WindowMode.Windowed;
+        _window?.SetFullscreen(enable);
+    }
+
+    internal void StepFromLink(int steps)
+    {
+        const float fixedStep = 1f / 60f;
+        for (var i = 0; i < steps; i++)
+        {
+            FixedUpdate(fixedStep);
+            Update(new TimeInfo
+            {
+                Delta = fixedStep,
+                Total = Gameplay.Total + fixedStep * (i + 1),
+                Frame = ++_frame,
+            });
+        }
+    }
 
     private void EnsureInitialized()
     {
@@ -222,11 +533,9 @@ public abstract class Game : IDisposable
 
     private SettingsScreen CreateSettingsScreen()
     {
-        // Headless runs have no renderer: a no-op draw keeps the API uniform.
         if (_renderer is not { } renderer)
             return new SettingsScreen(new UiContext(NullDraw.Instance), _title, _config, audio: Audio);
 
-        // Textures may not be created inside an open frame — this runs before any.
         _font ??= new FontAtlas(SystemFont.FindSystemFont() ?? string.Empty, 16);
         return new SettingsScreen(new UiContext(renderer, _font), _title, _config, c => _pendingSettingsApply = c, audio: Audio);
     }
@@ -243,7 +552,6 @@ public abstract class Game : IDisposable
         _renderer?.SetVsync(config.Vsync);
     }
 
-    /// <summary>No-op UI backend for headless runs (the screen stays toggleable).</summary>
     private sealed class NullDraw : IUiDraw
     {
         public static readonly NullDraw Instance = new();
@@ -255,12 +563,15 @@ public abstract class Game : IDisposable
 
     private void Frame(float realDelta)
     {
+        var frameStart = Stopwatch.GetTimestamp();
         _window?.PollEvents();
         Input.Poll();
         Housekeeping?.Invoke();
-        _audio?.Update(realDelta);   // duck rules follow playback (harmless when silent)
+        _linkHost?.Pump();
+        _audio?.Update(realDelta);
         Time.Tick(realDelta);
         _fixed.Advance(Gameplay, FixedUpdate);
+        var advanced = !Gameplay.Paused;
         Update(new TimeInfo
         {
             Delta = Gameplay.Delta,
@@ -270,13 +581,10 @@ public abstract class Game : IDisposable
 
         if (_renderer is { } renderer)
         {
-            renderer.BeginFrame(float4x4.Identity, float4x4.Identity); // 2D default
+            renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
             Draw();
             if (_settings is { Visible: true } screen && _window is { } win)
             {
-                // The overlay lives in its own 2D block AFTER the game's draw — the
-                // game's output sits under it (the settings-screen contract).
-                // Use logical window size so UiContext matches Input.Hub.MousePosition on HiDPI/Retina.
                 var sz = win.Size;
                 var cam = new OrthoCamera2D
                 {
@@ -289,7 +597,9 @@ public abstract class Game : IDisposable
                 renderer.End2D();
             }
             DrawOverlay();
+            _linkHost?.ArmCapture(renderer);
             renderer.EndFrame();
+            _linkHost?.FinishCapture();
 
             if (_pendingSettingsApply is { } pending)
             {
@@ -301,5 +611,8 @@ public abstract class Game : IDisposable
         {
             Draw();
         }
+
+        var frameMs = (Stopwatch.GetTimestamp() - frameStart) * 1000.0 / Stopwatch.Frequency;
+        _linkHost?.RecordFrame(realDelta, frameMs, advanced);
     }
 }

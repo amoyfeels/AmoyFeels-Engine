@@ -1,6 +1,3 @@
-[submodule "vendor/night-shift"]
-	path = vendor/night-shift
-	url = /Users/restush/Brainstroming/night-shift
 [submodule "BrutalFramework"]
 	path = BrutalFramework
 	url = https://github.com/ahwootech/BRUTAL

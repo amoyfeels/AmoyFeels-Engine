@@ -28,13 +28,13 @@ namespace AmoyFeels;
 /// loader may satisfy GLFW) — a warning names the fix. Internal on purpose: the
 /// boot is engine plumbing, not customer vocabulary.
 /// </remarks>
-internal static class VulkanBootstrap
+public static class VulkanBootstrap
 {
     private const string IcdName = "libkosmickrisp_icd.json";
     private static bool s_done;
 
     /// <summary>Locates and preloads the Vulkan runtime once. Safe to call again.</summary>
-    internal static void EnsureLoaded()
+    public static void EnsureLoaded()
     {
         if (s_done) return;
         s_done = true;

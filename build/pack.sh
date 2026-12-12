@@ -49,7 +49,7 @@ done
 
 echo ""
 echo "packing AmoyFeels.VulkanMac $VERSION (macOS Vulkan runtime bundle)"
-./build/pack-vulkan-runtime.sh "$VERSION" "$OUT"
+bash ./build/pack-vulkan-runtime.sh "$VERSION" "$OUT"
 
 echo "packed -> $OUT/"
 ls -1 "$OUT"/*.nupkg | sed "s|$PWD/||"

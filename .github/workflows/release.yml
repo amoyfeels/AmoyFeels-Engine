@@ -1,6 +1,8 @@
 # engine-release — build, smoke-test and publish hardened artifacts per platform.
 #
-# Target matrix (user-confirmed): macOS arm64 ONLY · Windows x64 + arm64 · Linux x64 + arm64.
+# Target (user-confirmed 2026-12-12): macOS Apple Silicon ONLY. The Windows/Linux
+# legs and the installers/natives/pack jobs are disabled (`if: false`); the trimmed
+# matrix entries remain in git history — restore them to re-enable.
 #
 # NativeAOT compiles with the platform toolchain, so every RID is built ON its own
 # runner (see build/publish-matrix.sh for the cross-compile reality).
@@ -40,19 +42,10 @@ jobs:
         include:
           - os: macos-latest       # Apple silicon (macos-14 maps to an unsupported 'us-xl' runner config on this account)
             rid: osx-arm64
-          - os: windows-latest    # x64
-            rid: win-x64
-          - os: windows-11-arm    # arm64 (see fallback note above)
-            rid: win-arm64
-          - os: ubuntu-latest     # x64
-            rid: linux-x64
-          - os: ubuntu-24.04-arm  # arm64
-            rid: linux-arm64
     runs-on: ${{ matrix.os }}
     # macOS hosted runners were unavailable on this repo's old private plan ("configuration
-    # 'macos-14-arm64-us-xl' is not supported"). The repo is PUBLIC now — these legs may
-    # simply run — but they stay non-blocking until that is confirmed, and say so in-log.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # 'macos-14-arm64-us-xl' is not supported"). The repo is PUBLIC now — and this is the
+    # ONLY CI leg, so failures stay BLOCKING (do not re-add continue-on-error here).
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -91,7 +84,7 @@ jobs:
           # smokes twice). Workstation-only smokes need a display/Vulkan/audio device
           # and run in the release gauntlet on a real machine instead.
           WORKSTATION_ONLY="Render2DSmoke RenderTriangleSmoke FeelSmoke MaterialSmoke MusicSmoke InputSmoke RenderTargetSmoke PostFxSmoke ShapeSmoke TextureUpdateSmoke ScissorSmoke WrapSmoke CaptureSmoke BlurSmoke MultiBlockSmoke HostedInputSmoke RendererLifetimeSmoke"
-          NATIVE_SMOKES="AssetsPhysicsSmoke AudioSmoke MusicSmoke NetSmoke Physics2DSmoke TextStorySmoke TextAbiSmoke TilemapSmoke"
+          NATIVE_SMOKES="AssetsSmoke AudioSmoke MusicSmoke Physics2DSmoke TextStorySmoke TextAbiSmoke TilemapSmoke"
           HAVE_N="$(bash ./build/with-natives.sh --check)"
           for f in smoke/*.cs; do
             s=$(basename "$f" .cs)
@@ -146,6 +139,7 @@ jobs:
           if-no-files-found: error
 
   installers:
+    if: false   # disabled 2026-12-12: CI runs the macOS Apple Silicon build only
     # Platform-native SDK installers: macOS .pkg (signed/notarized when secrets
     # present), Windows MSI (WiX v4, per-user default), Linux .deb + .rpm (fpm).
     # Self-contained: each builder stages its own payload (pack.sh + starter + docs).
@@ -233,6 +227,7 @@ jobs:
   # native/<rid>/ -> collect-release bundles them beside game binaries). SDL3/SDL3_mixer/
   # RakNet/OpenAL on arm64 remain documented follow-ups (their smokes skip-with-note).
   natives:
+    if: false   # disabled 2026-12-12: CI runs the macOS Apple Silicon build only
     strategy:
       fail-fast: false
       matrix:
@@ -299,6 +294,7 @@ jobs:
           if-no-files-found: error
 
   pack:
+    if: false   # disabled 2026-12-12: CI runs the macOS Apple Silicon build only
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

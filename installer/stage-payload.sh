@@ -31,7 +31,7 @@ rm -rf "$DEST"
 mkdir -p "$DEST/feed" "$DEST/sdk"
 
 # (a) this version's slice of the shared feed
-./build/pack.sh "$VERSION" "$DEST/feed" > /dev/null
+bash ./build/pack.sh "$VERSION" "$DEST/feed" > /dev/null
 echo "staged feed slice: $(ls "$DEST/feed"/*.nupkg | wc -l | tr -d ' ') packages @ $VERSION"
 
 # (b) starter project, versions substituted
@@ -40,6 +40,14 @@ cp installer/starter/AmoyFeelsStarter.csproj installer/starter/AmoyFeelsStarterG
    installer/starter/README.md "$DEST/sdk/starter/"
 sed "s/__VERSION__/$VERSION/g" installer/starter/AmoyFeelsStarter.csproj > "$DEST/sdk/starter/.csproj.tmp"
 mv "$DEST/sdk/starter/.csproj.tmp" "$DEST/sdk/starter/AmoyFeelsStarter.csproj"
+
+# (b1) amoyfeels CLI (framework-dependent apphost — SDK requires .NET 10 already)
+if [ -f tools/AmoyFeels.Cli/AmoyFeels.Cli.csproj ]; then
+  mkdir -p "$DEST/sdk/cli"
+  dotnet publish tools/AmoyFeels.Cli/AmoyFeels.Cli.csproj -c Release --no-self-contained \
+    -p:Version="$VERSION" -o "$DEST/sdk/cli" --nologo > /dev/null
+  echo "staged cli: $(ls "$DEST/sdk/cli" | wc -l | tr -d ' ') entries -> sdk/cli/"
+fi
 
 # (b2) bundled macOS Vulkan runtime (KosmicKrisp + loader, raw copy; the
 #      AmoyFeels.VulkanMac nupkg in feed/ is the NuGet route). The .pkg is the
