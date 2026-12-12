@@ -135,6 +135,8 @@ public sealed partial class Renderer : IDisposable
     internal VkExtent2D Extent => _extent;
 
     internal VkFormat ColorFormat => _colorFormat;
+    internal VkSampler ImGuiLinearSampler => _texture2DSamplers[0];
+    internal VkSampler ImGuiNearestSampler => _texture2DSamplers[1];
 
     /// <summary>The swapchain surface format chosen at init (B8G8R8A8_UNORM is preferred —
     /// see the init notes). Capture/readback semantics depend on it (RendererCapture), and
@@ -615,6 +617,7 @@ public sealed partial class Renderer : IDisposable
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         if (!_frameOpen) throw new InvalidOperationException("EndFrame called without BeginFrame.");
         if (_targetOpen is not null) throw new InvalidOperationException("EndFrame called while a render target is still open; call EndTarget first.");
+        if (_defaultTarget is not null) throw new InvalidOperationException("EndFrame called while a default target is still open; call EndDefaultTarget first.");
         _frameOpen = false;
         if (_frameSkipped)
             return;

@@ -16,6 +16,8 @@ public sealed class AppWindow : IDisposable
     private readonly int _index;
     private readonly GlfwWindow _window;
     private bool _disposed;
+    private int2? _hostedSize;
+    private Action? _hostedClose;
 
     /// <param name="title">Window title.</param>
     /// <param name="size">Initial content size in pixels.</param>
@@ -62,17 +64,38 @@ public sealed class AppWindow : IDisposable
     /// <summary>True when the user asked to close the window.</summary>
     public bool ShouldClose => _window.ShouldClose;
 
-    /// <summary>Requests the window to close (the loop's <c>ShouldClose</c> turns true).</summary>
-    public void RequestClose() => _window.ShouldClose = true;
+    /// <summary>Requests the window to close (or notifies the active editor host when embedded).</summary>
+    public void RequestClose()
+    {
+        if (_hostedClose is { } close)
+            close();
+        else
+            _window.ShouldClose = true;
+    }
 
-    /// <summary>Shows or hides the window (e.g. hide it in headless screenshot modes).</summary>
-    public void SetVisible(bool visible) => _window.Visible = visible;
+    /// <summary>Shows or hides the window (no-op while an editor host owns the window).</summary>
+    public void SetVisible(bool visible)
+    {
+        if (_hostedSize is null)
+            _window.Visible = visible;
+    }
 
     /// <summary>Framebuffer size in pixels (differs from <see cref="Size"/> on HiDPI).</summary>
-    public int2 FramebufferSize => _window.FramebufferSize;
+    public int2 FramebufferSize => _hostedSize ?? _window.FramebufferSize;
 
-    /// <summary>Content size in pixels.</summary>
-    public int2 Size => _window.Size;
+    /// <summary>Content size in pixels (or the active embedded viewport size while hosted).</summary>
+    public int2 Size => _hostedSize ?? _window.Size;
+
+    /// <summary>
+    /// Temporarily overrides <see cref="Size"/>, <see cref="FramebufferSize"/>, and
+    /// <see cref="RequestClose"/> while an external editor hosts a game inside an offscreen
+    /// viewport. Pass <c>null</c> to restore normal OS window reporting.
+    /// </summary>
+    public void SetHostedViewport(int2? size, Action? onCloseRequest = null)
+    {
+        _hostedSize = size;
+        _hostedClose = onCloseRequest;
+    }
 
     /// <summary>The underlying Brutal.Glfw window — ENGINE PLUMBING (internal): game code
     /// never sees the GLFW type (boundary law, docs/guides/NO-BRUTAL.md). Engine
