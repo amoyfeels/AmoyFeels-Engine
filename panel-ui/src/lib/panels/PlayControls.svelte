@@ -1,7 +1,5 @@
 <script lang="ts">
   // PlayControls — pause / resume / step / timescale over the game's console verbs.
-  // State inference (documented): sample game.frame every 500ms — not advancing
-  // means paused. On attach, `time` is issued once to sync scale + state exactly.
   import { api, ui } from '../state.svelte';
 
   let { frame }: { frame: number } = $props();
@@ -15,7 +13,7 @@
     if (!g) return;
     try {
       const r = await api.console(g.port, g.token, cmd);
-      const m = /time: (paused|running) scale=([0-9.]+)/.exec(r.output);
+      const m = /time:\s*(paused|running).*?scale\s*=\s*([0-9.]+)/.exec(r.output);
       if (m) {
         paused = m[1] === 'paused';
         timescale = Number(m[2]);
@@ -31,7 +29,8 @@
     if (!g) return;
     void send('time'); // sync once on attach
     const id = setInterval(() => {
-      paused = frame === lastFrame;
+      if (lastFrame >= 0 && frame === lastFrame) paused = true;
+      else if (lastFrame >= 0 && frame !== lastFrame) paused = false;
       lastFrame = frame;
     }, 500);
     return () => clearInterval(id);
@@ -44,11 +43,11 @@
 </script>
 
 <div class="play">
-  <button class="pbtn" onclick={() => send(paused ? 'resume' : 'pause')}>
+  <button class="pbtn" onclick={() => send(paused ? 'resume' : 'pause')} title={paused ? 'Resume gameplay' : 'Pause gameplay'}>
     {paused ? '▶' : '⏸'}
   </button>
-  <button class="pbtn" onclick={() => send('step 1')} title="advance exactly one fixed update">⏭</button>
-  <select value={timescale} onchange={onScale}>
+  <button class="pbtn" onclick={() => send('step 1')} title="Advance exactly one fixed update (while paused)">⏭</button>
+  <select value={timescale} onchange={onScale} aria-label="Timescale">
     <option value={0.25}>0.25×</option>
     <option value={0.5}>0.5×</option>
     <option value={1}>1×</option>
@@ -61,11 +60,9 @@
 </div>
 
 <style>
-  .play {
-    display: flex; align-items: center; gap: 6px;
-  }
+  .play { display: flex; align-items: center; gap: 6px; }
   .pbtn {
-    width: 30px; height: 24px; padding: 0;
+    width: 28px; height: 24px; padding: 0;
     font-size: 12px; line-height: 1;
     background: var(--panel2); border: 1px solid var(--line); border-radius: 6px;
     color: var(--acc); cursor: pointer;
@@ -75,9 +72,7 @@
     background: var(--panel2); border: 1px solid var(--line); border-radius: 6px;
     color: var(--txt); font-size: 11px; padding: 2px 4px;
   }
-  .state {
-    font-size: 11px; color: var(--ok);
-  }
+  .state { font-size: 11px; color: var(--ok); white-space: nowrap; }
   .state.paused { color: var(--warn); }
   .scale { color: var(--dim); margin-left: 4px; }
 </style>

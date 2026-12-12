@@ -1,6 +1,6 @@
 <script lang="ts">
-  // InspectorPane — live ECS component editor when an entity is selected,
-  // or a clean active Project / Selected Asset summary when idle.
+  // InspectorPane — live editable component inspector when an entity is selected,
+  // or a clean active Project / Selected Asset / SDK summary when idle.
   import Pill from '../ui/Pill.svelte';
   import type { FieldDesc } from '../api/types';
   import { api, openWorkspacePanel, ui } from '../state.svelte';
@@ -141,8 +141,8 @@
     {#if ui.selectedAsset}
       <section class="comp">
         <h4>Selected Asset</h4>
-        <div class="kv"><span>File</span><b class="mono">{ui.selectedAsset.name}</b></div>
-        <div class="kv"><span>Path</span><span class="mono dim">{ui.selectedAsset.path}</span></div>
+        <div class="kv"><span>File</span><b class="mono ellip" title={ui.selectedAsset.name}>{ui.selectedAsset.name}</b></div>
+        <div class="kv"><span>Path</span><span class="mono dim ellip" title={ui.selectedAsset.path}>{ui.selectedAsset.path}</span></div>
         <div class="kv"><span>Type</span><span class="mono">.{ui.selectedAsset.ext || 'bin'}</span></div>
         <div class="kv"><span>Size</span><span class="mono">{fmtBytes(ui.selectedAsset.size)}</span></div>
       </section>
@@ -153,7 +153,7 @@
         <h4>Active Project</h4>
         <div class="kv"><span>Name</span><b>{activeProject.name}</b></div>
         <div class="kv"><span>SDK</span><Pill tone="acc">{activeProject.engineVersion}</Pill></div>
-        <div class="kv"><span>Path</span><span class="mono dim">{activeProject.path}</span></div>
+        <div class="kv"><span>Path</span><span class="mono dim ellip" title={activeProject.path}>{activeProject.path}</span></div>
         <div class="actrow">
           <button onclick={() => void api.openProject(activeProject.path, 'folder')}>Finder</button>
           <button onclick={() => void api.openProject(activeProject.path, 'vscode')}>VS Code</button>
@@ -173,7 +173,7 @@
     {/if}
 
     <p class="hint">
-      {ui.attached ? 'Select an entity in Hierarchy to live-edit its components.' : 'When a game is running with GameLink, select an entity in Hierarchy to inspect & edit it live.'}
+      {ui.attached ? 'Select any node in Hierarchy (Game, Time, Renderer, Audio, or Buses) to inspect and live-edit it.' : 'When a game is running with GameLink, select any node in Hierarchy to inspect & edit it live.'}
     </p>
   </div>
 {/if}
@@ -217,11 +217,15 @@
   .err { color: var(--bad); font-size: 9.5px; overflow-wrap: anywhere; }
   .idle { display: flex; flex-direction: column; }
   .kv {
-    display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    padding: 3px 0; font-size: 11.5px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 3px 0; font-size: 11.5px; min-width: 0;
   }
   .kv > span:first-child { color: var(--dim); flex: none; }
-  .kv .dim { color: var(--dim); overflow: hidden; text-overflow: ellipsis; text-align: right; word-break: break-all; }
+  .kv .dim { color: var(--dim); }
+  .ellip {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    text-align: right;
+  }
   .actrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .actrow button { padding: 3px 9px; font-size: 11px; }
   .hint { color: var(--dim); padding: 10px; font-size: 11px; line-height: 1.45; }

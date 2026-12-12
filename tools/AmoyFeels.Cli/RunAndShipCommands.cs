@@ -36,6 +36,10 @@ internal static class RunAndShipCommands
             return 2;
         }
 
+        // Enable GameLink automatically for dev runs unless the caller opted out.
+        if (Environment.GetEnvironmentVariable("AMOY_GAMELINK") is null)
+            Environment.SetEnvironmentVariable("AMOY_GAMELINK", "1");
+
         var dotnetArgs = new List<string> { "run", "--project", csproj };
         if (gameArgs.Count > 0)
         {

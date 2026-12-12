@@ -35,6 +35,7 @@ public abstract class Game : IDisposable
     private GameConfig _config = new();
     private SettingsScreen? _settings;
     private FontAtlas? _font;
+    private GameLinkHost? _linkHost;
     private bool _initialized;
     private int _frame;
 
@@ -99,6 +100,11 @@ public abstract class Game : IDisposable
 
             game.EnsureInitialized();
 
+            // Start the dev-time GameLink seam after Initialize() so headless --smoke
+            // exits inside Initialize() never open a localhost socket.
+            game._linkHost = new GameLinkHost(game, game._title);
+            game._linkHost.Start();
+
             var clock = Stopwatch.StartNew();
             while (!game._window.ShouldClose)
             {
@@ -111,6 +117,7 @@ public abstract class Game : IDisposable
         }
         finally
         {
+            game._linkHost?.Dispose();
             game.Dispose();
             game.Input.Hub.Dispose();
             game._audio?.Dispose();
@@ -203,6 +210,25 @@ public abstract class Game : IDisposable
     {
     }
 
+    /// <summary>
+    /// Optional dev-time hook: register custom console verbs or live-editable Inspector
+    /// components for AmoyFeels Hub. Only called when GameLink is enabled.
+    /// </summary>
+    protected virtual void ConfigureGameLink(VerbRegistry verbs, InspectRegistry inspect)
+    {
+    }
+
+    /// <summary>
+    /// Optional dev-time hook: append custom scene objects or ECS entities to the Hub
+    /// Hierarchy panel (parent id 1 is the root Game node).
+    /// </summary>
+    protected virtual void PopulateHierarchy(List<EntityInfo> entities)
+    {
+    }
+
+    /// <summary>Writes a log entry to the live GameLink log stream (no-op in Release builds).</summary>
+    protected void LogToHub(string level, string message) => _linkHost?.Log(level, message);
+
     /// <summary>Game teardown, called on the way out.</summary>
     public virtual void Dispose()
     {
@@ -211,6 +237,44 @@ public abstract class Game : IDisposable
     /// <summary>Engine-package seam: runs once per frame after the input poll and
     /// before the clocks (hot reload, queued verbs). Not game vocabulary.</summary>
     internal Action? Housekeeping { get; set; }
+
+    // Internal accessors used by GameLinkHost without widening public surface.
+    internal AppWindow? WindowOrNull => _window;
+    internal Renderer? RendererOrNull => _renderer;
+    internal Audio? AudioOrNull => _audio;
+    internal GameClock GameplayClock => Gameplay;
+    internal GameConfig ConfigCurrent => _config;
+    internal void InvokeConfigureGameLink(VerbRegistry verbs, InspectRegistry inspect) => ConfigureGameLink(verbs, inspect);
+    internal void InvokePopulateHierarchy(List<EntityInfo> entities) => PopulateHierarchy(entities);
+
+    internal void RequestCloseFromLink() => _window?.RequestClose();
+
+    internal bool SetVsyncFromLink(bool enable)
+    {
+        _config.Vsync = enable;
+        return _renderer?.SetVsync(enable) ?? false;
+    }
+
+    internal void SetFullscreenFromLink(bool enable)
+    {
+        _config.WindowMode = enable ? WindowMode.BorderlessFullscreen : WindowMode.Windowed;
+        _window?.SetFullscreen(enable);
+    }
+
+    internal void StepFromLink(int steps)
+    {
+        const float fixedStep = 1f / 60f;
+        for (var i = 0; i < steps; i++)
+        {
+            FixedUpdate(fixedStep);
+            Update(new TimeInfo
+            {
+                Delta = fixedStep,
+                Total = Gameplay.Total + fixedStep * (i + 1),
+                Frame = ++_frame,
+            });
+        }
+    }
 
     private void EnsureInitialized()
     {
@@ -255,12 +319,15 @@ public abstract class Game : IDisposable
 
     private void Frame(float realDelta)
     {
+        var frameStart = Stopwatch.GetTimestamp();
         _window?.PollEvents();
         Input.Poll();
         Housekeeping?.Invoke();
+        _linkHost?.Pump();
         _audio?.Update(realDelta);   // duck rules follow playback (harmless when silent)
         Time.Tick(realDelta);
         _fixed.Advance(Gameplay, FixedUpdate);
+        var advanced = !Gameplay.Paused;
         Update(new TimeInfo
         {
             Delta = Gameplay.Delta,
@@ -289,7 +356,9 @@ public abstract class Game : IDisposable
                 renderer.End2D();
             }
             DrawOverlay();
+            _linkHost?.ArmCapture(renderer);
             renderer.EndFrame();
+            _linkHost?.FinishCapture();
 
             if (_pendingSettingsApply is { } pending)
             {
@@ -301,5 +370,8 @@ public abstract class Game : IDisposable
         {
             Draw();
         }
+
+        var frameMs = (Stopwatch.GetTimestamp() - frameStart) * 1000.0 / Stopwatch.Frequency;
+        _linkHost?.RecordFrame(realDelta, frameMs, advanced);
     }
 }

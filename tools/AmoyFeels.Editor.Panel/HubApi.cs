@@ -75,6 +75,7 @@ internal sealed class HubProcessManager
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        psi.Environment["AMOY_GAMELINK"] = "1";
         psi.ArgumentList.Add("run");
         psi.ArgumentList.Add("--project");
         psi.ArgumentList.Add(csprojPath);

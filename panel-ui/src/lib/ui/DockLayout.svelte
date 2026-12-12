@@ -245,6 +245,7 @@
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);
       resizing = null;
+      target.blur();
       saveLayout();
     };
     target.addEventListener('pointermove', move);

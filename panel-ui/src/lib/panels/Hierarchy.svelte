@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Hierarchy — live ECS entity tree built from the flat /world list (parent ids).
+  // Hierarchy — live runtime / ECS entity tree built from the flat /world list (parent ids).
   import { togglePlayProject, ui } from '../state.svelte';
   import type { EntityDesc } from '../api/types';
 
@@ -10,6 +10,10 @@
   }
 
   let collapsed = $state<Set<number>>(new Set());
+
+  const activeRun = $derived(
+    ui.activeProjectPath ? (ui.runningGames.find(r => r.path === ui.activeProjectPath && r.alive) ?? null) : null
+  );
 
   function buildTree(entities: EntityDesc[]): Node[] {
     const byParent = new Map<number, EntityDesc[]>();
@@ -50,14 +54,27 @@
 
 {#if !ui.attached}
   <div class="emptybox">
-    <p class="empty">No live game attached. Launch a dev build to inspect its live ECS hierarchy.</p>
-    {#if ui.activeProjectPath}
-      <button class="primary" onclick={() => void togglePlayProject()}>▶ Play</button>
+    {#if activeRun}
+      <p class="empty">
+        Game is running (<span class="mono">pid {activeRun.pid}</span>) — waiting for GameLink.
+      </p>
+      <p class="sub">
+        If it stays empty, switch this project's SDK in <b>Projects</b> to a version with built-in GameLink support.
+      </p>
+    {:else}
+      <p class="empty">No live game running. Launch your project to inspect its runtime hierarchy &amp; objects.</p>
+      {#if ui.activeProjectPath}
+        <button class="primary" onclick={() => void togglePlayProject()}>▶ Play</button>
+      {/if}
     {/if}
   </div>
 {:else if !ui.world || ui.world.entities.length === 0}
-  <p class="empty">Connected to <b>{ui.attached.name}</b> — waiting for ECS entities…</p>
+  <p class="empty">Connected to <b>{ui.attached.name}</b> — waiting for hierarchy snapshot…</p>
 {:else}
+  <div class="bar">
+    <span class="title">{ui.attached.name}</span>
+    <span class="cnt">{ui.world.entities.length}</span>
+  </div>
   <div class="tree">
     {#each rows as row (row.entity.id)}
       {@const e = row.entity}
@@ -86,6 +103,19 @@
 {/if}
 
 <style>
+  .bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 5px 8px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  .title {
+    font-size: 11px; color: var(--dim); font-weight: 600;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .cnt {
+    font-family: var(--mono); font-size: 10px; color: var(--acc);
+    background: color-mix(in srgb, var(--acc) 12%, transparent);
+    border-radius: 10px; padding: 0 6px;
+  }
   .tree { display: flex; flex-direction: column; overflow: auto; padding: 4px 0; }
   .row {
     display: flex; align-items: center; gap: 6px; width: 100%;
@@ -99,7 +129,8 @@
   .tri.dim { text-align: center; }
   .name { overflow: hidden; text-overflow: ellipsis; }
   .id { margin-left: auto; color: var(--dim); font-family: var(--mono); font-size: 10px; }
-  .emptybox { padding: 12px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .emptybox { padding: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
   .empty { color: var(--dim); padding: 12px; font-size: 11.5px; }
   .emptybox .empty { padding: 0; }
+  .sub { color: var(--dim); font-size: 11px; opacity: 0.85; line-height: 1.4; }
 </style>
