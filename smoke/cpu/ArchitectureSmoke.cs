@@ -164,7 +164,6 @@ foreach (var dll in dlls)
 var consumers = new[] {
     Path.Combine(root, "src", "AmoyFeels.DemoGame", "AmoyFeels.DemoGame.csproj"),
     Path.Combine(root, "tools", "LoopExample", "LoopExample.csproj"),
-    Path.Combine(root, "vendor", "night-shift", "amoyfeels", "NightShift.csproj"),
 };
 foreach (var csproj in consumers.Where(File.Exists))
 {

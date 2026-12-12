@@ -55,7 +55,7 @@ using (var reporter = new CrashReporter("smoke-app", dir1, breadcrumbCapacity: 4
     Require(report.Contains("DiagnosticReports"), "unmanaged-crash note points at macOS reports");
 
     // ---- 2) Panic API ----
-    var before = CrashFiles(dir1).Length;
+    var beforeFiles = CrashFiles(dir1).ToHashSet(StringComparer.OrdinalIgnoreCase);
     try
     {
         CrashReporter.Panic("deliberate");
@@ -66,10 +66,13 @@ using (var reporter = new CrashReporter("smoke-app", dir1, breadcrumbCapacity: 4
         Require(e.Message == "deliberate", "PanicException carries the message");
     }
 
-    Require(CrashFiles(dir1).Length == before + 1, "Panic wrote one report");
-    var panicReport = ReadNewest(dir1);
+    var afterFiles = CrashFiles(dir1);
+    Require(afterFiles.Length == beforeFiles.Count + 1, "Panic wrote one report");
+    var panicFile = afterFiles.FirstOrDefault(p => !beforeFiles.Contains(p))
+        ?? afterFiles.OrderBy(File.GetLastWriteTimeUtc).Last();
+    var panicReport = File.ReadAllText(panicFile);
     Require(panicReport.Contains("panic: deliberate"), "panic report carries the reason");
-    Console.WriteLine($"  panic report: {Path.GetFileName(CrashFiles(dir1).OrderBy(File.GetLastWriteTimeUtc).Last())}");
+    Console.WriteLine($"  panic report: {Path.GetFileName(panicFile)}");
 }
 
 // ---- 3) unclean shutdown detection (marker left by a "crashed" run) ----
