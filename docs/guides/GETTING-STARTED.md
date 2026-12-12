@@ -21,8 +21,9 @@ game-feel toolkit (camera follow, screen shake, parallax, particles) · scene tr
 (fade/wipes/slide) · materials & effects (blend modes, palette swap, flash/desaturate,
 custom shaders) · audio with volume buses (Master/Music/Sfx/Ui) and looping/fading music
 · a tolerant settings store · a job system (schedule, parallel-for, dependencies) · a
-developer console and HUD overlay · the **AmoyFeels.Editor.Panel** browser control panel
-(live inspector, console remote, build/ship view).
+developer console and HUD overlay · the **`amoyfeels` CLI** (`new`, `doctor`, `run`, `ship`,
+`hub`, `versions`) · and **AmoyFeels Hub** (desktop dockable workspace with Projects, SDK
+switcher, live ECS inspector, Game View, Asset Preview, Console, Build & Ship, and AI Agent API).
 
 **Docs site:** guides and the full API reference are published at
 <https://engine.amoyfeels.com> — the API reference is generated from the engine's
@@ -30,21 +31,22 @@ XML comments (build the site locally per `docfx/README.md`).
 
 ## Your first game — one command
 
+After installing the platform SDK package (see [INSTALL](INSTALL.md)):
+
 ```bash
-dotnet new install amoyfeels            # the template (from the SDK feed / nuget.org)
-dotnet new amoyfeels -n MyGame          # a game is a class — no Program.cs
-cd MyGame && dotnet run                 # play
+amoyfeels doctor                # verify .NET 10, NuGet feed, Vulkan runtime, and AOT toolchain
+amoyfeels new MyGame            # scaffold a standalone game — a game is one class, no Program.cs
+cd MyGame && amoyfeels run      # build & play (plain `dotnet run` also works)
 ```
 
-The generated game is ONE class (`Game` with `Update`/`FixedUpdate`/`Draw`); the entry
-point is generated at compile time (see [NO-PROGRAM-CS.md](NO-PROGRAM-CS.md)) and the
-built-in settings screen opens on **F1**. Sample code for plain classes vs ECS:
-[PLAIN-VS-ECS.md](PLAIN-VS-ECS.md).
+Or open **`/Applications/AmoyFeels Hub.app`** (or run `amoyfeels hub`) and click **+ New Project**
+followed by **▶ Play** — no terminal needed.
 
-> **macOS note (until the runtime self-bootstrap lands):** `dotnet run` needs the Vulkan
-> runtime on the loader path — run once per shell:
-> `export DYLD_FALLBACK_LIBRARY_PATH=<sdk>/vulkan-runtime:$DYLD_FALLBACK_LIBRARY_PATH`
-> (the SDK's `feed/` + `vulkan-runtime/` install together; Windows/Linux need nothing).
+The generated game is ONE class (`Game` with `Initialize`/`FixedUpdate`/`Update`/`Draw`);
+the entry point is generated at compile time by `AmoyFeels.Generator` (see
+[NO-PROGRAM-CS.md](NO-PROGRAM-CS.md)), Vulkan self-bootstraps automatically on macOS Apple
+Silicon via `AmoyFeels.VulkanMac` + `AmoyFeels.Hosting`, and the built-in settings screen
+opens on **F1**. Sample code for plain classes vs ECS: [PLAIN-VS-ECS.md](PLAIN-VS-ECS.md).
 
 ## Prerequisites
 
@@ -52,42 +54,31 @@ built-in settings screen opens on **F1**. Sample code for plain classes vs ECS:
 - A GPU with Vulkan 1.3 support:
   - **Windows / Linux:** the Vulkan loader ships with GPU drivers.
   - **macOS (Apple silicon):** Vulkan runs through **KosmicKrisp** (Khronos-conformant,
-    bundled by the engine — see [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md)). No manual install
-    for game runs; the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) is the
-    dev-tools option.
-    One macOS quirk (GLFW cannot find Homebrew's loader via the default library search
-    path) is handled by the engine's launcher helper — see
-    [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md) for the exact note.
-- Windows x64, Linux x64, or macOS Apple silicon (see [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md))
+    bundled automatically by the SDK and `AmoyFeels.VulkanMac` — see
+    [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md)). No manual Vulkan install is required; the
+    [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) is optional for extra dev tools.
+- Windows x64/arm64, Linux x64/arm64, or macOS Apple silicon (see [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md))
 
 ## Getting the SDK
 
-Install the platform SDK package — it registers the `amoyfeels-local` NuGet source and ships
-the starter project (see [INSTALL](INSTALL.md) for prefixes, uninstall and multi-version rules):
+Install the platform SDK package — it registers the `amoyfeels-local` NuGet source,
+installs the `amoyfeels` CLI, installs **AmoyFeels Hub**, and ships the starter project
+and offline docs (see [INSTALL](INSTALL.md) for prefixes, uninstall, and multi-version rules):
 
 ```sh
-macOS:    AmoyFeelsSDK-1.2.0.pkg   # double-click (signed + notarized)
-Windows:  AmoyFeelsSDK-1.2.0.msi   # double-click (per-user, no admin)
-Linux:    sudo dpkg -i amoyfeels-sdk-1.2.0.deb   # or .rpm / tarball + install.sh
+macOS:    AmoyFeelsSDK-<version>.pkg        # double-click or `sudo installer -pkg ... -target /`
+Windows:  AmoyFeelsSDK-<version>.msi        # double-click (per-user, no admin)
+Linux:    sudo dpkg -i amoyfeels-sdk-<version>.deb   # or .rpm / tarball + install.sh
 ```
 
-Packages then restore offline (`dotnet add package AmoyFeels.Core --version 1.2.0`), and each
-project pins its engine version in its `.csproj`. Prefer to work from source? The repository's
-`src/` holds one `AmoyFeels.*` project per package and supports `<ProjectReference>`
-consumption.
+Packages then restore offline (`amoyfeels-local`), and each project pins its engine version
+in its `.csproj`. Prefer to work from engine source? The repository's `src/` holds one
+`AmoyFeels.*` project per package and supports `<ProjectReference>` consumption.
 
-## Your first game
+## Exploring the demo game (engine source checkout)
 
-Copy the starter and run it — a window opens with your game loop:
-
-```sh
-cp -r /usr/local/amoyfeels/sdk/1.2.0/starter ~/games/MyGame
-cd ~/games/MyGame
-dotnet run
-```
-
-The fastest orientation after that is the two built-in demo scenes (source checkout), which
-together prove the "every art style" promise:
+The fastest way to see the "every 2D art style" promise in action is the built-in demo game
+in the engine repository:
 
 ```sh
 # from the repository root
@@ -101,8 +92,8 @@ together prove the "every art style" promise:
 - `` ` `` console (try `save 0`, `load 0`, `time 0.5`, `panic test`, `volume sfx 0.5`,
   `music calm`, `fx palette 2`, `transition wipeleft`) · `F1` HUD
 
-A minimal game skeleton looks like this (illustrative — the demo scenes are the
-complete, working reference):
+A minimal low-level loop looks like this (for most games, prefer subclassing `Game` from
+`AmoyFeels.Hosting`, which manages window/renderer/audio/input/Vulkan lifecycle for you):
 
 ```csharp
 using AmoyFeels.Core;
@@ -149,42 +140,48 @@ var agent = crowd.AddAgent(position, radius: 5f, maxSpeed: 120f);
 crowd.Update(delta);   // …and the crowd resolves neighbour/obstacle avoidance
 ```
 
-## Inspect your game — the AmoyFeels Panel
+## Manage & inspect your game — AmoyFeels Hub
 
-Run the engine's browser control panel alongside a running dev build to watch live
-stats (FPS, draw calls, entities), stream logs, and drive the console verbs remotely:
+Launch **AmoyFeels Hub** to manage projects, switch SDK versions, hit **▶ Play**, and
+inspect a running dev build live (ECS Hierarchy, live editable Inspector, Game View
+framebuffer, Profiler/Mixer, Project Files/Preview, unified Console/Output, and Build & Ship):
 
 ```sh
-AmoyFeels.Editor.Panel                          # SDK install — prints the panel URL + token
-# or, from the source checkout:
-dotnet run --project tools/AmoyFeels.Editor.Panel
-# open http://127.0.0.1:5177  (append ?token=<panel-token> to seed it in the browser)
+amoyfeels hub                                   # opens /Applications/AmoyFeels Hub.app on macOS
+amoyfeels hub --browser                         # or open in your default browser
+# from a source checkout:
+dotnet run --project tools/AmoyFeels.Editor.Panel    # serves http://localhost:5177
 ```
 
-The game appears under **Detected games** → one-click **[Attach]**. Everything the
-panel does is also a plain HTTP API (`GET /api/help` lists every endpoint with its
-curl form — the same verbs the in-game console accepts: `volume`, `music`, `fx`,
-`transition`, `stress`). Dev-build only: a Release build ships without the link.
+Dev builds with `AmoyFeels.GameLink` auto-attach when launched (Release builds ship without
+the link). Every Hub capability is also exposed as a local authenticated REST/SSE API for
+scripts and AI coding agents — click **⚙** inside Hub to copy your session token and inspect
+the curl reference (`GET /api/help`).
 
 Installing the engine (SDK packages, hardened builds, installers): [INSTALL](INSTALL.md).
 
 ## Health checks
 
-Every subsystem ships a small smoke program under `smoke/` (one per area:
-core/ECS, rendering + materials, input, UI, text/story, physics, assets, audio + music,
-packs, save, time, crash log, permissions, settings, jobs, tilemaps, animation,
-tweening, game feel/transitions, pathfinding, panel (GameLink + server)). They are headless
-where possible and exit 0 on success — run them after any environment change to confirm
-your machine is healthy:
+If you are using the installed SDK, run:
 
 ```sh
-dotnet run smoke/CoreEcsSmoke.cs     # …and the rest of the suite
+amoyfeels doctor
+```
+
+If you are working inside the engine source repository, single-file smoke tests live under
+`smoke/cpu/` (fast headless CPU tests) and `smoke/gpu/` (Vulkan/window/audio tests). Every
+smoke exits `0` on success:
+
+```sh
+dotnet run smoke/cpu/CoreEcsSmoke.cs     # headless CPU smoke
+dotnet run smoke/cpu/ArchitectureSmoke.cs
 ```
 
 ## Next steps
 
+- [INSTALL.md](INSTALL.md) — SDK installers, `amoyfeels ship`, hardening, and signing
 - [LICENSING-AND-ATTRIBUTION.md](LICENSING-AND-ATTRIBUTION.md) — **read this before you ship**
 - [PERMISSIONS.md](PERMISSIONS.md) — macOS TCC: required `Info.plist` keys, signing rules
 - [SUPPORT-MATRIX.md](SUPPORT-MATRIX.md) — what is supported, proven where, known limits
 - [VERSIONING.md](VERSIONING.md) — API stability and the upstream compatibility promise
-- `ENGINE_LICENSE.md` (in the engine root of the repository) — terms for the engine itself
+- `LICENSE.md` (in the repository root) — terms for the engine itself

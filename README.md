@@ -10,21 +10,38 @@ hard-won engineering lessons, and [`docs/guides/`](docs/guides/) for the
 guides for game developers (start with
 [GETTING-STARTED](docs/guides/GETTING-STARTED.md), and read
 [LICENSING-AND-ATTRIBUTION](docs/guides/LICENSING-AND-ATTRIBUTION.md) before shipping).
-**Install & ship** — prereqs, source/NuGet install, and hardened release builds for
-macOS arm64 · Windows x64/arm64 · Linux x64/arm64: [INSTALL](docs/guides/INSTALL.md).
+**Install & ship** — prereqs, platform SDK installers, `amoyfeels` CLI, **AmoyFeels Hub**,
+and hardened release builds for macOS arm64 · Windows x64/arm64 · Linux x64/arm64:
+[INSTALL](docs/guides/INSTALL.md).
 
 📚 **Documentation site:** <https://engine.amoyfeels.com> — guides and the full API
 reference. **Agents:** every page has a Markdown twin at the same path — append `.md`
 (e.g. `/api/AmoyFeels.Render.Material2D.md`) or fetch the plain URL with
 `Accept: text/markdown`; `/API.md` is the entire API in one fetch. The reference is
 generated from the engine's XML comments with DocFX; build it locally per
-[`docfx/README.md`](docfx/README.md)).
+[`docfx/README.md`](docfx/README.md).
 
 **Design rule: AOT-safe by construction.** No reflection anywhere in engine code, so the
 whole engine ships as native binaries (`dotnet publish -p:PublishAot=true`) — fast startup,
 no JIT, and no decompilable IL (see `upstream/` for why that rule exists).
 
 ## Quick start
+
+### Option 1 — SDK Installer + `amoyfeels` CLI & AmoyFeels Hub (recommended)
+
+Install the platform SDK package (`AmoyFeelsSDK-<version>.pkg` on macOS, `.msi` on Windows,
+or `.deb`/`.rpm`/`.tar.gz` on Linux — see [INSTALL](docs/guides/INSTALL.md)). It installs
+the local NuGet feed (`amoyfeels-local`), the bundled macOS Vulkan runtime, the `amoyfeels`
+CLI (`/usr/local/bin/amoyfeels`), and on macOS the native **`/Applications/AmoyFeels Hub.app`**.
+
+```sh
+amoyfeels doctor              # verify .NET 10, NuGet feed, Vulkan runtime, and AOT toolchain
+amoyfeels new MyGame          # scaffold a standalone C# game pinned to your installed SDK
+cd MyGame && amoyfeels run    # build & play (or launch from AmoyFeels Hub)
+amoyfeels hub                 # open the desktop AmoyFeels Hub workspace
+```
+
+### Option 2 — From engine source checkout (engine contributors)
 
 ```sh
 # The demo game (starts at the main menu)
@@ -33,7 +50,8 @@ cd src/AmoyFeels.DemoGame
 ```
 
 On Linux/Windows `dotnet run` works without the launcher (it only fixes a dyld
-search-path quirk on macOS Apple silicon — see its header).
+search-path quirk on macOS Apple silicon — see its header). Standalone SDK games
+referencing `AmoyFeels.Hosting` + `AmoyFeels.VulkanMac` self-bootstrap Vulkan automatically.
 
 ### Demo controls & features
 
@@ -58,35 +76,57 @@ The 🗺️ sandbox is a **tilemap world** — 480 tiles with run-merged collisi
 bodies), a flipbook walk-cycle player, parallax layers, deadzone camera follow, and
 coin juice on pickup: screen shake + a particle burst + an OutBack scale-pop.
 
-### 🔎 AmoyFeels Panel (live inspector)
+### ◈ AmoyFeels Hub (Desktop Workspace & Live Inspector)
 
-A browser control panel for the engine: attach to a running **dev build** and watch live
-stats (FPS, draw calls, entities…), stream logs, and drive the console verbs (`volume`,
-`music`, `fx`, `transition`, `stress`) — the exact verbs the in-game console uses. Plus a
-Build & Ship view (artifacts, honest signing status) and a self-documenting agent API
-(`GET /api/help` lists every endpoint with its curl form).
+**AmoyFeels Hub** is the engine's unified desktop workspace (native `/Applications/AmoyFeels Hub.app`
+on macOS, or `amoyfeels hub` on any platform). It combines project management and live engine
+inspection in a single **dockable multi-window layout** where every panel can be resized, dragged
+to snap left/right/bottom/center, closed, or restored from the **Window** menu:
 
-Architecture: browser (Svelte 5 bundle in `panel-ui/`) ⇄ the `AmoyFeels.Editor.Panel` host tool
-(`tools/AmoyFeels.Editor.Panel/` — REST + SSE on localhost, token auth) ⇄ the running game via the
-`AmoyFeels.GameLink` package (dev-build default, off in Release). The UI/UX source of
-truth is [`docs/design/panel-uiux-map.html`](docs/design/panel-uiux-map.html).
+- **Projects & SDK** — create new games, open existing folders, switch pinned SDK versions per
+  project, launch in Finder / VS Code / Rider, and check SDK/Vulkan/AOT environment health.
+- **One-click Play / Stop & Live GameLink** — launch dev builds from the top transport bar,
+  auto-attach via `AmoyFeels.GameLink` (dev-build only; stripped in Release), pause/step/timescale,
+  and mirror the read-only **Game View** framebuffer.
+- **Hierarchy & Live Inspector** — browse ECS entities and edit writable component fields live.
+- **Project Files & Asset Preview** — inspect images, audio, tilemaps (`.atil`/`.csv`/`.tmx`/`.tmj`),
+  and source files directly inside the workspace.
+- **Profiler & Mixer** — live FPS/frame-time sparklines, renderer/ECS counters, and audio bus sliders.
+- **Unified Console & Output** — view `dotnet run` build/run output, execute interactive GameLink
+  console verbs, and filter streaming game logs in one bottom dock.
+- **Build & Ship + AI Agent API** — trigger hardened NativeAOT release builds, inspect signing
+  env status, and copy the local bearer token for AI coding agents (`GET /api/help` documents
+  every REST/SSE endpoint).
+
+Architecture: native desktop shell (`installer/macos/hub/AmoyFeelsHub.swift`) or browser
+(Svelte 5 bundle in `panel-ui/`) ⇄ `AmoyFeels.Editor.Panel` host server
+(`tools/AmoyFeels.Editor.Panel/` — REST + SSE on localhost, bearer token auth) ⇄ running game via
+`AmoyFeels.GameLink`.
 
 ```sh
-# from the repo root — with the demo (or your game) running:
-dotnet run --project tools/AmoyFeels.Editor.Panel    # then open http://127.0.0.1:5177
-```
+# Installed SDK:
+amoyfeels hub                              # opens AmoyFeels Hub.app on macOS (or browser)
+amoyfeels hub --browser                    # force browser mode
 
-The running game appears under **Detected games** → one-click **[Attach]**.
+# From source checkout:
+dotnet run --project tools/AmoyFeels.Editor.Panel    # opens on http://localhost:5177
+```
 
 ### Headless smokes (CI-friendly)
 
-One smoke per area under `smoke/` — `dotnet run smoke/CoreEcsSmoke.cs`
-and friends (core/ECS, rendering + materials, input, UI, text/story, physics2D, tilemaps,
-animation, tweening, game feel + transitions, assets, audio + music, packs, save, time,
-crash log, permissions, settings, jobs, pathfinding, panel (GameLink + server) — plus
-the legacy 3D triangle smoke). Exit 0 = healthy.
+Single-file smoke programs live under `smoke/`, split into two tiers:
+
+- **`smoke/cpu/`** — pure CPU / headless tests (ECS, input, story, physics2D, tilemaps, animation,
+  tweening, assets, packs, save, time, crash log, permissions, settings, jobs, pathfinding,
+  architecture manifest rules, panel/GameLink). Run fast on headless Linux CI runners (`dotnet run smoke/cpu/CoreEcsSmoke.cs`).
+- **`smoke/gpu/`** — GPU / window / audio-device tests (Vulkan renderer + materials, UI, text,
+  game feel + transitions, audio + music, legacy 3D triangle). Run on desktop/GPU machines.
+
+Exit `0` = healthy.
 
 ## Packages
+
+The SDK publishes **27** public NuGet packages (plus `AmoyFeels.DemoGame` as an in-tree reference):
 
 | Package | What it is | Built from |
 |---|---|---|
@@ -94,6 +134,7 @@ the legacy 3D triangle smoke). Exit 0 = healthy.
 | `AmoyFeels.Hosting` | `Game` lifecycle (`Initialize`/`FixedUpdate`/`Update`/`Draw`), `GameConfig`, `GameInput`, `SettingsScreen`, Vulkan self-bootstrap | Core/Render/Input/UI/Audio/Settings |
 | `AmoyFeels.Numerics` | Boundary math types (`float2/3/4`, `float4x4`, `int2`, `Color`) isolating `Brutal.Numerics` | Brutal.Numerics |
 | `AmoyFeels.Generator` | Roslyn source generator emitting `Main` from a `Game` subclass (zero `Program.cs`) | — (analyzer) |
+| `AmoyFeels.VulkanMac` | Bundled macOS Apple Silicon KosmicKrisp Vulkan runtime + ICD manifest (self-bootstrapped by `AmoyFeels.Hosting`) | Mesa KosmicKrisp / Vulkan Loader |
 | `AmoyFeels.Ecs` | `World`, `Entity`, struct components, `ISystem`, `SystemScheduler` (archetype/SoA columns, SIMD spans, parallel sweeps) | Core/Jobs |
 | `AmoyFeels.Render` | Vulkan 1.3 renderer: 2D sprite batch (dual filter modes, layers, pixel-perfect), **materials & effects** (blend modes, `Material2D` custom shader API + offline SPIR-V, palette swap, per-sprite flash/desaturate), resize, vsync, textures, ImGui debug overlay, legacy 3D path | Brutal.Vulkan/Vma/ShaderC |
 | `AmoyFeels.Input` | `InputHub` (gamepads + hotplug), `ActionMap` (rebinding, persisted), `FocusGraph` (UI nav) | Brutal.Glfw |
@@ -111,7 +152,7 @@ the legacy 3D triangle smoke). Exit 0 = healthy.
 | `AmoyFeels.CrashLog` | `CrashReporter`, `Panic`, breadcrumbs, unclean-shutdown detection | — |
 | `AmoyFeels.Permissions` | OS permission seam: `PermissionService` (Query/Request/OpenSettings), macOS TCC backend | — |
 | `AmoyFeels.Settings` | Tolerant settings store (`settings.ini`, platform config dirs, portable mode) + appliers | — |
-| `AmoyFeels.GameLink` | Dev-build game link: localhost HTTP (stats, log ring, console verb registry) — the Panel's attach seam; off in Release | — (BCL only) |
+| `AmoyFeels.GameLink` | Dev-build game link: localhost HTTP (stats, log ring, console verb registry) — AmoyFeels Hub's attach seam; off in Release | — (BCL only) |
 | `AmoyFeels.Physics2D` | `PhysicsWorld2D`: boxes/circles, sensors, raycasts, px→m conversion | Brutal.Box2D |
 | `AmoyFeels.Audio` | Audio buses (Master/Music/Sfx/Ui), `AudioPlayer` SFX, `MusicPlayer` (SDL3_mixer loops/fades) | Brutal.OpenAl / Brutal.Sdl.Mixer |
 | `AmoyFeels.Packs` | `PackWriter`/`PackReader`: ZLib asset container (CRC + name table) | Brutal.ZLib (natives) |
@@ -123,6 +164,10 @@ the legacy 3D triangle smoke). Exit 0 = healthy.
 ## NativeAOT (anti-reverse-engineering)
 
 ```sh
+# Standalone SDK game:
+amoyfeels ship --rid osx-arm64
+
+# Or from the engine repo:
 dotnet publish src/AmoyFeels.DemoGame -c Release -r osx-arm64 -p:PublishAot=true -o out
 ./build/with-vulkan.sh out/AmoyFeels.DemoGame
 ```
@@ -140,7 +185,7 @@ Known upstream limitations (details and reports in `upstream/`):
    carries a minimal AOT-safe `LibraryImport("zlib")` layer (compress2/uncompress + managed
    CRC-32) to fill the gap.
 4. **`Ahwoo.Brutal.FreeType` is also natives-only** — `AmoyFeels.Text` carries its own minimal
-   AOT-safe `LibraryImport("freetype")` layer (see FreeTypeNative.cs for the struct-alignment
+   AOT-safe `LibraryImport("freetype")` layer (see `FreeTypeNative.cs` for the struct-alignment
    ABI notes).
 
 Everything else (Stb, MeshOptimizer, Box2D, Jolt, Vulkan, GLFW, RakNet) is AOT-clean.
@@ -156,15 +201,20 @@ you touch microphone/camera/user files.
 
 ## Layout
 
-    
-      README.md ARCHITECTURE.md ROADMAP.md LICENSE.md
-      docs/guides/       guides (getting started, licensing, support matrix,
-                           versioning, permissions)
-      src/AmoyFeels.*/     one package per folder (own .csproj, own NuGet pins)
-      tools/AmoyFeels.Editor.Panel/  the panel host tool (REST/SSE, serves the UI)
-      panel-ui/             the panel's Svelte 5 web UI (npm run build -> dist/)
-      smoke/               single-file smoke programs, one per area
-      upstream/            ready-to-file issue reports for BRUTAL
+```text
+README.md  ARCHITECTURE.md  ROADMAP.md  LICENSE.md
+docs/guides/                  guides (getting started, install, licensing, support matrix,
+                              versioning, permissions)
+src/AmoyFeels.*/              one package per folder (own .csproj, own NuGet pins)
+tools/AmoyFeels.Cli/          the `amoyfeels` CLI (new, doctor, run, ship, hub, versions)
+tools/AmoyFeels.Editor.Panel/ the AmoyFeels Hub host server (REST/SSE, serves panel-ui)
+panel-ui/                     AmoyFeels Hub Svelte 5 dockable workspace (npm run build -> dist/)
+installer/                    platform-native SDK installers (.pkg / .msi / .deb / .rpm / tar)
+                              + macOS native AmoyFeels Hub.app wrapper
+smoke/cpu/                    headless CPU smokes (CI-fast)
+smoke/gpu/                    GPU / window / audio smokes
+upstream/                     ready-to-file issue reports for BRUTAL
+```
 
 ## License
 

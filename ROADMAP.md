@@ -49,15 +49,22 @@ API stability, docs, licensing clarity and support boundaries all follow from th
    hit-stop and **scene transitions** (fade/wipes/slide) all shipped
    (`AmoyFeels.Feel`/`Tween`/`Animate` + demo coin juice). Audio buses + music
    crossfade (`AmoyFeels.Audio`) shipped.
-8. 🔶 **Content iteration** — tilemap authoring shipped (`AmoyFeels.Tilemaps`: Tiled
-   CSV import + ATIL map format). Hot-reload from `AmoyFeels.Packs` and data-driven
-   prefabs (binary, no reflection) still open.
-9. 🔶 **Ship kit** — crash log done (`AmoyFeels.CrashLog`); permissions seam done for
-   macOS (`AmoyFeels.Permissions`); **docs site live at <https://engine.amoyfeels.com>**
-   (DocFX, generated from XML comments); **hardened release matrix + platform-native
-   SDK installers shipped** (`INSTALL.md`: `.pkg` / MSI / `.deb` / `.rpm` / tar).
-   Remaining: Windows/Linux engine-level verification actually running, Windows/Linux
-   permission backends.
+8. 🔶 **Content iteration & visual authoring** — tilemap runtime & Tiled CSV/TMX/TMJ/ATIL
+   inspection shipped (`AmoyFeels.Tilemaps`, **AmoyFeels Hub**). Next up (Phase 3): dockable
+   visual editors inside AmoyFeels Hub (2D Tilemap painter, Sprite-Sheet/Animation slicer,
+   Palette & Lighting previewer, Story dialogue graph) plus hot-reload from `AmoyFeels.Packs`.
+9. ✅ **Developer experience (`amoyfeels` CLI & AmoyFeels Hub)** — standalone `amoyfeels` CLI
+   (`new`, `doctor`, `run`, `ship`, `hub`, `versions`) and native macOS `/Applications/AmoyFeels Hub.app`
+   with a unified dockable multi-window workspace (Projects, SDK version switcher, Play/Stop,
+   Hierarchy, Live Inspector, Game View, Profiler/Mixer, Project Files/Preview, Console/Output,
+   Build & Ship, and AI Agent REST API).
+10. 🔶 **Ship kit** — crash log done (`AmoyFeels.CrashLog`); permissions seam done for
+    macOS (`AmoyFeels.Permissions`); **docs site live at <https://engine.amoyfeels.com>**
+    (DocFX, generated from XML comments); **hardened release matrix + platform-native
+    SDK installers shipped** (`INSTALL.md`: `.pkg` / MSI / `.deb` / `.rpm` / tar, bundling
+    27 SDK packages, `amoyfeels` CLI, and `AmoyFeels Hub.app` on macOS).
+    Remaining: Windows/Linux engine-level verification runs, Windows/Linux permission backends,
+    and Windows/Linux native Hub wrappers.
 
 ## Open questions (for the user)
 
@@ -86,24 +93,30 @@ None open on the engine direction. License v1.0 is finalized in `LICENSE.md`.
   screen shake, parallax, particles); demo sandbox → tilemap world (480 tiles, 37
   collision bodies) with flipbook player + coin juice; docs site
   <https://engine.amoyfeels.com> (DocFX).
-
 - **M7** — Materials & effects (blend modes, `Material2D` custom shaders + offline
   SPIR-V, palette swap, flash/desaturate), audio buses + music (SDL3_mixer loops/fades),
   `AmoyFeels.Settings` (tolerant settings store — platform config dirs, portable mode),
   scene transitions (`TransitionController`: fade/wipes/slide), `AmoyFeels.Jobs`
   (wave-bridge over `Brutal.Concurrency`: handles, parallel-for, `DependsOn`).
-
-
 - **M8 (ship kit + pathfinding)** — `AmoyFeels.Pathfinding` (deterministic A* navgrid,
   string-pulled smoothing, ORCA-lite local avoidance via time-of-closest-approach
   velocity sampling), hardened release matrix (osx-arm64 · win-x64/arm64 ·
   linux-x64/arm64: codesign+notarize, `/GUARD:CF`, full RELRO) and platform-native SDK
   installers (`.pkg` / MSI / `.deb` / `.rpm` / tar; version-stamped `sdk/<version>/` +
   shared `feed/`, `amoyfeels-local` NuGet source) with `INSTALL.md`.
-
-- **Panel wave (M8 continuation)** — Panel v1: `AmoyFeels.GameLink` (public **#22**,
-dev-build localhost attach seam), `AmoyFeels.Panel` host tool + Svelte 5 `panel-ui`
-(browser ⇄ ASP.NET host ⇄ running game; live stats, log stream, console verbs over
-HTTP), and the **v2 interop spike** — Bootsharp × `DialogueGraph` ran real engine C#
-in browser + Node (**GO**, with the Apple-Silicon toolchain caveat; see
-`spike/bootsharp-story/`).
+- **Panel wave (M8 continuation)** — Panel v1: `AmoyFeels.GameLink` (dev-build localhost
+  attach seam), `AmoyFeels.Editor.Panel` host tool + Svelte 5 `panel-ui` (live stats, log
+  stream, console verbs over HTTP), plus `AmoyFeels.Hosting`, `AmoyFeels.Generator`,
+  `AmoyFeels.Numerics`, and `AmoyFeels.VulkanMac` (zero-`Program.cs` games + macOS Vulkan
+  self-bootstrap).
+- **M9 (DX wave — `dev`)** —
+  - **Phase 1 (SDK CLI & Installer Hardening):** `smoke/cpu/` vs `smoke/gpu/` split,
+    Git LFS Vulkan pointer guard in `build/pack-vulkan-runtime.sh`, idempotent NuGet feed
+    updates in macOS/Linux installers, and standalone `tools/AmoyFeels.Cli` (`amoyfeels new`,
+    `doctor`, `run`, `ship`, `versions`, `hub`) symlinked to `/usr/local/bin/amoyfeels`.
+  - **Phase 2 (AmoyFeels Hub Desktop App):** Native macOS `/Applications/AmoyFeels Hub.app`
+    (Cocoa + WKWebView) managing `AmoyFeels.Editor.Panel`, auto-token handoff, project
+    lifecycle (`create`, `play`/`stop`, `open`, `upgrade-sdk`, `ship`), and a unified
+    dockable multi-window IDE workspace (smooth resize, drag-to-snap, close/reopen, presets).
+  - **Phase 3 (Next — Visual Authoring Panels):** Dockable 2D Tilemap Editor, Sprite-Sheet /
+    Animation Slicer, Palette & Lighting Previewer, and Story Dialogue Graph inside AmoyFeels Hub.

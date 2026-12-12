@@ -25,77 +25,85 @@ ELF you ship).
 | Platform | Needs |
 |---|---|
 | **All** | [.NET 10 SDK](https://dotnet.microsoft.com/download) |
-| **macOS** | Apple silicon, macOS 26+ · Xcode Command Line Tools (`xcode-select --install`) · Vulkan via **KosmicKrisp** (bundled in `native/vulkan-osx-arm64/` and self-bootstrapped by `AmoyFeels.Hosting`) |
+| **macOS** | Apple silicon, macOS 26+ · Xcode Command Line Tools (`xcode-select --install`) · Vulkan via **KosmicKrisp** (bundled inside `AmoyFeels.VulkanMac` and `sdk/<version>/vulkan-runtime/`, self-bootstrapped by `AmoyFeels.Hosting`) |
 | **Windows** | Visual Studio 2022/2026 **Build Tools with the C++ workload** (NativeAOT links with `link.exe`) · a Vulkan runtime (GPU driver ships one) |
 | **Linux** | `gcc` or `clang` + `zlib1g-dev` (NativeAOT toolchain) · Vulkan: `libvulkan1` + Mesa or NVIDIA drivers · a desktop session (X11/Wayland) for windowed games |
 
-> **macOS quirk (known, worked around):** on Apple silicon, GLFW's internal Vulkan
-> loader lookup misses Homebrew's `libvulkan`. The repo ships `with-vulkan.sh` which
-> sets the library path; the engine's launcher helpers hide this from your game.
+> **Building installers from source (macOS):** the KosmicKrisp `.dylib` binaries under
+> `native/vulkan-osx-arm64/` are stored in **Git LFS**. Run `git lfs pull` (or set
+> `lfs: true` on `actions/checkout` in CI) before running `build/pack.sh` or
+> `installer/macos/build-pkg.sh`. `build/pack-vulkan-runtime.sh` verifies real Mach-O
+> binaries and aborts if it detects a Git LFS pointer stub.
 
 ## 2. Install the engine
 
-### Option A — source reference (works today)
+### Option A — platform-native SDK installer (recommended)
+
+Download a release installer (or build locally from `installer/`):
+
+| Platform | Artifact | Command |
+|---|---|---|
+| macOS | `AmoyFeelsSDK-<version>.pkg` | double-click (signed + notarized when credentials set) · or `sudo installer -pkg AmoyFeelsSDK-<version>.pkg -target /` |
+| Windows | `AmoyFeelsSDK-<version>.msi` | double-click (per-user, no admin) · machine-wide: `msiexec /i AmoyFeelsSDK-<version>.msi ALLUSERS=1` |
+| Debian/Ubuntu | `amoyfeels-sdk-<version>.deb` | `sudo dpkg -i amoyfeels-sdk-<version>.deb` |
+| Fedora/RHEL | `amoyfeels-sdk-<version>.rpm` | `sudo rpm -i amoyfeels-sdk-<version>.rpm` |
+| any Linux | `AmoyFeelsSDK-<version>.tar.gz` | `tar -xzf … && sudo ./install.sh` |
+
+Each installer puts in place (no .NET bundling, no telemetry):
+
+- **`<prefix>/sdk/<version>/`** —
+  - `starter/` — ready-to-run standalone game skeleton (versions substituted).
+  - `cli/` — the standalone **`amoyfeels`** CLI (symlinked to `/usr/local/bin/amoyfeels` on macOS/Linux).
+  - `hub/` — the **`AmoyFeels.Editor.Panel`** host server and compiled `panel-ui` bundle (`wwwroot/`).
+  - `vulkan-runtime/` — bundled KosmicKrisp Vulkan runtime (macOS only).
+  - `docs/` — offline documentation site including `llms.txt`.
+  - `VERSION` — installed version stamp.
+- **`/Applications/AmoyFeels Hub.app`** (macOS) — double-clickable native desktop workspace wrapping `AmoyFeels.Editor.Panel` (dockable Projects, SDK switcher, Play/Stop, Live Inspector, Game View, Assets, Console, Build & Ship, and AI Agent API).
+- **`<prefix>/feed/`** — the shared local NuGet feed: this version's **27** `AmoyFeels.*` `.nupkg` files (including `AmoyFeels.Hosting`, `AmoyFeels.Generator`, `AmoyFeels.Numerics`, and `AmoyFeels.VulkanMac`), **merged alongside other installed versions** (additive — installing a newer SDK never removes older packages).
+- **Idempotent NuGet feed registration** as **`amoyfeels-local`**: adds or updates `amoyfeels-local` to point at `<prefix>/feed` (user-scope on macOS/Linux; user-scope or machine-level `%ProgramData%\NuGet\Config` on Windows with `ALLUSERS=1`).
+
+| Platform | Install prefix |
+|---|---|
+| macOS | `/usr/local/amoyfeels` (+ `/Applications/AmoyFeels Hub.app`, `/usr/local/bin/amoyfeels`) |
+| Windows | `%LOCALAPPDATA%\AmoyFeels` (per-user default) or `%ProgramFiles%\AmoyFeels` (`ALLUSERS=1`) |
+| Linux | `/opt/amoyfeels` (+ `/usr/local/bin/amoyfeels`) |
+
+Verify your install immediately after installing:
+
+```sh
+amoyfeels doctor      # checks .NET 10, SDK installs, amoyfeels-local feed, Vulkan runtime, AOT toolchain
+amoyfeels versions    # lists all installed SDK versions side by side
+amoyfeels hub         # launches AmoyFeels Hub
+```
+
+**Prerequisite (checked, not bundled):** the .NET 10 SDK. Installers detect it and
+print a clear instruction if it is missing (files still land; feed registration can be
+retried once `.NET 10` is installed).
+
+### Option B — NuGet packages from source (`pack.sh`)
+
+```bash
+bash ./build/pack.sh 0.2.0 ./nupkgs            # builds the 27 public packages
+dotnet nuget add source "$PWD/nupkgs" --name amoyfeels-local
+dotnet add package AmoyFeels.Hosting --version 0.2.0
+```
+
+> Package versions follow [VERSIONING.md](VERSIONING.md). Until a hosted public/private
+> NuGet feed is published, `amoyfeels-local` via the SDK installer or `pack.sh` is the
+> supported consumption path.
+
+### Option C — source reference (engine contributors)
 
 Clone the repository and reference the packages as projects, as the
 [Getting Started](GETTING-STARTED.md) guide shows:
 
 ```xml
 <ItemGroup>
+  <ProjectReference Include="path/to/src/AmoyFeels.Hosting/AmoyFeels.Hosting.csproj" />
   <ProjectReference Include="path/to/src/AmoyFeels.Core/AmoyFeels.Core.csproj" />
-  <ProjectReference Include="path/to/src/AmoyFeels.Render/AmoyFeels.Render.csproj" />
   <!-- …only what your game uses -->
 </ItemGroup>
 ```
-
-### Option B — NuGet packages (from `pack.sh`, or a hosted feed)
-
-```bash
-./build/pack.sh 0.2.0 ./nupkgs            # builds the 26 public packages
-dotnet nuget add source "$PWD/nupkgs" --name amoyfeels-local
-dotnet add package AmoyFeels.Core --version 0.2.0
-```
-
-> TODO(THE BUSINESS DECISION): the *hosted* feed location (public nuget.org vs.
-> private feed vs. licensed download) is not decided yet. Until then the local-feed
-> flow above is the supported consumption path. Package versions follow
-> [VERSIONING.md](VERSIONING.md).
-
-### Option C — platform-native SDK installer (recommended)
-
-Build the installers from `installer/` (or take the CI-built artifacts):
-
-| Platform | Artifact | Command |
-|---|---|---|
-| macOS | `AmoyFeelsSDK-<version>.pkg` | double-click (signed + notarized) · or `sudo installer -pkg AmoyFeelsSDK-<version>.pkg -target /` |
-| Windows | `AmoyFeelsSDK-<version>.msi` | double-click (per-user, no admin) · machine-wide: `msiexec /i AmoyFeelsSDK-<version>.msi ALLUSERS=1` |
-| Debian/Ubuntu | `amoyfeels-sdk-<version>.deb` | `sudo dpkg -i amoyfeels-sdk-<version>.deb` |
-| Fedora/RHEL | `amoyfeels-sdk-<version>.rpm` | `sudo rpm -i amoyfeels-sdk-<version>.rpm` |
-| any Linux | `AmoyFeelsSDK-<version>.tar.gz` | `tar -xzf … && sudo ./install.sh` |
-
-Each installer puts in place (and does **nothing else** — no .NET bundling, no
-PATH mutation, no telemetry):
-
-- **`<prefix>/sdk/<version>/`** — the starter project (`starter/`, ready to
-  `dotnet run`), offline docs (`docs/`, includes `llms.txt`), `VERSION`.
-- **`<prefix>/feed/`** — the shared NuGet feed: this version's 22 `AmoyFeels.*`
-  `.nupkg` files, **merged alongside other installed versions** (additive — a new
-  installer version never removes old packages).
-- **One-time, idempotent feed registration** as NuGet source **`amoyfeels-local`**
-  (checked before adding, never clobbers): user-scope by default; machine-level
-  (`%ProgramData%\NuGet\Config`) on Windows with `ALLUSERS=1`. NuGet has no
-  machine-wide config on macOS/Linux, so there registration is per-user and the
-  installers print the exact command for additional users.
-
-| Platform | Install prefix |
-|---|---|
-| macOS | `/usr/local/amoyfeels` |
-| Windows | `%LOCALAPPDATA%\AmoyFeels` (per-user default) or `%ProgramFiles%\AmoyFeels` (`ALLUSERS=1`) |
-| Linux | `/opt/amoyfeels` |
-
-**Prerequisite (checked, not bundled):** the .NET 10 SDK. Installers detect it and
-print a clear instruction if it is missing (files still land; the feed registration
-is retried when you run it yourself).
 
 ### Uninstall (per-version, complete)
 
@@ -103,9 +111,9 @@ Uninstalling removes **that version only**; other versions and their packages st
 
 | Platform | Remove one version | Then (when the last version is gone) |
 |---|---|---|
-| macOS | `sudo rm -rf /usr/local/amoyfeels/sdk/<version>` · `sudo pkgutil --forget com.amoyfeels.sdk.<version>` | `dotnet nuget remove source amoyfeels-local` · `sudo rm -rf /usr/local/amoyfeels` |
+| macOS | `sudo rm -rf /usr/local/amoyfeels/sdk/<version>` · `sudo pkgutil --forget com.amoyfeels.sdk.<version>` | `dotnet nuget remove source amoyfeels-local` · `sudo rm -rf /usr/local/amoyfeels /usr/local/bin/amoyfeels "/Applications/AmoyFeels Hub.app"` |
 | Windows | `msiexec /x AmoyFeelsSDK-<version>.msi` | `dotnet nuget remove source amoyfeels-local` (machine installs: delete `%ProgramData%\NuGet\Config\amoyfeels-local.config`) · delete `%LOCALAPPDATA%\AmoyFeels` |
-| Linux (deb) | `sudo dpkg -r amoyfeels-sdk-<version>` | `dotnet nuget remove source amoyfeels-local` · `sudo rm -rf /opt/amoyfeels` |
+| Linux (deb) | `sudo dpkg -r amoyfeels-sdk-<version>` | `dotnet nuget remove source amoyfeels-local` · `sudo rm -rf /opt/amoyfeels /usr/local/bin/amoyfeels` |
 | Linux (rpm) | `sudo rpm -e amoyfeels-sdk-<version>` | same |
 | tarball | `sudo ./uninstall.sh <version>` | same |
 
@@ -116,26 +124,27 @@ good.
 ## 2b. Multiple projects / engine versions
 
 Every project **pins its engine version** in its own `.csproj`
-(`<PackageReference Include="AmoyFeels.Core" Version="0.2.0" />`). Consequences,
-by design:
+(typically via `<AmoyFeelsVersion>0.1.0-ci.23</AmoyFeelsVersion>` or direct `<PackageReference>` pins). Consequences, by design:
 
 - **Multiple projects on different engine versions run side by side** — NuGet's
   global package cache isolates them completely.
-- **Upgrading a project = an explicit version bump** in its csproj. There are
-  **no surprise upgrades, ever** — installing a new SDK version changes nothing
-  for existing projects.
+- **Upgrading a project = an explicit version bump** — either edit `<AmoyFeelsVersion>` in
+  your `.csproj` or pick a new version from the **SDK dropdown** in **AmoyFeels Hub**.
+  Installing a new SDK never silently breaks existing projects.
 - **Upgrading the SDK installer is additive**: new `sdk/<version>/` + new packages
-  merged into `feed/`; old ones stay until their installers are uninstalled.
+  merged into `feed/`; old ones stay until uninstalled.
 - Teams can centralize pins with
   [`Directory.Packages.props`](https://learn.microsoft.com/nuget/consume-packages/central-package-management)
   (central package management) if one repo should own the engine version.
 
-## 3. Build your game
+## 3. Create & run your game
 
-Development build (fast, debuggable):
+With the SDK installed:
 
 ```bash
-dotnet run --project MyGame/MyGame.csproj
+amoyfeels new MyGame
+cd MyGame
+amoyfeels run           # or plain `dotnet run`, or click ▶ Play in AmoyFeels Hub
 ```
 
 Release build (managed — fine for local testing, still contains IL):
@@ -147,9 +156,18 @@ dotnet publish MyGame/MyGame.csproj -c Release
 ## 4. Ship — hardened native builds
 
 The hardened path compiles your game to **native machine code** with stripped
-symbols and platform hardening. Use the wrapper (it imports
-`build/Hardening.props` and flips `AmoyFeelsHardened=true`; ordinary dev
-builds are untouched):
+symbols and platform hardening. For standalone SDK games, use the CLI or the
+**Build & Ship** window inside **AmoyFeels Hub**:
+
+```bash
+# Standalone game project (from your game folder):
+amoyfeels ship --rid osx-arm64          # on an Apple-silicon Mac
+amoyfeels ship --rid win-x64            # on Windows x64
+amoyfeels ship --rid linux-x64          # on Linux x64
+```
+
+Or from the engine repository using the matrix wrapper (imports `build/Hardening.props`
+and flips `AmoyFeelsHardened=true`; ordinary dev builds are untouched):
 
 ```bash
 # on each target OS (NativeAOT uses the platform toolchain — no cross-OS):
@@ -160,12 +178,9 @@ builds are untouched):
 ./build/publish-matrix.sh --rid linux-arm64      # on Linux arm64
 ```
 
-Or let CI do it: `.github/workflows/engine-release.yml` builds the full matrix on
-native runners (macos-14, windows-latest, windows-11-arm, ubuntu-latest,
-ubuntu-24.04-arm), runs the headless smoke set, publishes hardened artifacts and
-uploads them. `windows-11-arm` fallback if the label is unavailable on your plan:
-cross-publish `win-arm64` from `windows-latest` with the VS arm64 toolset, or build
-on any arm64 Windows machine.
+In CI:
+- `.github/workflows/ci.yml` runs fast headless CPU tests (`Generator.Tests` + `smoke/cpu/*`) on every push/PR.
+- `.github/workflows/release.yml` checks out with `lfs: true`, builds the full 5-RID matrix on native runners (`macos-14`, `windows-latest`, `windows-11-arm`, `ubuntu-latest`, `ubuntu-24.04-arm`), runs smokes, builds hardened game artifacts, and packages all platform SDK installers.
 
 ### Artifact layout per platform
 
@@ -244,8 +259,11 @@ See also: [GETTING-STARTED.md](GETTING-STARTED.md) ·
 
 ## Vulkan runtime (macOS)
 
-The macOS `.pkg` ships the KosmicKrisp Vulkan runtime under `sdk/vulkan-runtime/`
-(also inside the `AmoyFeels.VulkanMac` nupkg in `feed/`). The Windows `.msi` and
-the Linux `.deb`/`.rpm` installers bundle **nothing** Vulkan-related — those
-platforms have native Vulkan drivers. Per-component licenses: `NOTICE.txt` +
-`LICENSES/` (Apache-2.0 for the Vulkan loader, MIT for KosmicKrisp/Mesa).
+The macOS `.pkg` ships the KosmicKrisp Vulkan runtime under `sdk/<version>/vulkan-runtime/`
+and inside the `AmoyFeels.VulkanMac` `.nupkg` in `feed/`. Games referencing
+`AmoyFeels.Hosting` + `AmoyFeels.VulkanMac` automatically copy the runtime into their
+output folder and self-bootstrap `VK_DRIVER_FILES` / `DYLD_FALLBACK_LIBRARY_PATH` at
+startup — no shell wrapper required. The Windows `.msi` and Linux `.deb`/`.rpm` installers
+bundle **nothing** Vulkan-related because those platforms ship native Vulkan drivers.
+Per-component licenses: `NOTICE.txt` + `LICENSES/` (Apache-2.0 for the Vulkan loader, MIT
+for KosmicKrisp/Mesa).
