@@ -1,10 +1,16 @@
 <script lang="ts">
-  // AddProjectButton — the whole add-project flow: the OS-native folder dialog
-  // (opened by the local host; browsers cannot), auto-add on pick, and a prompt
-  // when the folder is not an AmoyFeels game project. No web folder picker.
+  // AddProjectButton — opens OS-native folder dialog via local host and registers the project.
   import { api } from '../state.svelte';
 
-  let { onAdded }: { onAdded: () => void } = $props();
+  let {
+    onAdded,
+    variant = 'primary',
+    label = '+ Add Existing'
+  }: {
+    onAdded: () => void;
+    variant?: 'primary' | 'secondary';
+    label?: string;
+  } = $props();
 
   let busy = $state(false);
   let confirmPath = $state('');
@@ -45,7 +51,7 @@
 </script>
 
 <span class="wrap">
-  <button class="primary" onclick={pickNative} disabled={busy}>＋ Add project</button>
+  <button class={variant === 'primary' ? 'primary' : 'secondary'} onclick={pickNative} disabled={busy}>{label}</button>
   {#if confirmPath}
     <span class="confirm">
       ⚠ <code>{confirmPath}</code> is not an AmoyFeels game project.
@@ -58,6 +64,11 @@
 
 <style>
   .wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .secondary {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; color: var(--txt); font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .secondary:hover { border-color: var(--acc); color: var(--acc); }
   .confirm {
     display: inline-flex; align-items: center; gap: 8px;
     border: 1px solid var(--warn); border-radius: 8px; padding: 4px 10px;

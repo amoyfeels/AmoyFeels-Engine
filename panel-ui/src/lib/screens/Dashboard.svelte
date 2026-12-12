@@ -89,7 +89,7 @@
       } else {
         await api.playProject(path);
         logPath = path;
-        actionMsg = 'Started game (`dotnet run`).';
+        actionMsg = 'Launched game via dotnet run.';
       }
       await pollLive();
       await refreshProjects();
@@ -113,7 +113,7 @@
     try {
       const updated = await api.upgradeProjectSdk(path, version);
       await refreshProjects();
-      actionMsg = `Updated project SDK pin to ${updated}.`;
+      actionMsg = `Updated SDK version to ${updated}.`;
     } catch (e) {
       projError = String(e);
     }
@@ -123,6 +123,7 @@
     projError = '';
     try {
       await api.removeProject(path);
+      if (logPath === path) logPath = null;
       await refreshProjects();
     } catch (e) {
       projError = String(e);
@@ -132,199 +133,261 @@
   const activeLog = $derived(logPath ? running.find(r => r.path === logPath) ?? null : null);
 </script>
 
-<div class="grid">
-  <Card title="Projects" desc="Create, launch, open in your IDE, or switch SDK versions.">
-    <div class="toolbar">
-      <button class="primary" onclick={() => (showNew = !showNew)}>
-        {showNew ? 'Cancel' : '+ New Project'}
-      </button>
-      <AddProjectButton onAdded={() => void refreshProjects().catch(() => {})} />
-    </div>
-
-    {#if showNew}
-      <div class="newbox">
-        <input bind:value={newName} placeholder="Project name (e.g. HauntedDiner)" />
-        <div class="rowinline">
-          <input bind:value={newParent} placeholder="Parent folder (default: ~/amoyfeels-projects)" />
-          <button class="ghost" onclick={browseNewParent}>Browse…</button>
-        </div>
-        <div class="rowinline">
-          <select bind:value={newSdk}>
-            {#if sdk?.versions.length}
-              {#each sdk.versions as v (v)}<option value={v}>SDK {v}</option>{/each}
-            {:else}
-              <option value="0.1.0-sdk">SDK 0.1.0-sdk</option>
-            {/if}
-          </select>
-          <button class="primary" disabled={creating} onclick={createNewProject}>
-            {creating ? 'Creating…' : 'Create & Open'}
-          </button>
-        </div>
-      </div>
-    {/if}
-
-    {#each ui.projects as p (p.path)}
-      {@const proc = runningFor(p.path)}
-      <div class="pcard" class:on={p.path === ui.activeProjectPath}>
-        <button class="phead" onclick={() => switchProject(p.path)}>
-          <div>
-            <b>{p.name}</b>
-            <Pill tone="acc">{p.engineVersion}</Pill>
-            {#if p.path === ui.activeProjectPath}<Pill tone="ok">active</Pill>{/if}
-            {#if proc?.alive}<Pill tone="ok">running · pid {proc.pid}</Pill>{/if}
-            <div class="when">{p.path}</div>
-          </div>
+<div class="layout">
+  <!-- Full-width Projects Hero (Unity Hub / Cocos Dashboard style) -->
+  <section class="hero">
+    <Card title="Projects" desc="Create new games, launch Play mode, open in your IDE, or switch SDK versions.">
+      <div class="toolbar">
+        <button class="primary" onclick={() => (showNew = !showNew)}>
+          {showNew ? 'Cancel' : '+ New Project'}
         </button>
-        <div class="pactions">
-          <button class={proc?.alive ? 'danger' : 'primary'} onclick={() => togglePlay(p.path)}>
-            {proc?.alive ? '■ Stop' : '▶ Play'}
-          </button>
-          <button class="ghost" onclick={() => openIn(p.path, 'folder')}>Folder</button>
-          <button class="ghost" onclick={() => openIn(p.path, 'vscode')}>VS Code</button>
-          <button class="ghost" onclick={() => openIn(p.path, 'rider')}>Rider</button>
-          {#if proc}
-            <button class="ghost" onclick={() => (logPath = logPath === p.path ? null : p.path)}>
-              {logPath === p.path ? 'Hide Log' : 'Log'}
+        <AddProjectButton variant="secondary" label="Open Existing…" onAdded={() => void refreshProjects().catch(() => {})} />
+        {#if actionMsg}<span class="okmsg">{actionMsg}</span>{/if}
+      </div>
+
+      {#if showNew}
+        <div class="newbox">
+          <div class="newgrid">
+            <label class="field">
+              <span>Project name</span>
+              <input bind:value={newName} placeholder="e.g. HauntedDiner" />
+            </label>
+            <label class="field">
+              <span>SDK version</span>
+              <select bind:value={newSdk}>
+                {#if sdk?.versions.length}
+                  {#each sdk.versions as v (v)}<option value={v}>{v}</option>{/each}
+                {:else}
+                  <option value="0.1.0-sdk">0.1.0-sdk</option>
+                {/if}
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span>Parent folder</span>
+            <div class="rowinline">
+              <input bind:value={newParent} placeholder="Default: ~/amoyfeels-projects" />
+              <button class="ghost" onclick={browseNewParent}>Browse…</button>
+              <button class="primary" disabled={creating} onclick={createNewProject}>
+                {creating ? 'Creating…' : 'Create Project'}
+              </button>
+            </div>
+          </label>
+        </div>
+      {/if}
+
+      <div class="plist">
+        {#each ui.projects as p (p.path)}
+          {@const proc = runningFor(p.path)}
+          <div class="prow" class:on={p.path === ui.activeProjectPath}>
+            <button class="pmeta" onclick={() => switchProject(p.path)}>
+              <div class="ptitle">
+                <span class="pname">{p.name}</span>
+                {#if p.path === ui.activeProjectPath}<Pill tone="acc">active</Pill>{/if}
+                {#if proc?.alive}<Pill tone="ok">running · pid {proc.pid}</Pill>{/if}
+              </div>
+              <div class="ppath mono">{p.path}</div>
             </button>
-          {/if}
-          {#if sdk && sdk.versions.length > 0 && p.engineVersion !== 'source'}
-            <select
-              class="verpick"
-              aria-label="Switch SDK version"
-              value={p.engineVersion}
-              onchange={(e) => upgradeSdk(p.path, (e.currentTarget as HTMLSelectElement).value)}
-            >
-              {#if !sdk.versions.includes(p.engineVersion)}
-                <option value={p.engineVersion}>{p.engineVersion}</option>
+
+            <div class="pcontrols">
+              {#if sdk && sdk.versions.length > 0 && p.engineVersion !== 'source'}
+                <label class="sdkwrap" title="Pinned AmoyFeels SDK version">
+                  <span class="sdktag">SDK</span>
+                  <select
+                    class="verpick"
+                    aria-label="Switch SDK version"
+                    value={p.engineVersion}
+                    onchange={(e) => upgradeSdk(p.path, (e.currentTarget as HTMLSelectElement).value)}
+                  >
+                    {#if !sdk.versions.includes(p.engineVersion)}
+                      <option value={p.engineVersion}>{p.engineVersion}</option>
+                    {/if}
+                    {#each sdk.versions as v (v)}<option value={v}>{v}</option>{/each}
+                  </select>
+                </label>
+              {:else}
+                <Pill tone="acc">{p.engineVersion}</Pill>
               {/if}
-              {#each sdk.versions as v (v)}<option value={v}>SDK {v}</option>{/each}
-            </select>
-          {/if}
-          <button class="ghost del" title="Remove from Hub list" onclick={() => removeProj(p.path)}>×</button>
+
+              <div class="btngroup">
+                <button class="ghost" onclick={() => openIn(p.path, 'folder')}>Finder</button>
+                <button class="ghost" onclick={() => openIn(p.path, 'vscode')}>VS Code</button>
+                <button class="ghost" onclick={() => openIn(p.path, 'rider')}>Rider</button>
+              </div>
+
+              {#if proc}
+                <button class="ghost" onclick={() => (logPath = logPath === p.path ? null : p.path)}>
+                  {logPath === p.path ? 'Hide Log' : 'Log'}
+                </button>
+              {/if}
+
+              <button class={proc?.alive ? 'danger playbtn' : 'primary playbtn'} onclick={() => togglePlay(p.path)}>
+                {proc?.alive ? '■ Stop' : '▶ Play'}
+              </button>
+
+              <button class="iconbtn" title="Remove from Hub list (keeps files on disk)" onclick={() => removeProj(p.path)}>×</button>
+            </div>
+          </div>
+        {/each}
+      </div>
+
+      {#if ui.projects.length === 0}
+        <p class="empty">No projects yet — click <b>+ New Project</b> or <b>Open Existing…</b> to add a game folder.</p>
+      {/if}
+      {#if projError}<p class="err">{projError}</p>{/if}
+
+      {#if activeLog}
+        <div class="logbox">
+          <div class="loghdr">
+            <span class="mono">
+              {activeLog.path} · {activeLog.alive ? `running (pid ${activeLog.pid})` : `exited (${activeLog.exitCode ?? 0})`}
+            </span>
+            <button class="ghost" onclick={() => (logPath = null)}>Close</button>
+          </div>
+          <pre>{activeLog.logs.length ? activeLog.logs.join('\n') : (activeLog.alive ? '(running — waiting for stdout…)' : '(exited cleanly with no stdout)')}</pre>
         </div>
-      </div>
-    {/each}
+      {/if}
+    </Card>
+  </section>
 
-    {#if ui.projects.length === 0}
-      <p class="empty">No projects yet — click <b>+ New Project</b> or add an existing folder (like <code>night-shift</code>).</p>
-    {/if}
-    {#if actionMsg}<p class="okmsg">{actionMsg}</p>{/if}
-    {#if projError}<p class="err">{projError}</p>{/if}
-
-    {#if activeLog}
-      <div class="logbox">
-        <div class="loghdr">
-          <span>Output — {activeLog.path} ({activeLog.alive ? `pid ${activeLog.pid}` : `exited ${activeLog.exitCode}`})</span>
-          <button class="ghost" onclick={() => (logPath = null)}>Close</button>
+  <!-- Balanced 2-column row underneath -->
+  <div class="subgrid">
+    <Card title="SDK & Environment Health" desc="Installed SDK versions, NuGet feed, Vulkan runtime, and NativeAOT toolchain.">
+      {#if sdk}
+        <div class="row">
+          <span>SDK versions</span>
+          <b class="mono">{sdk.versions.length ? sdk.versions.join(' · ') : 'none installed'}</b>
         </div>
-        <pre>{activeLog.logs.join('\n') || '(waiting for output…)'}</pre>
-      </div>
-    {/if}
-  </Card>
-
-  <Card title="SDK & Environment Health" desc="Live check of installed SDK versions, NuGet feed, Vulkan, and AOT toolchain.">
-    {#if sdk}
-      <div class="row">
-        <span>SDK versions</span>
-        <b>{sdk.versions.length ? sdk.versions.join(' · ') : 'none installed'}</b>
-      </div>
-      <div class="row">
-        <span>.NET SDK</span>
-        <Pill tone={sdk.dotnetVersion ? 'ok' : 'bad'}>{sdk.dotnetVersion ?? 'missing'}</Pill>
-      </div>
-      <div class="row">
-        <span>NuGet feed</span>
-        <Pill tone={sdk.feedRegistered && sdk.feedMatches ? 'ok' : 'warn'}>
-          {sdk.feedRegistered ? `amoyfeels-local · ${sdk.feedPackageCount} pkg${sdk.feedMatches ? ' ✓' : ' (path mismatch)'}` : 'not registered'}
-        </Pill>
-      </div>
-      <div class="row">
-        <span>Vulkan runtime</span>
-        <Pill tone={sdk.vulkanOk ? 'ok' : 'bad'}>{sdk.vulkanStatus}</Pill>
-      </div>
-      <div class="row">
-        <span>AOT toolchain</span>
-        <Pill tone={sdk.aotToolchain ? 'ok' : 'warn'}>{sdk.aotToolchain ? 'ready ✓' : 'not found'}</Pill>
-      </div>
-      <div class="row">
-        <span>Host RID</span>
-        <span class="mono">{sdk.hostRid}</span>
-      </div>
-    {:else}
-      <p class="empty">Checking local SDK…</p>
-    {/if}
-  </Card>
-
-  <Card title="Live GameLink Sessions" desc="Running dev builds announce themselves over GameLink — attach to inspect.">
-    {#if error}<p class="err">{error}</p>{/if}
-    {#if games.length === 0 && !error}
-      <p class="empty">No live GameLink sessions. Hit <b>▶ Play</b> on a project or run <code>amoyfeels run</code>.</p>
-    {/if}
-    {#each games as g (g.port)}
-      <div class="row">
-        <div>
-          <b>{g.name}</b> <Pill tone="acc">pid {g.pid}</Pill> <Pill>port {g.port}</Pill>
-          <div class="when">started {new Date(g.startedAt).toLocaleTimeString()}</div>
+        <div class="row">
+          <span>.NET SDK</span>
+          <Pill tone={sdk.dotnetVersion ? 'ok' : 'bad'}>{sdk.dotnetVersion ?? 'missing'}</Pill>
         </div>
-        <button class="primary" onclick={() => attach(g)}>Attach</button>
-      </div>
-    {/each}
-  </Card>
+        <div class="row">
+          <span>NuGet feed</span>
+          <Pill tone={sdk.feedRegistered && sdk.feedMatches ? 'ok' : 'warn'}>
+            {sdk.feedRegistered ? `amoyfeels-local · ${sdk.feedPackageCount} pkg${sdk.feedMatches ? ' ✓' : ' (mismatch)'}` : 'not registered'}
+          </Pill>
+        </div>
+        <div class="row">
+          <span>Vulkan runtime</span>
+          <Pill tone={sdk.vulkanOk ? 'ok' : 'bad'}>{sdk.vulkanStatus}</Pill>
+        </div>
+        <div class="row">
+          <span>AOT toolchain</span>
+          <Pill tone={sdk.aotToolchain ? 'ok' : 'warn'}>{sdk.aotToolchain ? 'ready ✓' : 'not found'}</Pill>
+        </div>
+        <div class="row">
+          <span>Host RID</span>
+          <span class="mono">{sdk.hostRid}</span>
+        </div>
+      {:else}
+        <p class="empty">Checking local SDK…</p>
+      {/if}
+    </Card>
+
+    <Card title="Live GameLink Sessions" desc="Running dev builds with AmoyFeels.GameLink appear here for live inspection.">
+      {#if error}<p class="err">{error}</p>{/if}
+      {#if games.length === 0 && !error}
+        <p class="empty">No live GameLink sessions detected. Click <b>▶ Play</b> above or run <code>amoyfeels run</code>.</p>
+      {/if}
+      {#each games as g (g.port)}
+        <div class="row">
+          <div>
+            <b>{g.name}</b> <Pill tone="acc">pid {g.pid}</Pill> <Pill>port {g.port}</Pill>
+            <div class="when">started {new Date(g.startedAt).toLocaleTimeString()}</div>
+          </div>
+          <button class="primary" onclick={() => attach(g)}>Attach</button>
+        </div>
+      {/each}
+    </Card>
+  </div>
 </div>
 
 <style>
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+  .layout { display: flex; flex-direction: column; gap: 16px; max-width: 1200px; }
+  .hero { width: 100%; }
+  .subgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
   .newbox {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    padding: 10px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px;
   }
-  .rowinline { display: flex; gap: 6px; }
-  .newbox input, .newbox select {
-    flex: 1; background: var(--panel2); border: 1px solid var(--line); border-radius: 7px;
-    padding: 6px 9px; color: var(--txt); font-size: 12px;
+  .newgrid { display: grid; grid-template-columns: 1fr 220px; gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--dim); }
+  .rowinline { display: flex; gap: 8px; }
+  .rowinline input { flex: 1; }
+
+  .plist { display: flex; flex-direction: column; gap: 8px; }
+  .prow {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+    background: var(--bg); transition: border-color 0.15s ease;
   }
-  .pcard {
-    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
-    background: var(--panel); display: flex; flex-direction: column; gap: 8px;
+  .prow:hover { border-color: #365078; }
+  .prow.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 5%, var(--bg)); }
+
+  .pmeta {
+    background: none; border: none; padding: 0; text-align: left; color: var(--txt);
+    cursor: pointer; flex: 1; min-width: 220px;
   }
-  .pcard.on { border-color: var(--acc); }
-  .phead {
-    background: none; border: none; padding: 0; text-align: left; color: var(--txt); cursor: pointer;
+  .pmeta:hover { color: var(--txt); }
+  .ptitle { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pname { font-size: 14px; font-weight: 700; color: var(--txt); }
+  .ppath { color: var(--dim); font-size: 11px; margin-top: 3px; word-break: break-all; }
+
+  .pcontrols { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sdkwrap {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 0 4px 0 8px; height: 30px;
   }
-  .pactions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sdktag { font-size: 10.5px; color: var(--dim); font-weight: 600; letter-spacing: 0.03em; }
+  .verpick {
+    background: transparent; border: none; padding: 2px 4px; color: var(--acc);
+    font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .verpick:focus-visible { outline: none; }
+
+  .btngroup { display: inline-flex; gap: 4px; }
   .primary {
-    background: var(--acc); border: none; border-radius: 7px; padding: 5px 11px;
-    color: var(--bg); font-size: 11.5px; font-weight: 600; cursor: pointer;
+    background: var(--acc); border: 1px solid var(--acc); border-radius: 8px; padding: 6px 13px;
+    color: #062825; font-size: 12px; font-weight: 600; cursor: pointer; height: 30px;
+    display: inline-flex; align-items: center;
   }
   .danger {
-    background: var(--bad, #ef4444); border: none; border-radius: 7px; padding: 5px 11px;
-    color: #fff; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    background: var(--bad, #ef4444); border: 1px solid var(--bad, #ef4444); border-radius: 8px;
+    padding: 6px 13px; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; height: 30px;
+    display: inline-flex; align-items: center;
   }
+  .playbtn { min-width: 78px; justify-content: center; }
   .ghost {
-    background: var(--panel2); border: 1px solid var(--line); border-radius: 7px;
-    padding: 4px 9px; color: var(--txt); font-size: 11.5px; cursor: pointer;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 5px 10px; color: var(--txt); font-size: 11.5px; cursor: pointer; height: 30px;
+    display: inline-flex; align-items: center;
   }
   .ghost:hover { border-color: var(--acc); color: var(--acc); }
-  .ghost.del { margin-left: auto; color: var(--dim); }
-  .verpick {
-    background: var(--panel2); border: 1px solid var(--line); border-radius: 7px;
-    padding: 4px 7px; color: var(--txt); font-size: 11px;
+  .iconbtn {
+    background: transparent; border: 1px solid transparent; border-radius: 8px;
+    width: 28px; height: 30px; padding: 0; color: var(--dim); font-size: 15px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
   }
+  .iconbtn:hover { border-color: var(--bad); color: var(--bad); }
+
   .logbox {
-    margin-top: 10px; background: #070c16; border: 1px solid var(--line); border-radius: 8px; padding: 8px;
+    margin-top: 12px; background: #070c16; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
   }
-  .loghdr { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
+  .loghdr { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--dim); margin-bottom: 8px; }
   .logbox pre { margin: 0; max-height: 180px; overflow: auto; font-size: 11px; color: #c8d4e2; white-space: pre-wrap; }
+
   .row {
     display: flex; justify-content: space-between; align-items: center; gap: 10px;
     padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 12.5px;
   }
   .row:last-child { border-bottom: none; }
   .when { color: var(--dim); font-size: 11px; margin-top: 2px; }
-  .empty, .err, .okmsg { font-size: 12px; margin-top: 8px; }
-  .empty { color: var(--dim); }
-  .err { color: var(--bad, #f87171); }
-  .okmsg { color: var(--ok, #34d399); }
-  .mono { font-family: monospace; font-size: 11.5px; }
+  .empty { color: var(--dim); font-size: 12px; margin-top: 8px; }
+  .err { color: var(--bad, #f87171); font-size: 12px; margin-top: 8px; }
+  .okmsg { color: var(--ok, #4ade80); font-size: 12px; margin-left: 6px; }
+  .mono { font-family: var(--mono); font-size: 11.5px; }
 </style>

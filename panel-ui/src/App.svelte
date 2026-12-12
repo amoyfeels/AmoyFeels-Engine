@@ -132,14 +132,6 @@
   .projitem:hover { border-color: var(--line); }
   .projitem.on { border-color: var(--acc); color: var(--acc); }
   .projadd { display: flex; gap: 6px; margin-top: 6px; }
-  .projadd input {
-    flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-    padding: 5px 8px; color: var(--txt); font-size: 12px;
-  }
-  .projadd button {
-    background: var(--acc); border: none; border-radius: 8px; padding: 5px 12px;
-    color: var(--bg); font-size: 12px; font-weight: 600; cursor: pointer;
-  }
   .dim { color: var(--dim); font-size: 11px; }
   .err { color: var(--bad, #f87171); font-size: 11px; margin: 2px 4px 0; }
   .pill {

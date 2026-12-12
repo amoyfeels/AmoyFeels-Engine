@@ -7,47 +7,82 @@
 
   let tokenInput = $state(ui.panelToken);
   let testResult = $state('');
+  let copied = $state(false);
   let help = $state<HelpDoc | null>(null);
+  let apiOrigin = $state('');
 
   onMount(() => {
+    apiOrigin = window.location.origin;
     api.help().then(h => (help = h)).catch(() => (help = null));
   });
 
   function saveToken(): void {
     ui.panelToken = tokenInput;
     localStorage.setItem('amoyfeels.panel.token', tokenInput);
-    testResult = 'saved';
+    testResult = 'Token saved.';
+  }
+
+  async function copyToken(): Promise<void> {
+    if (!ui.panelToken) return;
+    try {
+      await navigator.clipboard.writeText(ui.panelToken);
+      copied = true;
+      setTimeout(() => (copied = false), 1800);
+    } catch {
+      testResult = 'Could not access clipboard.';
+    }
   }
 
   async function testConnection(): Promise<void> {
     try {
       const h = await api.health();
-      testResult = `ok — version ${h.version}${ui.simulated ? ' (simulated)' : ''}`;
+      testResult = `Connected — Hub API v${h.version}${ui.simulated ? ' (simulated)' : ''}`;
     } catch (e) {
-      testResult = `failed: ${String(e)}`;
+      testResult = `Failed: ${String(e)}`;
     }
   }
 
   function curl(ep: HelpDoc['endpoints'][number]): string {
+    const base = apiOrigin || 'http://localhost:5177';
     const auth = `curl -H 'Authorization: Bearer $TOKEN'`;
-    if (ep.method === 'POST') return `${auth} -X POST -H 'Content-Type: application/json' -d '{"cmd":"…"}' http://127.0.0.1:5177${ep.path}`;
-    if (ep.method === 'SSE') return `curl -N ${auth} 'http://127.0.0.1:5177${ep.path}'`;
-    return `${auth} http://127.0.0.1:5177${ep.path}`;
+    if (ep.method === 'POST') return `${auth} -X POST -H 'Content-Type: application/json' -d '{}' ${base}${ep.path}`;
+    if (ep.method === 'SSE') return `curl -N ${auth} '${base}${ep.path}'`;
+    return `${auth} ${base}${ep.path}`;
   }
 </script>
 
-<div class="grid">
-  <Card title="Connection" desc="Panel token — used as a Bearer header; SSE also accepts it as ?ptoken=.">
-    <div class="row">
-      <input type="password" placeholder="panel token" bind:value={tokenInput} />
-      <button onclick={saveToken}>Save</button>
-      <button class="primary" onclick={() => void testConnection()}>Test</button>
+<div class="layout">
+  <Card
+    title="AI Agent & Local API Access"
+    desc="AmoyFeels Hub exposes a local REST API so AI coding agents (Claude, Codex, Cursor, Gemini CLI) can inspect your running game, capture screenshots, or trigger builds."
+  >
+    <div class="statusrow">
+      <div class="statusleft">
+        <Pill tone={ui.simulated ? 'warn' : 'ok'}>
+          {ui.simulated ? 'Simulated mode (no Hub server)' : 'Auto-connected ✓'}
+        </Pill>
+        {#if apiOrigin}<code class="dim">{apiOrigin}</code>{/if}
+      </div>
+      <div class="statusactions">
+        <button class="primary" onclick={() => void copyToken()} disabled={!ui.panelToken}>
+          {copied ? 'Copied ✓' : 'Copy Agent Token'}
+        </button>
+        <button onclick={() => void testConnection()}>Test API</button>
+      </div>
     </div>
-    {#if testResult}<p class="dim">{testResult}</p>{/if}
-    <p class="dim">Dev tip: launch with <code>?token=…</code> once to seed it here.</p>
+
+    {#if testResult}<p class="msg">{testResult}</p>{/if}
+
+    <details class="manual">
+      <summary>Manual token override (only needed when opening in an external browser)</summary>
+      <div class="row">
+        <input type="password" placeholder="panel token" bind:value={tokenInput} />
+        <button onclick={saveToken}>Save</button>
+      </div>
+    </details>
   </Card>
 
-  <Card title="Agent cheat-sheet" desc="Every endpoint, with its curl form — the panel teaches the agent API.">
+  <Card title="Agent API Reference" desc="Every Hub endpoint with ready-to-run curl commands for AI agents or scripts.">
     {#if help}
       {#each help.endpoints as ep (`${ep.method} ${ep.path}`)}
         <div class="ep">
@@ -57,14 +92,19 @@
         </div>
       {/each}
     {:else}
-      <p class="dim">help unavailable</p>
+      <p class="dim">API reference unavailable.</p>
     {/if}
   </Card>
 </div>
 
 <style>
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
-  .row { display: flex; gap: 8px; }
+  .layout { display: flex; flex-direction: column; gap: 16px; max-width: 1000px; }
+  .statusrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .statusleft, .statusactions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .msg { color: var(--ok); font-size: 12px; margin-top: 8px; }
+  .manual { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+  .manual summary { cursor: pointer; font-size: 11.5px; color: var(--dim); }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
   .row input { flex: 1; }
   .ep { padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .ep:last-child { border-bottom: none; }
@@ -74,5 +114,5 @@
     border-radius: 6px; padding: 5px 8px; margin-top: 5px;
     white-space: pre-wrap; word-break: break-all; color: var(--dim);
   }
-  .dim { color: var(--dim); font-size: 11.5px; margin: 6px 0; }
+  .dim { color: var(--dim); font-size: 11.5px; margin: 4px 0; }
 </style>
