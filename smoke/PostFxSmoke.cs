@@ -147,6 +147,7 @@ try
         {
             Position = new float2(0, 512),
             Size = new float2(512, 512),
+            Color = new float4(1, 1, 1, 1),
             Origin = new float2(0, 0),
             Layer = 0,
         });
