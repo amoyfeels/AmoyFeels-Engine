@@ -65,7 +65,7 @@ try
     while (!window.ShouldClose)
     {
         Glfw.PollEvents();
-        if (clock.ElapsedMilliseconds >= 2000)
+        if (clock.ElapsedMilliseconds >= 4000)
             window.RequestClose();
         renderer.BeginFrame(camera.View(), camera.Projection(aspect));
         renderer.Draw(triangle, float4x4.Identity, new float4(1f, 1f, 1f, 1f));

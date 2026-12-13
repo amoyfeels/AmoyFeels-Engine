@@ -84,7 +84,7 @@ try
     while (!window.ShouldClose)
     {
         Glfw.PollEvents();
-        if (clock.ElapsedMilliseconds >= 2000)
+        if (clock.ElapsedMilliseconds >= 4000)
             window.RequestClose();
         renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
         renderer.Begin2D(camera);
