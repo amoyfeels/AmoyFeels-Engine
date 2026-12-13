@@ -37,4 +37,27 @@ public static class SystemFont
 
         return null;
     }
+
+    /// <summary>Finds a system color-emoji font (sbix/CBDT) for the SDF fallback chain,
+    /// or null when the platform has none at a known path.</summary>
+    public static string? FindEmojiFont()
+    {
+        string[] candidates = OperatingSystem.IsMacOS()
+            ? ["/System/Library/Fonts/Apple Color Emoji.ttc"]
+            : OperatingSystem.IsWindows()
+                ? [@"C:\Windows\Fonts\seguiemj.ttf"]
+                : [
+                    "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+                    "/usr/share/fonts/noto-color-emoji/NotoColorEmoji.ttf",
+                    "/usr/share/fonts/truetype/noto/NotoColorEmoji-Regular.ttf",
+                  ];
+
+        foreach (var path in candidates)
+        {
+            if (File.Exists(path))
+                return path;
+        }
+
+        return null;
+    }
 }

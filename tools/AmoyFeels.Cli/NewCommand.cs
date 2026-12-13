@@ -148,7 +148,7 @@ internal static class NewCommand
         {
             private OrthoCamera2D _camera = null!;
             private ShapeBatch _shapes = null!;
-            private (FontAtlas Font, Texture2D Tex) _text;
+            private SdfFont? _text;
             private string? _shotPath;
             private FrameCapture? _shot;
             private int _frames;
@@ -171,8 +171,7 @@ internal static class NewCommand
 
                 var fontPath = SystemFont.FindSystemFont()
                     ?? throw new InvalidOperationException("No system font found.");
-                var font = new FontAtlas(fontPath, 16);
-                _text = (font, Renderer.CreateTexture2D(font.Width, font.Height, font.Rgba));
+                _text = new SdfFont(Renderer, fontPath, 16, SystemFont.FindEmojiFont());
 
                 _shotPath = Environment.GetEnvironmentVariable("AMOYFEELS_SHOT");
             }
@@ -204,19 +203,7 @@ internal static class NewCommand
 
             private void DrawText(string text, float2 topLeft, Color color)
             {
-                var layout = TextLayout.Layout(_text.Font, text, new float2(0, 0), 0, color);
-                foreach (var q in layout.Quads)
-                {
-                    Renderer.DrawSprite(_text.Tex, new Sprite2D
-                    {
-                        Position = new float2(topLeft.X + q.Position.X, topLeft.Y - q.Position.Y),
-                        Size = q.Size,
-                        Color = q.Color,
-                        UvMin = q.UvMin,
-                        UvMax = q.UvMax,
-                        Layer = 2,
-                    });
-                }
+                _text!.DrawText(text, topLeft, 0, color, layer: 2);
             }
 
             public override void Dispose()

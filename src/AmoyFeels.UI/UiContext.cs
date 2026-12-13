@@ -100,7 +100,7 @@ public sealed class UiContext
     public long Frame => _frame;
 
     /// <summary>Creates a UI context over the production renderer/font backend.</summary>
-    public UiContext(Renderer renderer, FontAtlas font)
+    public UiContext(Renderer renderer, SdfFont font)
         : this(new RendererUiDraw(renderer, font))
     {
     }

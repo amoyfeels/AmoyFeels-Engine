@@ -67,7 +67,7 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
         ViewSize = new float2(480, 270),
     };
 
-    readonly FontAtlas _hudFont;
+    readonly SdfFont _hudFont;
     readonly Texture2D _hudText;
     readonly Texture2D _coin;
     readonly Texture2D _white;
@@ -133,10 +133,8 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
         _ui = ui;
         _blip = audio is null ? default : audio.LoadTone(1320, 0.07f, 0.35f);
 
-        // Small pixel text: Nearest filtering keeps the glyphs crunchy at 2x zoom.
-        _hudFont = new FontAtlas(fontPath, 12);
-        _hudText = renderer.CreateTexture2D(_hudFont.Width, _hudFont.Height, _hudFont.Rgba);
-        renderer.SetFilter(_hudText, TextureFilter.Nearest);
+        // SDF glyphs: crisp at any zoom — the per-size bitmap atlas is retired.
+        _hudFont = new SdfFont(renderer, fontPath, 12, SystemFont.FindEmojiFont());
 
         // File-backed assets (M8 hot reload): seed assets/ on first run from the
         // procedural art, then load through the real loaders — editing a seeded file
@@ -813,21 +811,9 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
     float2 BodyPos(Body2DHandle handle) =>
         _physics.TryGetBody(handle, out var body) ? body.Position : new float2(0, 0);
 
-    /// <summary>Draws small pixel text; TextLayout is +Y-DOWN, the world is Y-UP (flipped).</summary>
+    /// <summary>Draws small pixel text through the SDF pipeline.</summary>
     void Text(Renderer r, string text, float2 topLeft, float maxWidth, float4 color, int layer)
     {
-        var layout = TextLayout.Layout(_hudFont, text, new float2(0, 0), maxWidth, color);
-        foreach (var q in layout.Quads)
-        {
-            r.DrawSprite(_hudText, new Sprite2D
-            {
-                Position = new float2(topLeft.X + q.Position.X, topLeft.Y - q.Position.Y),
-                Size = q.Size,
-                Color = q.Color,
-                UvMin = q.UvMin,
-                UvMax = q.UvMax,
-                Layer = layer,
-            });
-        }
+        _hudFont.DrawText(text, topLeft, maxWidth, color, layer);
     }
 }

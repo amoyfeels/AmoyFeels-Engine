@@ -112,8 +112,7 @@ sealed class Game : IDisposable
     int _transitionMidpoints; // midpoints fired by the CURRENT transition (selftest asserts)
 
     // Panic banner assets (drawn in its own 2D pass on a fixed 1280x720 camera).
-    FontAtlas? _menuFont;
-    Texture2D? _menuText;
+    SdfFont? _menuFont;
     Texture2D? _white;
     readonly OrthoCamera2D _bannerCamera = new()
     {
@@ -198,8 +197,7 @@ sealed class Game : IDisposable
         _slots = new SaveSlots(Path.Combine(Environment.CurrentDirectory, "saves"));
 
         // Player menus: the main menu is the first screen; the pause menu overlays scenes.
-        _menuFont = new FontAtlas(fontPath, 20);
-        _menuText = _renderer.CreateTexture2D(_menuFont.Width, _menuFont.Height, _menuFont.Rgba);
+        _menuFont = new SdfFont(_renderer, fontPath, 20, SystemFont.FindEmojiFont());
         _white = _renderer.CreateTexture2D(4, 4, Art.White());
         _transition = new TransitionController { OverlayTexture = _white };
         _menu = new SceneMenu(_renderer, _hub, _map, _menuFont,
@@ -1378,22 +1376,10 @@ sealed class Game : IDisposable
             Layer = 100,
         });
 
-        // TextLayout is +Y-down; the world is Y-up, so rows are flipped at draw (the same
-        // pattern the scenes use).
-        var layout = TextLayout.Layout(_menuFont!, $"PANICKED ({_panicMessage}) — see crash-reports",
-            new float2(0, 0), 1200, new float4(1f, 1f, 1f, 1f));
-        foreach (var q in layout.Quads)
-        {
-            r.DrawSprite(_menuText!, new Sprite2D
-            {
-                Position = new float2(24 + q.Position.X, 706 - q.Position.Y),
-                Size = q.Size,
-                Color = q.Color,
-                UvMin = q.UvMin,
-                UvMax = q.UvMax,
-                Layer = 101,
-            });
-        }
+        // SDF text: layout space is +Y-down, the world is Y-up — SdfFont flips at draw,
+        // so the anchor is the banner text's top-left (just below the slab's top edge).
+        _menuFont!.DrawText($"PANICKED ({_panicMessage}) — see crash-reports",
+            new float2(24, 706), 1200, new float4(1f, 1f, 1f, 1f), layer: 101);
 
         r.End2D();
     }

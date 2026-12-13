@@ -37,11 +37,30 @@ internal static unsafe partial class FreeTypeNative
     /// hint below 8px and FT_Load_Char fails with error 133 while FT_Set_Pixel_Sizes lied OK.</summary>
     internal const int LoadNoHinting = 1 << 1;
 
+    /// <summary>FT_LOAD_NO_BITMAP (freetype.h): skip embedded bitmap strikes — SDF generation
+    /// only works from scalable outlines.</summary>
+    internal const int LoadNoBitmap = 1 << 3;
+
+    /// <summary>FT_LOAD_COLOR (freetype.h): load embedded color bitmaps (sbix / CBDT / COLR —
+    /// the emoji path). Output pixel mode is BGRA, premultiplied, sRGB.</summary>
+    internal const int LoadColor = 1 << 20;
+
+    /// <summary>FT_LOAD_TARGET_SDF (freetype.h): render the glyph as a signed distance field.
+    /// FT_RENDER_MODE_SDF = 5 in FT_Render_Mode (NORMAL, LIGHT, MONO, LCD, LCD_V, SDF) and
+    /// FT_LOAD_TARGET_(x) = ((x) &amp; 15) &lt;&lt; 16 — verified against the headers shipped in
+    /// Ahwoo.Brutal.FreeType 2026.10.2. Output: 8-bit distance bytes, 128 = edge, spread = 8.</summary>
+    internal const int LoadTargetSdf = 5 << 16;
+
     /// <summary>FT_PIXEL_MODE_GRAY (ftimage.h): 8-bit coverage bitmap, one byte per pixel.</summary>
     internal const int PixelModeGray = 2;
 
     /// <summary>FT_PIXEL_MODE_MONO (ftimage.h): 1-bit bitmap, MSB-first, `pitch` bytes per row.</summary>
     internal const int PixelModeMono = 1;
+
+    /// <summary>FT_PIXEL_MODE_BGRA (ftimage.h, value 7): 8-bit premultiplied BGRA color image
+    /// (emoji bitmaps from FT_LOAD_COLOR). Enum order: NONE, MONO, GRAY, GRAY2, GRAY4, LCD,
+    /// LCD_V, BGRA — verified against the shipped ftimage.h.</summary>
+    internal const int PixelModeBgra = 7;
 
     [LibraryImport("freetype")]
     internal static partial int FT_Init_FreeType(nint* library);

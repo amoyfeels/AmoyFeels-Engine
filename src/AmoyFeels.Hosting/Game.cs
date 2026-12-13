@@ -40,7 +40,7 @@ public abstract class Game : IDisposable
     private Renderer? _renderer;
     private GameConfig _config = new();
     private SettingsScreen? _settings;
-    private FontAtlas? _font;
+    private SdfFont? _font;
     private GameLinkHost? _linkHost;
     private bool _hostedMode;
     private Action? _hostedCloseHandler;
@@ -536,7 +536,8 @@ public abstract class Game : IDisposable
         if (_renderer is not { } renderer)
             return new SettingsScreen(new UiContext(NullDraw.Instance), _title, _config, audio: Audio);
 
-        _font ??= new FontAtlas(SystemFont.FindSystemFont() ?? string.Empty, 16);
+        _font ??= new SdfFont(renderer, SystemFont.FindSystemFont() ?? string.Empty, 16,
+            SystemFont.FindEmojiFont());
         return new SettingsScreen(new UiContext(renderer, _font), _title, _config, c => _pendingSettingsApply = c, audio: Audio);
     }
 

@@ -43,8 +43,8 @@ sealed class SceneVn : IDemoScene
         ViewSize = new float2(1280, 720),
     };
 
-    readonly FontAtlas _bodyFont;
-    readonly FontAtlas _nameFont;
+    readonly SdfFont _bodyFont;
+    readonly SdfFont _nameFont;
     readonly Texture2D _bodyText;
     readonly Texture2D _nameText;
     readonly Texture2D _gradient;
@@ -66,15 +66,13 @@ sealed class SceneVn : IDemoScene
         _bus = bus;
         _blip = audio is null ? default : audio.LoadTone(880, 0.06f, 0.3f);
 
-        // Large, smooth text: Linear filtering is the whole point of this scene.
-        _bodyFont = new FontAtlas(fontPath, 30);
-        _nameFont = new FontAtlas(fontPath, 22);
+        // Large, smooth text: SDF glyphs stay crisp at any zoom.
+        _bodyFont = new SdfFont(renderer, fontPath, 30, SystemFont.FindEmojiFont());
+        _nameFont = new SdfFont(renderer, fontPath, 22, SystemFont.FindEmojiFont());
         _gradient = renderer.CreateTexture2D(256, 256,
             Art.Gradient(256, new float4(0.16f, 0.18f, 0.38f, 1), new float4(0.72f, 0.52f, 0.52f, 1), new float4(0.98f, 0.72f, 0.52f, 1)));
         _glow = renderer.CreateTexture2D(128, 128, Art.Glow(128));
         _white = renderer.CreateTexture2D(4, 4, Art.White());
-        _bodyText = renderer.CreateTexture2D(_bodyFont.Width, _bodyFont.Height, _bodyFont.Rgba);
-        _nameText = renderer.CreateTexture2D(_nameFont.Width, _nameFont.Height, _nameFont.Rgba);
 
         // 4 nodes, one branching choice, two endings.
         _graph.Add(new DialogueNode("start",
@@ -183,15 +181,15 @@ sealed class SceneVn : IDemoScene
 
         // ---- Layer 4: speaker name tag + typewriter body text.
         Quad(r, new float2(PanelLeft + 90, 262), new float2(240, 48), new float4(0.85f, 0.62f, 0.36f, 0.95f), 4);
-        Text(r, _nameText, _nameFont, CurrentSpeaker(), new float2(PanelLeft + 22, 244), 220, new float4(0.10f, 0.08f, 0.12f, 1), 4);
-        Text(r, _bodyText, _bodyFont, _runner.VisibleText, new float2(PanelLeft + 22, PanelTop), BodyWidth, new float4(0.94f, 0.93f, 0.88f, 1), 4);
+        Text(r, _nameFont, CurrentSpeaker(), new float2(PanelLeft + 22, 244), 220, new float4(0.10f, 0.08f, 0.12f, 1), 4);
+        Text(r, _bodyFont, _runner.VisibleText, new float2(PanelLeft + 22, PanelTop), BodyWidth, new float4(0.94f, 0.93f, 0.88f, 1), 4);
 
         // ---- Layer 5: choices (only when fully revealed) or the ending card.
         if (_runner.IsFinished)
         {
-            Text(r, _bodyText, _bodyFont, "The End", new float2(560, 500), 400, new float4(1f, 0.92f, 0.72f, 1), 5);
-            Text(r, _nameText, _nameFont, _ending.Length > 0 ? $"you chose: {_ending}" : "", new float2(500, 452), 640, new float4(0.92f, 0.88f, 0.80f, 0.9f), 5);
-            Text(r, _nameText, _nameFont, "press accept to restart", new float2(520, 414), 640, new float4(0.80f, 0.78f, 0.72f, 0.85f), 5);
+            Text(r, _bodyFont, "The End", new float2(560, 500), 400, new float4(1f, 0.92f, 0.72f, 1), 5);
+            Text(r, _nameFont, _ending.Length > 0 ? $"you chose: {_ending}" : "", new float2(500, 452), 640, new float4(0.92f, 0.88f, 0.80f, 0.9f), 5);
+            Text(r, _nameFont, "press accept to restart", new float2(520, 414), 640, new float4(0.80f, 0.78f, 0.72f, 0.85f), 5);
         }
         else if (_runner.CurrentChoices.Length > 0)
         {
@@ -279,21 +277,9 @@ sealed class SceneVn : IDemoScene
             Layer = layer,
         });
 
-    /// <summary>Draws laid-out text; TextLayout is +Y-DOWN, the world is Y-UP (flipped here).</summary>
-    void Text(Renderer r, Texture2D tex, FontAtlas font, string text, float2 topLeft, float maxWidth, float4 color, int layer)
+    /// <summary>Draws laid-out text through the SDF pipeline.</summary>
+    void Text(Renderer r, SdfFont font, string text, float2 topLeft, float maxWidth, float4 color, int layer)
     {
-        var layout = TextLayout.Layout(font, text, new float2(0, 0), maxWidth, color);
-        foreach (var q in layout.Quads)
-        {
-            r.DrawSprite(tex, new Sprite2D
-            {
-                Position = new float2(topLeft.X + q.Position.X, topLeft.Y - q.Position.Y),
-                Size = q.Size,
-                Color = q.Color,
-                UvMin = q.UvMin,
-                UvMax = q.UvMax,
-                Layer = layer,
-            });
-        }
+        font.DrawText(text, topLeft, maxWidth, color, layer);
     }
 }
