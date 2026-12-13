@@ -109,6 +109,10 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
 
     PhysicsWorld2D _physics = null!;
     readonly List<(Body2DHandle Handle, float2 Pos, bool Collected)> _coins = [];
+
+    /// <summary>Coin-pickup bot (AMOYFEELS_BOT=1): seeks the nearest uncollected coin each
+    /// frame — the headless gameplay E2E test drives the real movement + sensor pickups.</summary>
+    readonly bool _bot = Environment.GetEnvironmentVariable("AMOYFEELS_BOT") == "1";
     Body2DHandle _player;
     float2 _playerStart;
     bool _sensorsHooked;
@@ -571,6 +575,8 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
                 Score++;
                 PlayBlip();
                 Log.Info($"coin collected: score {Score}/{_coins.Count}");
+                if (_bot)
+                    Console.WriteLine($"[bot] coin {Score}/{_coins.Count} collected");
                 Juice(_coins[i].Pos);
             }
         };
@@ -647,6 +653,30 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
         if (_map.IsDown("down"))
             move.Y -= 1;
         move += _hub.GetGamepad(0).LeftStick;
+
+        // Coin-pickup bot (AMOYFEELS_BOT=1, the headless gameplay test): seek the nearest
+        // uncollected coin through the REAL movement path — physics velocity, sensor
+        // pickups, juice — exactly what a player's stick would do.
+        if (_bot)
+        {
+            float2? target = null;
+            var bestDist = float.MaxValue;
+            var hero = BodyPos(_player);
+            foreach (var (_, pos, collected) in _coins)
+            {
+                if (collected) continue;
+                var d = (pos - hero);
+                var mag = d.X * d.X + d.Y * d.Y;
+                if (mag < bestDist) { bestDist = mag; target = pos; }
+            }
+            if (target is { } coinPos)
+            {
+                var toCoin = coinPos - hero;
+                var toLen = MathF.Sqrt(toCoin.X * toCoin.X + toCoin.Y * toCoin.Y);
+                if (toLen > 2f)
+                    move = toCoin / toLen;
+            }
+        }
 
         var len = MathF.Sqrt(move.X * move.X + move.Y * move.Y);
         if (len > 1f)

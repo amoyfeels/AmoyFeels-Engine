@@ -371,7 +371,16 @@ sealed class Game : IDisposable
             var shotScene = Environment.GetEnvironmentVariable("AMOYFEELS_SCENE") ?? "sandbox";
             SwitchScene(shotScene);
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"shot: mode on — {shotScene} scene, capturing to {shotEnv} after {ShotSeconds:F0}s"));
+                $"shot: mode on — {shotScene} scene, capturing to {shotEnv} after {_shotSeconds:F0}s"));
+        }
+
+        // Coin-pickup bot (AMOYFEELS_BOT=1): visible run — the sandbox scene self-drives
+        // (seeks the nearest coin through the real input/physics/sensor path), pickups log
+        // to the console, and the window closes ~1.5s after the last coin.
+        if (_botMode)
+        {
+            SwitchScene("sandbox");
+            Console.WriteLine("bot: mode on — sandbox scene, seeking coins");
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
@@ -508,6 +517,20 @@ sealed class Game : IDisposable
             }
             _selftest?.Update(_time!.Real.Delta);
 
+            // Live bot: when the sandbox bot collected everything, hold a moment so the
+            // viewer sees the result, then close. Safety cap at 20s wall time.
+            if (_botMode && ReferenceEquals(_scene, _sandbox))
+            {
+                _botDoneAt ??= _sandbox is { CoinsRemaining: 0 } ? Stopwatch.GetTimestamp() : null;
+                if (_botDoneAt is { } done)
+                {
+                    if (Stopwatch.GetTimestamp() - done > Stopwatch.Frequency * 3 / 2)
+                        _window.RequestClose();
+                }
+                else if (Stopwatch.GetTimestamp() - _runStart > Stopwatch.Frequency * 20)
+                    _window.RequestClose();
+            }
+
             var drawStart = Stopwatch.GetTimestamp();
             _renderer.BeginFrame(float4x4.Identity, float4x4.Identity); // 2D-only frame
 
@@ -578,7 +601,7 @@ sealed class Game : IDisposable
 
             FrameCapture? capture = null;
             string? capturePath = _pendingShotPath;
-            if (_shotPath is not null && _ui!.TotalUnscaled >= ShotSeconds)
+            if (_shotPath is not null && _ui!.TotalUnscaled >= _shotSeconds)
                 capturePath ??= _shotPath;
             if (capturePath is not null)
             {
@@ -609,7 +632,9 @@ sealed class Game : IDisposable
                 try
                 {
                     capture.SavePng(capturePath!);
-                    var line = $"shot: saved {capturePath}";
+                    var line = _botMode && _sandbox is { } sb
+                        ? $"shot: saved {capturePath} — bot score {sb.Score}/{sb.Score + sb.CoinsRemaining} coins"
+                        : $"shot: saved {capturePath}";
                     Console.WriteLine(line);
                     _console?.Print(line);
                     _crash?.Breadcrumb("shot:saved");
@@ -983,6 +1008,14 @@ sealed class Game : IDisposable
     /// <summary>Seconds of scene settle before the AMOYFEELS_SHOT capture — wall time, so
     /// an uncapped frame rate still lets the scene live a little before the shot.</summary>
     const float ShotSeconds = 2.0f;
+
+    /// <summary>Coin-pickup bot (AMOYFEELS_BOT=1): injects right-stick each frame so the
+    /// sandbox player walks the REAL input path and collects coins via sensor pickups.</summary>
+    readonly bool _botMode = Environment.GetEnvironmentVariable("AMOYFEELS_BOT") == "1";
+    readonly float _shotSeconds = float.TryParse(Environment.GetEnvironmentVariable("AMOYFEELS_SHOT_SECONDS"),
+        System.Globalization.CultureInfo.InvariantCulture, out var parsedSeconds) ? parsedSeconds : ShotSeconds;
+    long? _botDoneAt;
+    readonly long _runStart = Stopwatch.GetTimestamp();
 
     string? _shotPath;        // AMOYFEELS_SHOT: capture once at ShotSeconds, then quit
     string? _pendingShotPath; // `screenshot` verb: capture at the next frame boundary
