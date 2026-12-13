@@ -180,9 +180,11 @@ sealed class SceneVn : IDemoScene
         Quad(r, new float2(640, 284), new float2(1160, 6), new float4(0.92f, 0.70f, 0.42f, 0.95f), 3);
 
         // ---- Layer 4: speaker name tag + typewriter body text.
+        // Speaker tab straddles the panel's top edge; the name sits INSIDE the tab and the
+        // body starts below it (tab occupies world y 238..286).
         Quad(r, new float2(PanelLeft + 90, 262), new float2(240, 48), new float4(0.85f, 0.62f, 0.36f, 0.95f), 4);
-        Text(r, _nameFont, CurrentSpeaker(), new float2(PanelLeft + 22, 244), 220, new float4(0.10f, 0.08f, 0.12f, 1), 4);
-        Text(r, _bodyFont, _runner.VisibleText, new float2(PanelLeft + 22, PanelTop), BodyWidth, new float4(0.94f, 0.93f, 0.88f, 1), 4);
+        Text(r, _nameFont, CurrentSpeaker(), new float2(PanelLeft + 22, 274), 220, new float4(0.10f, 0.08f, 0.12f, 1), 4);
+        Text(r, _bodyFont, _runner.VisibleText, new float2(PanelLeft + 22, PanelTop - 14), BodyWidth, new float4(0.94f, 0.93f, 0.88f, 1), 4);
 
         // ---- Layer 5: choices (only when fully revealed) or the ending card.
         if (_runner.IsFinished)

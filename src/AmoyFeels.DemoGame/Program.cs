@@ -362,15 +362,16 @@ sealed class Game : IDisposable
         // Screenshot mode (AMOYFEELS_SHOT=<path>): the agent entry point — settle on the
         // sandbox scene, capture one frame to the PNG and quit. The window hides right
         // after the surface exists (the smoke pattern), so the run never steals the screen.
-        //   AMOYFEELS_SHOT=/tmp/x.png ./build/with-natives.sh dotnet run --project src/AmoyFeels.DemoGame
+        //   AMOYFEELS_SHOT=/tmp/x.png [AMOYFEELS_SCENE=vn|sandbox|stress] ./build/with-natives.sh dotnet run --project src/AmoyFeels.DemoGame
         var shotEnv = Environment.GetEnvironmentVariable("AMOYFEELS_SHOT");
         if (!string.IsNullOrWhiteSpace(shotEnv))
         {
             _shotPath = shotEnv;
             _window.SetVisible(false);
-            SwitchScene("sandbox");
+            var shotScene = Environment.GetEnvironmentVariable("AMOYFEELS_SCENE") ?? "sandbox";
+            SwitchScene(shotScene);
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"shot: mode on — sandbox scene, capturing to {shotEnv} after {ShotSeconds:F0}s"));
+                $"shot: mode on — {shotScene} scene, capturing to {shotEnv} after {ShotSeconds:F0}s"));
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
