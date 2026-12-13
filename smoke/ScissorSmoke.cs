@@ -1,12 +1,11 @@
 // ScissorSmoke — scissor clipping through the 2D batch (AmoyFeels.Render, Stage 4).
 //
 // Run on Apple silicon (GLFW's dlopen can't find Homebrew's libvulkan):
-//   ../build/with-natives.sh dotnet run ScissorSmoke.cs   (from smoke/)
 //   ./build/with-natives.sh dotnet run smoke/ScissorSmoke.cs   (from repo root)
 //
-// Headless-safe and deterministic: the window starts visible (MoltenVK needs the surface),
-// is hidden the moment the renderer exists, and every assertion comes from
-// Renderer.Readback (exact RGBA bytes). Exits with "ScissorSmoke OK (N checks)".
+// The window stays VISIBLE: assertions come from Renderer.Readback (exact RGBA bytes),
+// then the 64x64 test target is presented magnified for 4s so you can watch what was
+// verified. Escape closes early. Exits with "ScissorSmoke OK (N checks)".
 //
 // Proves, in order:
 //   1. a sprite queued under SetScissor lands only inside the rectangle (red over blue)
@@ -21,6 +20,7 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels;
+using Brutal.GlfwApi;
 
 var checks = 0;
 
@@ -37,10 +37,15 @@ void CheckPixel(byte[] px, int width, int x, int y, int r, int g, int b, int a, 
 try
 {
 
-    using var window = new AppWindow("AmoyFeels ScissorSmoke", new int2(64, 64));
+    using var window = new AppWindow("AmoyFeels ScissorSmoke", new int2(512, 512));
 
     using var renderer = new Renderer(window);
-    window.SetVisible(false);
+
+    window.OnKey += (key, _, action, _, _) =>
+    {
+        if (key == Key.Escape && action == 1)
+            window.RequestClose();
+    };
 
     var whiteRgba = new byte[2 * 2 * 4];
     Array.Fill(whiteRgba, (byte)255);
@@ -118,6 +123,34 @@ try
     CheckPixel(px, 64, 48, 48, 255, 0, 255, 255, "magenta's inclusive edge at (48, 48)");
 
     Console.WriteLine($"ScissorSmoke OK ({checks} checks)");
+
+    // visible hold: present the verified target's readback magnified (nearest) — watchable
+    // proof through the plain sprite path (rt-as-texture needs layout work; readback is exact)
+    var showTex = renderer.CreateTexture2D(64, 64, px);
+    renderer.SetFilter(showTex, TextureFilter.Nearest);
+    var showCam = new OrthoCamera2D
+    {
+        Position = new float2(256, 256),
+        Zoom = 1f,
+        PixelPerfect = false,
+        ViewSize = new float2(512, 512),
+    };
+    var hold = System.Diagnostics.Stopwatch.StartNew();
+    while (!window.ShouldClose && hold.ElapsedMilliseconds < 4000)
+    {
+        Glfw.PollEvents();
+        renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
+        renderer.Begin2D(showCam);
+        renderer.DrawSprite(showTex, new Sprite2D
+        {
+            Position = new float2(0, 512),
+            Size = new float2(512, 512),
+            Origin = new float2(0, 0),
+            Layer = 0,
+        });
+        renderer.End2D();
+        renderer.EndFrame();
+    }
 }
 finally
 {
