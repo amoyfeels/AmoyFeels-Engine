@@ -62,6 +62,13 @@ void DrawShowcase()
     // emoji through the color fallback chain
     font.DrawText("emoji: 😀 🎮 🔥 💀 ✅ 🐙 ☕", At(60, 560), 0, amber, layer: 1, scale: 1.5f);
 
+    // channel probe: 💙 (strong blue) and 💀 (neutral gray) drawn ISOLATED — the runfile
+    // samples each glyph region's average RGB from the capture. 💙 must stay blue-heavy;
+    // 💀 must stay neutral. A warm 💀 with a warm 💙 = gamma issue; warm 💙 + neutral
+    // 💀 = channel swap; both neutral = the artwork is just warm.
+    font.DrawText("💙", At(1000, 600), 0, new float4(1, 1, 1, 1), layer: 1, scale: 2f);
+    font.DrawText("💀", At(1300, 600), 0, new float4(1, 1, 1, 1), layer: 1, scale: 2f);
+
     // wrapped paragraph + palette colors
     font.DrawText(
         "The old pipeline rasterised ASCII 32..126 into gray coverage bitmaps and " +
@@ -99,4 +106,27 @@ for (var i = 0; i < px.Length; i += 4)
     if (px[i] != 0x13 || px[i + 1] != 0x1B || px[i + 2] != 0x2B)
         distinct++;
 Console.WriteLine($"capture {capture.Width}x{capture.Height}: {distinct} non-background pixels");
+
+// channel probe sampling: average the RGB over each isolated glyph's region
+// (screen ~960-1450 x 520-760 => Retina 2x => capture pixels). Alpha > 100 = glyph.
+void ProbeRegion(string what, int cxScreen, int cyScreen)
+{
+    var cx = cxScreen * 2;
+    var cy = cyScreen * 2;
+    long r = 0, g = 0, b = 0, n = 0;
+    for (var dy = -90; dy <= 90; dy += 2)
+        for (var dx = -90; dx <= 90; dx += 2)
+        {
+            var i = ((cy + dy) * capture.Width + (cx + dx)) * 4;
+            if (i + 3 >= px.Length || px[i + 3] <= 100) continue;
+            r += px[i]; g += px[i + 1]; b += px[i + 2]; n++;
+        }
+    if (n == 0) { Console.WriteLine($"  {what}: NO GLYPH PIXELS FOUND (check position)"); return; }
+    Console.WriteLine($"  {what}: avg R={r / n:F0} G={g / n:F0} B={b / n:F0} over {n} px " +
+        $"(B>R = pipeline honest; R>B = channel swap)");
+}
+ProbeRegion("💙 blue heart", 1100, 690);
+ProbeRegion("💀 skull (neutral control)", 1400, 690);
+
+Console.WriteLine($"SdfTextShot saved: {shotPath}");
 Console.WriteLine($"SdfTextShot saved: {shotPath}");
