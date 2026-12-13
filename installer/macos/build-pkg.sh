@@ -22,7 +22,7 @@ OUT="${2:-_installer}"
 mkdir -p "$OUT"
 
 STAGE="$OUT/.stage-pkg"
-./installer/stage-payload.sh "$STAGE" "$VERSION"
+bash ./installer/stage-payload.sh "$STAGE" "$VERSION"
 
 # Build the payload root: additive install of sdk/<version> + feed slice.
 ROOT="$OUT/.root-pkg"

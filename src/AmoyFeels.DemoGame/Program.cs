@@ -26,6 +26,7 @@ using AmoyFeels;
 using AmoyFeels.DemoGame;
 using Brutal.ImGuiApi;
 using Brutal.ImGuiApi.Abstractions;
+using IOPath = System.IO.Path;
 
 using var game = new Game();
 game.Run();
@@ -112,8 +113,7 @@ sealed class Game : IDisposable
     int _transitionMidpoints; // midpoints fired by the CURRENT transition (selftest asserts)
 
     // Panic banner assets (drawn in its own 2D pass on a fixed 1280x720 camera).
-    FontAtlas? _menuFont;
-    Texture2D? _menuText;
+    SdfFont? _menuFont;
     Texture2D? _white;
     readonly OrthoCamera2D _bannerCamera = new()
     {
@@ -153,10 +153,10 @@ sealed class Game : IDisposable
                 // M7-2: music rides the mixer's "music" bus. Two procedural 2 s loops
                 // are generated once at startup (./music/*.wav).
                 _music.Target = musicBus;
-                _musicDir = Path.Combine(Environment.CurrentDirectory, "music");
+                _musicDir = IOPath.Combine(Environment.CurrentDirectory, "music");
                 Directory.CreateDirectory(_musicDir);
-                File.WriteAllBytes(Path.Combine(_musicDir, "calm.wav"), Art.MusicWav("calm"));
-                File.WriteAllBytes(Path.Combine(_musicDir, "upbeat.wav"), Art.MusicWav("upbeat"));
+                File.WriteAllBytes(IOPath.Combine(_musicDir, "calm.wav"), Art.MusicWav("calm"));
+                File.WriteAllBytes(IOPath.Combine(_musicDir, "upbeat.wav"), Art.MusicWav("upbeat"));
                 PlayMusicTrack("calm", 1f); // the demo opens on the menu
                 Log.Info("music: calm loop (menu)");
             }
@@ -195,11 +195,10 @@ sealed class Game : IDisposable
         // Save games: ./saves/slot-N.asav. Registry keys are registration ORDER —
         // see SaveState.cs; register exactly once per process, here at startup.
         _registry = SaveState.CreateRegistry();
-        _slots = new SaveSlots(Path.Combine(Environment.CurrentDirectory, "saves"));
+        _slots = new SaveSlots(IOPath.Combine(Environment.CurrentDirectory, "saves"));
 
         // Player menus: the main menu is the first screen; the pause menu overlays scenes.
-        _menuFont = new FontAtlas(fontPath, 20);
-        _menuText = _renderer.CreateTexture2D(_menuFont.Width, _menuFont.Height, _menuFont.Rgba);
+        _menuFont = new SdfFont(_renderer, fontPath, 20, SystemFont.FindEmojiFont());
         _white = _renderer.CreateTexture2D(4, 4, Art.White());
         _transition = new TransitionController { OverlayTexture = _white };
         _menu = new SceneMenu(_renderer, _hub, _map, _menuFont,
@@ -354,7 +353,7 @@ sealed class Game : IDisposable
             }, _hub, SceneName, () => _menu!.FocusedIndex, () => _pause!.IsOpen, slot => _slots!.PathFor(slot),
                 () => _gameplay!.Delta, () => _ui!.Delta, () => _lastCrashReport,
                 () => _time!.Real.TotalUnscaled,
-                Path.Combine(Environment.CurrentDirectory, "crash-reports"), () => _renderer!.Stats);
+                IOPath.Combine(Environment.CurrentDirectory, "crash-reports"), () => _renderer!.Stats);
             _selftest.AudioProbe = AudioSelftestProbe;
             _selftest.TransitionIsRunning = () => _transition!.IsRunning;
             _selftest.TransitionMidpoints = () => _transitionMidpoints;
@@ -364,15 +363,25 @@ sealed class Game : IDisposable
         // Screenshot mode (AMOYFEELS_SHOT=<path>): the agent entry point — settle on the
         // sandbox scene, capture one frame to the PNG and quit. The window hides right
         // after the surface exists (the smoke pattern), so the run never steals the screen.
-        //   AMOYFEELS_SHOT=/tmp/x.png ./build/with-natives.sh dotnet run --project src/AmoyFeels.DemoGame
+        //   AMOYFEELS_SHOT=/tmp/x.png [AMOYFEELS_SCENE=vn|sandbox|stress] ./build/with-natives.sh dotnet run --project src/AmoyFeels.DemoGame
         var shotEnv = Environment.GetEnvironmentVariable("AMOYFEELS_SHOT");
         if (!string.IsNullOrWhiteSpace(shotEnv))
         {
             _shotPath = shotEnv;
             _window.SetVisible(false);
-            SwitchScene("sandbox");
+            var shotScene = Environment.GetEnvironmentVariable("AMOYFEELS_SCENE") ?? "sandbox";
+            SwitchScene(shotScene);
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"shot: mode on — sandbox scene, capturing to {shotEnv} after {ShotSeconds:F0}s"));
+                $"shot: mode on — {shotScene} scene, capturing to {shotEnv} after {_shotSeconds:F0}s"));
+        }
+
+        // Coin-pickup bot (AMOYFEELS_BOT=1): visible run — the sandbox scene self-drives
+        // (seeks the nearest coin through the real input/physics/sensor path), pickups log
+        // to the console, and the window closes ~1.5s after the last coin.
+        if (_botMode)
+        {
+            SwitchScene("sandbox");
+            Console.WriteLine("bot: mode on — sandbox scene, seeking coins");
         }
 
         // AppWindow.OnKey: (key, scancode, action, mods, windowIndex), raw GLFW action ints.
@@ -509,6 +518,20 @@ sealed class Game : IDisposable
             }
             _selftest?.Update(_time!.Real.Delta);
 
+            // Live bot: when the sandbox bot collected everything, hold a moment so the
+            // viewer sees the result, then close. Safety cap at 20s wall time.
+            if (_botMode && ReferenceEquals(_scene, _sandbox))
+            {
+                _botDoneAt ??= _sandbox is { CoinsRemaining: 0 } ? Stopwatch.GetTimestamp() : null;
+                if (_botDoneAt is { } done)
+                {
+                    if (Stopwatch.GetTimestamp() - done > Stopwatch.Frequency * 3 / 2)
+                        _window.RequestClose();
+                }
+                else if (Stopwatch.GetTimestamp() - _runStart > Stopwatch.Frequency * 20)
+                    _window.RequestClose();
+            }
+
             var drawStart = Stopwatch.GetTimestamp();
             _renderer.BeginFrame(float4x4.Identity, float4x4.Identity); // 2D-only frame
 
@@ -579,7 +602,7 @@ sealed class Game : IDisposable
 
             FrameCapture? capture = null;
             string? capturePath = _pendingShotPath;
-            if (_shotPath is not null && _ui!.TotalUnscaled >= ShotSeconds)
+            if (_shotPath is not null && _ui!.TotalUnscaled >= _shotSeconds)
                 capturePath ??= _shotPath;
             if (capturePath is not null)
             {
@@ -610,7 +633,9 @@ sealed class Game : IDisposable
                 try
                 {
                     capture.SavePng(capturePath!);
-                    var line = $"shot: saved {capturePath}";
+                    var line = _botMode && _sandbox is { } sb
+                        ? $"shot: saved {capturePath} — bot score {sb.Score}/{sb.Score + sb.CoinsRemaining} coins"
+                        : $"shot: saved {capturePath}";
                     Console.WriteLine(line);
                     _console?.Print(line);
                     _crash?.Breadcrumb("shot:saved");
@@ -845,19 +870,19 @@ sealed class Game : IDisposable
             return "watch: off";
         }
         if (_watcher is not null) return "watch: already on";
-        var assetsDir = Path.Combine(Environment.CurrentDirectory, "assets");
+        var assetsDir = IOPath.Combine(Environment.CurrentDirectory, "assets");
         Directory.CreateDirectory(assetsDir);
         _reload = new ReloadRegistry();
         _reload.ReloadFailed += (p, e) =>
-            Log.Warn($"watch: reload failed for {Path.GetFileName(p)}: {e.Message}");
-        _reload.Register(Path.Combine(assetsDir, "player.bmp"), () => _sandbox?.ReloadPlayerTexture());
-        _reload.Register(Path.Combine(assetsDir, "tilemap.ground.csv"), () => _sandbox?.ReloadTileMap());
-        _reload.Register(Path.Combine(assetsDir, "tilemap.obstacles.csv"), () => _sandbox?.ReloadTileMap());
+            Log.Warn($"watch: reload failed for {IOPath.GetFileName(p)}: {e.Message}");
+        _reload.Register(IOPath.Combine(assetsDir, "player.bmp"), () => _sandbox?.ReloadPlayerTexture());
+        _reload.Register(IOPath.Combine(assetsDir, "tilemap.ground.csv"), () => _sandbox?.ReloadTileMap());
+        _reload.Register(IOPath.Combine(assetsDir, "tilemap.obstacles.csv"), () => _sandbox?.ReloadTileMap());
         _watcher = new AssetWatcher(assetsDir);
         _watcher.Changed += p =>
         {
             if (_reload.Reload(p))
-                Log.Info($"watch: reloaded {Path.GetFileName(p)}");
+                Log.Info($"watch: reloaded {IOPath.GetFileName(p)}");
         };
         return "watch: on (assets/)";
     }
@@ -972,7 +997,7 @@ sealed class Game : IDisposable
             // up, and the game keeps running — a safer demo than dying on purpose.
             _panicMessage = e.Message;
             _lastCrashReport = NewestCrashReport();
-            var name = _lastCrashReport is null ? "(report not found)" : Path.GetFileName(_lastCrashReport);
+            var name = _lastCrashReport is null ? "(report not found)" : IOPath.GetFileName(_lastCrashReport);
             _console?.Print($"panicked: {e.Message} — report crash-reports/{name} (game kept running)");
             Log.Warn($"panic caught: {e.Message}; report {name}");
             Trace($"panic: {e.Message} -> {name}");
@@ -984,6 +1009,14 @@ sealed class Game : IDisposable
     /// <summary>Seconds of scene settle before the AMOYFEELS_SHOT capture — wall time, so
     /// an uncapped frame rate still lets the scene live a little before the shot.</summary>
     const float ShotSeconds = 2.0f;
+
+    /// <summary>Coin-pickup bot (AMOYFEELS_BOT=1): injects right-stick each frame so the
+    /// sandbox player walks the REAL input path and collects coins via sensor pickups.</summary>
+    readonly bool _botMode = Environment.GetEnvironmentVariable("AMOYFEELS_BOT") == "1";
+    readonly float _shotSeconds = float.TryParse(Environment.GetEnvironmentVariable("AMOYFEELS_SHOT_SECONDS"),
+        System.Globalization.CultureInfo.InvariantCulture, out var parsedSeconds) ? parsedSeconds : ShotSeconds;
+    long? _botDoneAt;
+    readonly long _runStart = Stopwatch.GetTimestamp();
 
     string? _shotPath;        // AMOYFEELS_SHOT: capture once at ShotSeconds, then quit
     string? _pendingShotPath; // `screenshot` verb: capture at the next frame boundary
@@ -1175,7 +1208,7 @@ sealed class Game : IDisposable
                 var names = args.Skip(1).Select(x => x.ToLowerInvariant()).Where(x => x is "calm" or "upbeat").ToArray();
                 if (_music is null || _musicDir is null || names.Length == 0)
                     return "music: queue needs tracks (calm, upbeat)";
-                _music.PlayQueue(names.Select(n => Path.Combine(_musicDir, n + ".wav")).ToArray(), loopQueue: true);
+                _music.PlayQueue(names.Select(n => IOPath.Combine(_musicDir, n + ".wav")).ToArray(), loopQueue: true);
                 _currentMusic = names[0];
                 return $"music: queue [{string.Join(", ", names)}] (loop)";
             }
@@ -1216,7 +1249,7 @@ sealed class Game : IDisposable
         if (_music is null || _musicDir is null)
             return;
         _currentMusic = kind;
-        _music.Play(Path.Combine(_musicDir, kind + ".wav"), loop: true, fadeInSeconds: fadeSeconds);
+        _music.Play(IOPath.Combine(_musicDir, kind + ".wav"), loop: true, fadeInSeconds: fadeSeconds);
     }
 
     /// <summary>Scene-driven music: calm for menu/vn/sandbox, upbeat for the stress field.</summary>
@@ -1350,7 +1383,7 @@ sealed class Game : IDisposable
     /// <summary>Newest crash-*.txt in ./crash-reports (for printing the panic report name).</summary>
     string? NewestCrashReport()
     {
-        var dir = Path.Combine(Environment.CurrentDirectory, "crash-reports");
+        var dir = IOPath.Combine(Environment.CurrentDirectory, "crash-reports");
         string? best = null;
         var bestTime = DateTime.MinValue;
         foreach (var file in Directory.EnumerateFiles(dir, "crash-*.txt"))
@@ -1378,22 +1411,10 @@ sealed class Game : IDisposable
             Layer = 100,
         });
 
-        // TextLayout is +Y-down; the world is Y-up, so rows are flipped at draw (the same
-        // pattern the scenes use).
-        var layout = TextLayout.Layout(_menuFont!, $"PANICKED ({_panicMessage}) — see crash-reports",
-            new float2(0, 0), 1200, new float4(1f, 1f, 1f, 1f));
-        foreach (var q in layout.Quads)
-        {
-            r.DrawSprite(_menuText!, new Sprite2D
-            {
-                Position = new float2(24 + q.Position.X, 706 - q.Position.Y),
-                Size = q.Size,
-                Color = q.Color,
-                UvMin = q.UvMin,
-                UvMax = q.UvMax,
-                Layer = 101,
-            });
-        }
+        // SDF text: layout space is +Y-down, the world is Y-up — SdfFont flips at draw,
+        // so the anchor is the banner text's top-left (just below the slab's top edge).
+        _menuFont!.DrawText($"PANICKED ({_panicMessage}) — see crash-reports",
+            new float2(24, 706), 1200, new float4(1f, 1f, 1f, 1f), layer: 101);
 
         r.End2D();
     }

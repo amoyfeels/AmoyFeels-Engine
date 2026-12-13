@@ -37,6 +37,17 @@ public sealed partial class Renderer
     }
 
     private VkPipelineLayout _materialPipelineLayout;
+    private readonly List<SdfFont> _textFonts = [];
+
+    /// <summary>SdfFont registers itself so its atlas pages upload at BeginFrame — the only
+    /// frame-legal moment (CreateTexture2D/UpdateTexture2D throw inside a frame).</summary>
+    internal void RegisterTextFont(SdfFont font)
+    {
+        if (!_textFonts.Contains(font))
+            _textFonts.Add(font);
+    }
+
+    internal void UnregisterTextFont(SdfFont font) => _textFonts.Remove(font);
     private readonly List<Material2D> _materials = [];
     private readonly List<Material2D> _retiredMaterials = [];
     private bool _materialReady;

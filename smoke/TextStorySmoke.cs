@@ -29,19 +29,11 @@ if (fontPath is null)
 else
 {
     Console.WriteLine($"system font: {fontPath}");
-    using var atlas = new FontAtlas(fontPath, 24);
-    Console.WriteLine($"atlas: {atlas.Width}x{atlas.Height}, lineHeight {atlas.LineHeight:F2}px");
+    using var atlas = new SdfAtlas(fontPath, 24);
+    Console.WriteLine($"lineHeight {atlas.LineHeight:F2}px, pages {atlas.PageCount}");
 
-    Require(atlas.Rgba.Length == atlas.Width * atlas.Height * 4, "atlas byte length");
-    var alphaPixels = 0;
-    for (var i = 3; i < atlas.Rgba.Length; i += 4)
-    {
-        if (atlas.Rgba[i] != 0)
-            alphaPixels++;
-    }
-
-    Require(alphaPixels > 100, $"atlas has real glyphs (non-zero alpha pixels: {alphaPixels})");
-    Console.WriteLine($"atlas glyph coverage pixels: {alphaPixels}");
+    Require(atlas.TryGetGlyph('A', out var capA) && capA.HasImage, "glyph 'A' should bake an image");
+    Console.WriteLine($"glyph 'A': {capA.Width}x{capA.Height} on page {capA.Page}");
 
     var white = new float4(1, 1, 1, 1);
     var wrapped = TextLayout.Layout(atlas,
@@ -55,10 +47,11 @@ else
     var twoLines = TextLayout.Layout(atlas, "line one\nline two", new float2(10, 20), 0f, white);
     Console.WriteLine($"explicit-lines layout: {twoLines.Quads.Length} quads, size {twoLines.Size.X:F1}x{twoLines.Size.Y:F1}");
     Require(Math.Abs(twoLines.Size.Y - atlas.LineHeight * 2) < 0.01f, "\\n produces exactly two lines");
-    // Quads are glyph IMAGES (pen origin + left side bearing), so the first quad's X
-    // sits a couple of pixels right of the pen origin for a letter like 'l'.
-    Require(twoLines.Quads[0].Position.X >= 10f && twoLines.Quads[0].Position.X <= 13f,
-        $"first quad sits at origin X plus side bearing (got {twoLines.Quads[0].Position.X:F1})");
+    // Quads are SDF IMAGES: the bitmap includes FreeType's 8px spread margin, so the
+    // quad's X may sit up to spread pixels LEFT of the pen origin (the visible edge
+    // still lands inside the quad at the right spot).
+    Require(twoLines.Quads[0].Position.X >= 1f && twoLines.Quads[0].Position.X <= 13f,
+        $"first quad sits near origin X within the SDF spread (got {twoLines.Quads[0].Position.X:F1})");
 
     Console.WriteLine("text part OK");
 }

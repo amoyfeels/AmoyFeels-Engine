@@ -28,6 +28,7 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels;
+using Brutal.GlfwApi;
 
 var checks = 0;
 
@@ -44,10 +45,15 @@ void CheckPixel(byte[] px, int x, int y, int r, int g, int b, int a, string what
 try
 {
 
-    using var window = new AppWindow("AmoyFeels MultiBlockSmoke", new int2(64, 64));
+    using var window = new AppWindow("AmoyFeels MultiBlockSmoke", new int2(512, 512));
 
     using var renderer = new Renderer(window);
-    window.SetVisible(false);
+
+    window.OnKey += (key, _, action, _, _) =>
+    {
+        if (key == Key.Escape && action == 1)
+            window.RequestClose();
+    };
 
     // Solid 2x2 unit textures (Nearest: exact texels, no filtering at the probes).
     byte[] Solid(byte r, byte g, byte b)
@@ -164,6 +170,34 @@ try
     var px4 = renderer.Readback(rt);
     CheckPixel(px4, 8, 32, 0, 255, 0, 255, "next frame: block 1 green at offset 0 (left (8, 32))");
     CheckPixel(px4, 56, 32, 255, 0, 0, 255, "next frame: block 2 red right (56, 32)");
+
+    // visible hold: present the verified 64x64 target magnified (nearest) — watchable proof
+    var showCam = new OrthoCamera2D
+    {
+        Position = new float2(256, 256),
+        Zoom = 1f,
+        PixelPerfect = false,
+        ViewSize = new float2(512, 512),
+    };
+    var showTex = renderer.CreateTexture2D(64, 64, px4);
+    renderer.SetFilter(showTex, TextureFilter.Nearest);
+    var hold = System.Diagnostics.Stopwatch.StartNew();
+    while (!window.ShouldClose && hold.ElapsedMilliseconds < 4000)
+    {
+        Glfw.PollEvents();
+        renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
+        renderer.Begin2D(showCam);
+        renderer.DrawSprite(showTex, new Sprite2D
+        {
+            Position = new float2(0, 512),
+            Size = new float2(512, 512),
+            Color = new float4(1, 1, 1, 1),
+            Origin = new float2(0, 0),
+            Layer = 0,
+        });
+        renderer.End2D();
+        renderer.EndFrame();
+    }
 
     Console.WriteLine($"MultiBlockSmoke OK ({checks} checks)");
 }

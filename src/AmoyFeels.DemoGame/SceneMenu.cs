@@ -37,7 +37,7 @@ sealed class SceneMenu : IDemoScene
     readonly Action _onQuit;
     readonly Func<bool> _canContinue;
 
-    public SceneMenu(Renderer renderer, InputHub hub, ActionMap map, FontAtlas font,
+    public SceneMenu(Renderer renderer, InputHub hub, ActionMap map, SdfFont font,
         Action onNewGame, Action onSandbox, Action onContinue, Action onQuit, Func<bool> canContinue)
     {
         _hub = hub;

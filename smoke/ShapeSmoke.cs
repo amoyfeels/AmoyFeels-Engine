@@ -23,6 +23,7 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels;
+using Brutal.GlfwApi;
 
 var checks = 0;
 
@@ -39,10 +40,15 @@ void CheckPixel(byte[] px, int x, int y, int r, int g, int b, int a, string what
 try
 {
 
-    using var window = new AppWindow("AmoyFeels ShapeSmoke", new int2(64, 64));
+    using var window = new AppWindow("AmoyFeels ShapeSmoke", new int2(512, 512));
 
     using var renderer = new Renderer(window);
-    window.SetVisible(false);
+
+    window.OnKey += (key, _, action, _, _) =>
+    {
+        if (key == Key.Escape && action == 1)
+            window.RequestClose();
+    };
 
     var shapes = new ShapeBatch(renderer);
     var camera = new OrthoCamera2D
@@ -196,6 +202,35 @@ try
     ExpectCircleThrow(() => shapes.Circle(new float2(16, 16), float.PositiveInfinity, red), "infinite radius is rejected", ref checks);
     ExpectCircleThrow(() => shapes.Circle(new float2(nan, 16), 4f, red), "NaN centre is rejected", ref checks);
     ExpectCircleThrow(() => shapes.Circle(new float2(16, 16), -1f, red), "negative radius is rejected", ref checks);
+
+    // visible hold: present the verified 64x64 target magnified (nearest) — watchable proof
+    var showCam = new OrthoCamera2D
+    {
+        Position = new float2(256, 256),
+        Zoom = 1f,
+        PixelPerfect = false,
+        ViewSize = new float2(512, 512),
+    };
+    // rtC = the filled blue circle — visually obvious; rtD (thin ring) reads as empty
+    var showTex = renderer.CreateTexture2D(64, 64, pxC);
+    renderer.SetFilter(showTex, TextureFilter.Nearest);
+    var hold = System.Diagnostics.Stopwatch.StartNew();
+    while (!window.ShouldClose && hold.ElapsedMilliseconds < 4000)
+    {
+        Glfw.PollEvents();
+        renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
+        renderer.Begin2D(showCam);
+        renderer.DrawSprite(showTex, new Sprite2D
+        {
+            Position = new float2(0, 512),
+            Size = new float2(512, 512),
+            Color = new float4(1, 1, 1, 1),
+            Origin = new float2(0, 0),
+            Layer = 0,
+        });
+        renderer.End2D();
+        renderer.EndFrame();
+    }
 
     Console.WriteLine($"ShapeSmoke OK ({checks} checks)");
 }

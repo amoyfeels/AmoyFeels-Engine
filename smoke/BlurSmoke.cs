@@ -20,6 +20,7 @@
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
 using AmoyFeels;
+using Brutal.GlfwApi;
 
 var checks = 0;
 
@@ -47,10 +48,15 @@ int BandWidth(byte[] px, int w, int y)
 try
 {
 
-    using var window = new AppWindow("AmoyFeels BlurSmoke", new int2(64, 64));
+    using var window = new AppWindow("AmoyFeels BlurSmoke", new int2(512, 512));
 
     using var renderer = new Renderer(window);
-    window.SetVisible(false); // surface exists now — hide it again (headless run)
+
+    window.OnKey += (key, _, action, _, _) =>
+    {
+        if (key == Key.Escape && action == 1)
+            window.RequestClose();
+    };
 
     using var fx = new PostFx(renderer, 64, 64);
 
@@ -204,6 +210,34 @@ try
     Console.WriteLine($"  corner red: [Blur,Vignette]={cBV}  [Vignette,Blur]={cVB}");
     Check(cBV >= 20 && cBV <= 60, $"order: [Blur, Vignette] keeps the vignette crisp (corner={cBV}, its formula shade)");
     Check(cVB > cBV + 6, $"order: [Vignette, Blur] smears the vignette (corner={cVB} > {cBV}+6)");
+
+    // visible hold: present the verified 64x64 target magnified (nearest) — watchable proof
+    var showCam = new OrthoCamera2D
+    {
+        Position = new float2(256, 256),
+        Zoom = 1f,
+        PixelPerfect = false,
+        ViewSize = new float2(512, 512),
+    };
+    var showTex = renderer.CreateTexture2D(64, 64, pxFG);
+    renderer.SetFilter(showTex, TextureFilter.Nearest);
+    var hold = System.Diagnostics.Stopwatch.StartNew();
+    while (!window.ShouldClose && hold.ElapsedMilliseconds < 4000)
+    {
+        Glfw.PollEvents();
+        renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
+        renderer.Begin2D(showCam);
+        renderer.DrawSprite(showTex, new Sprite2D
+        {
+            Position = new float2(0, 512),
+            Size = new float2(512, 512),
+            Color = new float4(1, 1, 1, 1),
+            Origin = new float2(0, 0),
+            Layer = 0,
+        });
+        renderer.End2D();
+        renderer.EndFrame();
+    }
 
     Console.WriteLine($"BlurSmoke OK ({checks} checks)");
 }

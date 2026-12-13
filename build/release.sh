@@ -38,7 +38,7 @@ fi
 echo "changelog: found '## [$VERSION]' section ($(printf '%s' "$SECTION" | wc -l | tr -d ' ') lines)"
 
 # ---- 2. tree cleanliness (warn only — build outputs are expected) --------
-DIRTY=$(git status --porcelain | grep -v -E '^\?\? _(publish|installer|nupkgs|release)/' | grep -v -E '^\?\? panel-ui/(node_modules|dist)/' || true)
+DIRTY=$(git status --porcelain | grep -v -E '^\?\? _(publish|installer|nupkgs|release)/' || true)
 if [ -n "$DIRTY" ]; then
   echo "WARN: tracked/unexpected changes present:"
   echo "$DIRTY" | head -10

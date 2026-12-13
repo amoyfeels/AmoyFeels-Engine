@@ -25,9 +25,12 @@ tasks.csv
 assets/
 dist/
 
-# Generated documentation (docfx build output)
+# Generated documentation (docfx build output). Scope to the CONTENTS so the
+# hand-written index.md stays trackable (a directory-level rule cannot be
+# negated for individual files).
 _site/
-docfx/api/
+docfx/api/*
+!docfx/api/index.md
 
 # Runtime crash artifacts
 crash-reports/

@@ -21,10 +21,10 @@ try
 
     using var window = new AppWindow("AmoyFeels Render", new int2(640, 480));
 
-    window.OnKey += (handle, key, _, _, _) =>
+    window.OnKey += (key, _, action, _, _) =>
     {
-        if (key == Key.Escape)
-            handle.ShouldClose = true;
+        if (key == Key.Escape && action == 1)
+            window.RequestClose();
     };
 
     using var renderer = new Renderer(window);
@@ -60,9 +60,13 @@ try
 
     var aspect = window.FramebufferSize.X / (float)window.FramebufferSize.Y;
 
+    // hands-free: auto-close after 2s (Escape still closes early)
+    var clock = System.Diagnostics.Stopwatch.StartNew();
     while (!window.ShouldClose)
     {
         Glfw.PollEvents();
+        if (clock.ElapsedMilliseconds >= 4000)
+            window.RequestClose();
         renderer.BeginFrame(camera.View(), camera.Projection(aspect));
         renderer.Draw(triangle, float4x4.Identity, new float4(1f, 1f, 1f, 1f));
         renderer.EndFrame();

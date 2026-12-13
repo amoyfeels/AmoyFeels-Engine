@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>amoyfeels</AssemblyName>
+    <RootNamespace>AmoyFeels.Editor.Cli</RootNamespace>
+    <Description>AmoyFeels SDK CLI — scaffold projects, verify environment health, run, and ship hardened game builds.</Description>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+</Project>

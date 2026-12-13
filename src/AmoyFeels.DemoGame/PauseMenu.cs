@@ -50,7 +50,7 @@ sealed class PauseMenu
     string _message = "";
     float _uiTime; // animated on the ui clock: the menu lives while gameplay is frozen
 
-    public PauseMenu(Renderer renderer, InputHub hub, ActionMap map, FontAtlas font,
+    public PauseMenu(Renderer renderer, InputHub hub, ActionMap map, SdfFont font,
         Func<int, SaveSlotInfo> probeSlot,
         Action onResume, Action<int> onSaveSlot, Action<int> onLoadSlot,
         Action onQuitToMenu, Action onQuitGame)

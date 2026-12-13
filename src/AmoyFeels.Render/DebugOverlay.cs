@@ -9,24 +9,19 @@ using AmoyFeels;
 namespace AmoyFeels;
 
 /// <summary>
-/// Dear ImGui debug overlay, drawn inside the renderer's Vulkan frame.
+/// Dear ImGui overlay and editor UI host, drawn inside the renderer's Vulkan frame.
 ///
-/// Integration design (the interesting part):
+/// Integration design:
 /// <list type="bullet">
-/// <item>The bound ImGui Vulkan backend (<see cref="VulkanBackend"/>) explicitly ignores the
-/// dynamic-rendering path and requires a <see cref="VkRenderPass"/>. The renderer, however,
-/// draws with dynamic rendering only. Solved by creating a small COLOR-ONLY compatibility
-/// render pass for the ImGui pipeline and recording ImGui into a SECOND dynamic-rendering
-/// block (color only, LoadOp = Load) in <see cref="Renderer.EndFrame"/> — the block's
-/// attachment formats match that render pass exactly, so the pipeline binds in a fully
-/// compatible pass and the 3D pixels survive.</item>
-/// <item>Input is bridged MANUALLY from the BRUTAL <see cref="GlfwWindow"/> events into
-/// ImGuiIO (AddKeyEvent/AddInputCharacter/AddMouse*Event). The alternative — the packaged
-/// <c>GlfwBackend</c> — installs its own GLFW callbacks, which would fight the engine's
-/// <c>AppWindow.OnKey</c> wiring, and it pulls in reflection (<c>using System.Reflection</c>)
-/// that this engine bans for NativeAOT. The manual bridge keeps both problems away.</item>
-/// <item>AOT-safe: no reflection anywhere in this package. Fonts upload through the backend's
-/// texture catch-up (ImGuiBackendFlags.RendererHasTextures) at draw time.</item>
+/// <item>The bound ImGui Vulkan backend (<see cref="VulkanBackend"/>) requires a
+/// <see cref="VkRenderPass"/>. The renderer draws with dynamic rendering only, so we
+/// create a small color-only compatibility render pass and record ImGui into a second
+/// dynamic-rendering block (LoadOp = Load) in <see cref="Renderer.EndFrame"/>.</item>
+/// <item>Input is bridged manually from <see cref="GlfwWindow"/> events into ImGuiIO
+/// (AOT-safe, zero reflection, never collides with <see cref="AppWindow.OnKey"/>).</item>
+/// <item>Supports Dear ImGui Docking (<paramref name="enableDocking"/>) and zero-copy
+/// GPU texture display via <see cref="RegisterTexture"/> / <see cref="Image"/> while
+/// keeping all public signatures free of <c>Brutal.*</c> types.</item>
 /// </list>
 /// </summary>
 public sealed class DebugOverlay : IDisposable
@@ -37,6 +32,8 @@ public sealed class DebugOverlay : IDisposable
     private readonly VulkanBackend _backend;
     private readonly VkRenderPass _renderPass;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly Dictionary<ulong, ImTextureRef> _registeredTextures = [];
+    private ulong _nextTextureId = 1;
 
     private double _lastTime;
     private bool _uiFrameActive;
@@ -46,23 +43,24 @@ public sealed class DebugOverlay : IDisposable
     /// <summary>Creates the overlay: owns the ImGui context and its Vulkan backend.</summary>
     /// <param name="renderer">The renderer whose frame draws the overlay (shares its device/queue).</param>
     /// <param name="window">The window whose events feed ImGui input.</param>
-    public DebugOverlay(Renderer renderer, AppWindow window)
-        : this(renderer, window.Native)
+    /// <param name="enableDocking">True to enable Dear ImGui Docking and keyboard navigation (used by AmoyFeels Editor).</param>
+    public DebugOverlay(Renderer renderer, AppWindow window, bool enableDocking = false)
+        : this(renderer, window.Native, enableDocking)
     {
     }
 
-    internal DebugOverlay(Renderer renderer, GlfwWindow window)
+    internal DebugOverlay(Renderer renderer, GlfwWindow window, bool enableDocking = false)
     {
         _renderer = renderer;
         _window = window;
         _context = ImGui.CreateContext();
 
         var io = ImGui.GetIO();
-        io.IniFilename = null; // Don't write imgui.ini.
+        io.IniFilename = null; // Layout persistence is managed explicitly by callers when desired.
+        if (enableDocking)
+            io.ConfigFlags |= ImGuiConfigFlags.DockingEnable | ImGuiConfigFlags.NavEnableKeyboard;
 
-        // Color-only compatibility render pass for the ImGui pipeline. It matches the
-        // overlay's BeginRendering block in Renderer.EndFrame exactly (one color attachment,
-        // the swapchain format, no depth), so the backend pipeline binds legally there.
+        // Color-only compatibility render pass for the ImGui pipeline.
         var attachment = new VkAttachmentDescription
         {
             Format = renderer.ColorFormat,
@@ -105,18 +103,50 @@ public sealed class DebugOverlay : IDisposable
                 MinImageCount = 2,
                 ImageCount = renderer.SwapchainImageCount,
                 SampleCount = VkSampleCountFlags._1Bit,
-                DescriptorPoolSize = 64,
+                DescriptorPoolSize = enableDocking ? 256 : 64,
             }
         );
 
         WireInput(window);
     }
 
-    /// <summary>True while ImGui wants keyboard input (e.g. the console's text field is focused).</summary>
+    /// <summary>True while ImGui wants keyboard input (e.g. a text field is focused).</summary>
     public bool WantCaptureKeyboard => !ImGui.GetIO().WantCaptureKeyboard.Equals(false);
 
     /// <summary>True while ImGui wants mouse input.</summary>
     public bool WantCaptureMouse => !ImGui.GetIO().WantCaptureMouse.Equals(false);
+
+    /// <summary>
+    /// Registers a GPU <see cref="Texture2D"/> (or <see cref="RenderTarget2D"/>) with the ImGui
+    /// Vulkan backend for zero-copy display via <see cref="Image"/> or <c>ImGui.Image</c>.
+    /// Call <see cref="UnregisterTexture"/> before destroying the underlying texture.
+    /// </summary>
+    public ulong RegisterTexture(Texture2D texture, bool nearest = false)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(texture);
+        var sampler = nearest ? _renderer.ImGuiNearestSampler : _renderer.ImGuiLinearSampler;
+        var texRef = _backend.AddTexture(sampler, texture.View, VkImageLayout.ShaderReadOnlyOptimal);
+        var id = _nextTextureId++;
+        _registeredTextures[id] = texRef;
+        return id;
+    }
+
+    /// <summary>Unregisters a texture handle previously returned by <see cref="RegisterTexture"/>.</summary>
+    public void UnregisterTexture(ulong textureId)
+    {
+        if (_disposed || textureId == 0 || !_registeredTextures.Remove(textureId, out var texRef))
+            return;
+        _renderer.Device.WaitIdle();
+        _backend.RemoveTexture(texRef);
+    }
+
+    /// <summary>Draws a registered GPU texture inside the current ImGui window.</summary>
+    public void Image(ulong textureId, float2 size)
+    {
+        if (_uiFrameActive && textureId != 0 && _registeredTextures.TryGetValue(textureId, out var texRef))
+            ImGui.Image(texRef, size);
+    }
 
     /// <summary>Begins an ImGui window. Follow with <see cref="Text"/> etc., then <see cref="End"/>.</summary>
     public void Begin(string windowTitle)
@@ -151,7 +181,7 @@ public sealed class DebugOverlay : IDisposable
 
     /// <summary>
     /// Starts the ImGui frame. Called by <see cref="Renderer.BeginFrame"/> after the 3D pass
-    /// is open, so game code can build UI (Begin/Text/End, console Draw) during the frame.
+    /// is open, so game/editor code can build UI during the frame.
     /// </summary>
     internal void BeginUiFrame()
     {
@@ -170,8 +200,6 @@ public sealed class DebugOverlay : IDisposable
 
         _backend.NewFrame();
         ImGui.NewFrame();
-        // Recycle the scratch memory that interpolated ImGui strings ($"...") use, once per
-        // frame (the shared storage grows without bound otherwise — see samples/Hello/HelloImGui.cs).
         ImString.SharedStorage.Reset();
     }
 
@@ -229,7 +257,7 @@ public sealed class DebugOverlay : IDisposable
         };
     }
 
-    /// <summary>Maps the editing/navigation keys (plus letters) the console needs.</summary>
+    /// <summary>Maps all AmoyFeels keys (letters, digits, nav, punctuation, F-keys) into ImGuiKey.</summary>
     private static ImGuiKey? MapKey(Key key) => key switch
     {
         Key.Escape => ImGuiKey.Escape,
@@ -247,8 +275,16 @@ public sealed class DebugOverlay : IDisposable
         Key.Home => ImGuiKey.Home,
         Key.End => ImGuiKey.End,
         Key.Space => ImGuiKey.Space,
+        Key.Minus => ImGuiKey.Minus,
+        Key.Equal => ImGuiKey.Equal,
+        Key.LeftBracket => ImGuiKey.LeftBracket,
+        Key.RightBracket => ImGuiKey.RightBracket,
         Key.GraveAccent => ImGuiKey.GraveAccent,
+        Key.LeftShift => ImGuiKey.LeftShift,
+        Key.RightShift => ImGuiKey.RightShift,
         >= Key.A and <= Key.Z => (ImGuiKey)((int)ImGuiKey.A + (key - Key.A)),
+        >= Key.Number0 and <= Key.Number9 => (ImGuiKey)((int)ImGuiKey._0 + (key - Key.Number0)),
+        >= Key.F1 and <= Key.F12 => (ImGuiKey)((int)ImGuiKey.F1 + (key - Key.F1)),
         _ => null,
     };
 
@@ -258,8 +294,11 @@ public sealed class DebugOverlay : IDisposable
             return;
         _disposed = true;
 
-        // The backend holds device objects and a GCHandle into the context: dispose it
-        // first, then the context, then the compatibility render pass.
+        _renderer.Device.WaitIdle();
+        foreach (var texRef in _registeredTextures.Values)
+            _backend.RemoveTexture(texRef);
+        _registeredTextures.Clear();
+
         _backend.Dispose();
         ImGui.DestroyContext(_context);
         _renderer.Device.DestroyRenderPass(_renderPass, null);

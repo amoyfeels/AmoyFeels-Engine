@@ -183,16 +183,21 @@ public sealed partial class Renderer
     /// depth is per-block scratch and resets (see RendererTarget's block model).</summary>
     private unsafe void ReopenMainBlock()
     {
+        var hasDefault = _defaultTarget is not null;
+        var extent = hasDefault ? new VkExtent2D(_defaultTarget!.Width, _defaultTarget.Height) : _extent;
+        var colorView = hasDefault ? _defaultTarget!.View : _swapchainViews[_imageIndex];
+        var depthView = hasDefault ? _defaultTarget!.DepthView : _depthView;
+
         var colorAttachment = new VkRenderingAttachmentInfo
         {
-            ImageView = _swapchainViews[_imageIndex],
+            ImageView = colorView,
             ImageLayout = VkImageLayout.ColorAttachmentOptimal,
             LoadOp = VkAttachmentLoadOp.Load,
             StoreOp = VkAttachmentStoreOp.Store,
         };
         var depthAttachment = new VkRenderingAttachmentInfo
         {
-            ImageView = _depthView,
+            ImageView = depthView,
             ImageLayout = VkImageLayout.DepthStencilAttachmentOptimal,
             LoadOp = VkAttachmentLoadOp.Clear,
             StoreOp = VkAttachmentStoreOp.DontCare,
@@ -201,20 +206,20 @@ public sealed partial class Renderer
         _commandBuffer.BeginRendering(
             new VkRenderingInfo
             {
-                RenderArea = new VkRect2D(_extent),
+                RenderArea = new VkRect2D(extent),
                 LayerCount = 1,
                 ColorAttachmentCount = 1,
                 ColorAttachments = &colorAttachment,
                 DepthAttachment = &depthAttachment,
             }
         );
-        _commandBuffer.SetViewport(0, [new VkViewport { Width = _extent.Width, Height = _extent.Height, MaxDepth = 1 }]);
-        _commandBuffer.SetScissor(0, [new VkRect2D(_extent)]);
+        _commandBuffer.SetViewport(0, [new VkViewport { Width = extent.Width, Height = extent.Height, MaxDepth = 1 }]);
+        _commandBuffer.SetScissor(0, [new VkRect2D(extent)]);
         ResetScissorState();
 
         _mainBlockOpen = true;
-        _renderWidth = (int)_extent.Width;
-        _renderHeight = (int)_extent.Height;
+        _renderWidth = (int)extent.Width;
+        _renderHeight = (int)extent.Height;
     }
 }
 

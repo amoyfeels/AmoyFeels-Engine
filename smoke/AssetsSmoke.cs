@@ -1,9 +1,9 @@
 /*
- * AssetsPhysicsSmoke
+ * AssetsSmoke
  *
- * Headless smoke test for AmoyFeels.Assets and AmoyFeels.Physics: parses the tiny inline glTF
- * triangle from Hello/HelloGltf.cs, round-trips a PNG through TextureLoader, and drops a
- * box onto the ground with PhysicsWorld (Hello/HelloJolt.cs, stepped 60 x 1/30s).
+ * Headless smoke test for AmoyFeels.Assets: parses the tiny inline glTF
+ * triangle from Hello/HelloGltf.cs and round-trips a PNG through TextureLoader.
+ * (The former Jolt half died with the frozen AmoyFeels.Physics removal — 2D only.)
  */
 
 // Brutal.Gltf uses reflection-based System.Text.Json, which Native AOT (the default for
@@ -11,7 +11,6 @@
 // limitation of Ahwoo.Brutal.Gltf (same as samples/Hello/HelloGltf.cs).
 #:property PublishAot=false
 #:project ../src/AmoyFeels.Assets/AmoyFeels.Assets.csproj
-#:project ../src/AmoyFeels.Physics/AmoyFeels.Physics.csproj
 #:package Ahwoo.Brutal.Stb@2026.10.3
 #:package Ahwoo.Brutal.Numerics@2026.10.2
 
@@ -62,7 +61,7 @@ static void Run()
             pixels[y * WIDTH + x] = new byte3((byte)(x * 4), (byte)(y * 4), 128);
     }
 
-    var pngPath = Path.Combine(Path.GetTempPath(), "AssetsPhysicsSmoke.png");
+    var pngPath = Path.Combine(Path.GetTempPath(), "AssetsSmoke.png");
     if (!Stb.WritePng(pngPath, WIDTH, HEIGHT, 3, MemoryMarshal.AsBytes(pixels.AsSpan())))
         throw new InvalidOperationException($"Failed to write {pngPath}");
 
@@ -71,24 +70,5 @@ static void Run()
     if (texture.Width != WIDTH || texture.Height != HEIGHT || texture.Rgba.Length != WIDTH * HEIGHT * 4)
         throw new InvalidOperationException("TextureLoader did not return tightly packed RGBA8 pixels");
 
-    // 3) Physics: static ground with its top surface at y = 0, and a 1x1x1 box dropped from
-    //    y = 4 (HelloJolt.cs). 60 steps x 1/30s = 2s, enough for the box to land and settle.
-    using var world = new PhysicsWorld();
-    world.AddStaticBox(new float3(0, -0.5f, 0), new float3(5, 0.5f, 5));
-    var box = world.AddDynamicBox(new float3(0, 4, 0), new float3(0.5f), 1f);
-
-    const float TIME_STEP = 1.0f / 30.0f;
-    for (var step = 0; step < 60; step++)
-        world.Step(TIME_STEP);
-
-    if (!world.TryGetBody(box, out var body))
-        throw new InvalidOperationException("Box handle was lost");
-    Console.WriteLine(
-        $"Box after {60 * TIME_STEP:F0}s: position = ({body.Position.X:F2}, {body.Position.Y:F2}, {body.Position.Z:F2})  awake = {body.IsAwake}"
-    );
-    if (body.Position.Y is < 0.3f or > 0.7f)
-        throw new InvalidOperationException("Box did not land on the ground (expected centre near y = 0.5)");
-
-    // 4) Done.
-    Console.WriteLine("AssetsPhysicsSmoke OK");
+    Console.WriteLine("AssetsSmoke OK");
 }

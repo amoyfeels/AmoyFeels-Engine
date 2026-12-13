@@ -12,6 +12,7 @@
     <ProjectReference Include="../AmoyFeels.UI/AmoyFeels.UI.csproj" />
     <ProjectReference Include="../AmoyFeels.Text/AmoyFeels.Text.csproj" />
     <ProjectReference Include="../AmoyFeels.Settings/AmoyFeels.Settings.csproj" />
+    <ProjectReference Include="../AmoyFeels.GameLink/AmoyFeels.GameLink.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The game-facing math vocabulary (boundary types). -->

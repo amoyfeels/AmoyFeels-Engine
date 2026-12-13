@@ -7,12 +7,13 @@
  * runs on macOS and still catches a Windows (LLP64) drift, and vice versa. This is the
  * ship-blocker guard: a too-wide `long` field would silently corrupt every later offset.
  *
- * Then rasterises a system font through FontAtlas to prove the ABI-correct readers
- * (ReadFace / ReadSlot) drive real work on the running platform: LineHeight comes from
- * FT_FaceRec metrics and the RGBA buffer holds rasterised glyph coverage from FT_GlyphSlot.
+ * Then drives the running-ABI readers through a REAL SDF bake: a system font is
+ * rasterised through SdfAtlas with FT_RENDER_MODE_SDF, and the atlas page must contain
+ * true distance bytes (values straddling the 128 edge) — proving ReadFace / ReadSlot
+ * read a sane FT_GlyphSlot and the SDF render mode is live.
  *
  * Prints "TextAbiSmoke OK" and exits 0.
- * Revision 1 (runfile cache-bust).
+ * Revision 3: SDF pipeline (the coverage-bitmap atlas is retired).
  */
 #:project ../src/AmoyFeels.Text/AmoyFeels.Text.csproj
 
@@ -36,42 +37,40 @@ var fontPath = SystemFont.FindSystemFont();
 if (fontPath is null)
 {
     Console.WriteLine("font read part SKIPPED (no system font)");
-Console.WriteLine("TextAbiSmoke OK");
+    Console.WriteLine("TextAbiSmoke OK");
     return;
 }
 
-using (var atlas = new FontAtlas(fontPath!, 24))
+using (var atlas = new SdfAtlas(fontPath, 24))
 {
     Require(atlas.LineHeight > 0, $"LineHeight should be positive (FT_FaceRec metric), got {atlas.LineHeight}");
-    Require(atlas.Width > 0 && atlas.Height > 0, $"atlas should have area, got {atlas.Width}x{atlas.Height}");
-    Require(atlas.Rgba.Length == atlas.Width * atlas.Height * 4,
-        $"RGBA buffer should be W*H*4, got {atlas.Rgba.Length} for {atlas.Width}x{atlas.Height}");
+    Require(atlas.TryGetGlyph('A', out var a) && a.HasImage, "glyph 'A' should bake an SDF image");
+    Require(!a.Emoji, "'A' from the primary face is not an emoji glyph");
 
-    // At least one glyph must have rasterised real coverage (proves ReadSlot + Blit read a
-    // sane FT_Bitmap: buffer pointer, pitch, num_grays). A wrong slot offset writes nothing.
-    var covered = 0;
-    for (var i = 3; i < atlas.Rgba.Length; i += 4)
-        if (atlas.Rgba[i] > 0)
-            covered++;
-    Require(covered > 0, "at least one glyph pixel should have non-zero coverage");
+    // The page must hold true SDF bytes: values BELOW 128 (outside) and ABOVE 128 (inside)
+    // both present around the glyph — a coverage bitmap (0..255 alpha) would fail this.
+    var page = atlas.Pages[a.Page].Rgba;
+    var below = 0;
+    var above = 0;
+    for (var i = 0; i < page.Length; i += 4)
+    {
+        if (page[i] > 0 && page[i] < 128) below++;
+        if (page[i] > 128) above++;
+    }
+    Require(below > 50 && above > 50,
+        $"SDF page should straddle the 128 edge (below: {below}, above: {above})");
 
     Console.WriteLine($"font: {fontPath}  lineHeight={atlas.LineHeight:F2}  " +
-                      $"atlas={atlas.Width}x{atlas.Height}  coveredPixels={covered}");
+                      $"pages={atlas.PageCount}  sdf below/above edge: {below}/{above}");
 }
 
-// 3) Tiny sizes: several faces (macOS Helvetica.ttc among them) refuse the HINTER below
-// 8px (FT_Load_Char error 133 while FT_Set_Pixel_Sizes reported success). FontAtlas must
-// fall back to unhinted rendering there — pixelHeight >= 4 is the documented contract.
-// The 7px case is the original regression: FontAtlas loads every glyph 32..126, so a
-// successful construction also proves FT_Load_Char(' ') no longer fails.
+// 3) Tiny sizes: SDF output ignores hinting, so the old error-133 hinter refusal cannot
+// bite — but construction at tiny pixel heights still proves FT_Set_Pixel_Sizes +
+// FT_Load_Char(' ') work down the whole chain.
 foreach (var h in new[] { 4, 7, 8, 12 })
 {
-    using var tiny = new FontAtlas(fontPath, h);
-    Require(tiny.Width > 0 && tiny.Height > 0, $"tiny atlas ({h}px) should have area, got {tiny.Width}x{tiny.Height}");
-    var any = false;
-    for (var i = 3; i < tiny.Rgba.Length; i += 4)
-        if (tiny.Rgba[i] > 0) { any = true; break; }
-    Require(any, $"tiny atlas ({h}px) should rasterise coverage (regression: FT error 133 hinter refusal)");
+    using var tiny = new SdfAtlas(fontPath, h);
+    Require(tiny.TryGetGlyph('A', out var g) && g.HasImage, $"tiny atlas ({h}px) should bake 'A'");
 }
 Console.WriteLine("tiny-size atlases OK: 4, 7, 8, 12 px");
 

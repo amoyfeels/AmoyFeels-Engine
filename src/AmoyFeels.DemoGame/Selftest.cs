@@ -11,6 +11,7 @@
 using System.Globalization;
 
 using AmoyFeels;
+using IOPath = System.IO.Path;
 namespace AmoyFeels.DemoGame;
 
 sealed class Selftest
@@ -594,7 +595,7 @@ sealed class Selftest
                 var report = _lastCrashReport();
                 if (report is not null && File.Exists(report))
                 {
-                    Console.WriteLine($"selftest: crash report written: {Path.GetFileName(report)}");
+                    Console.WriteLine($"selftest: crash report written: {IOPath.GetFileName(report)}");
                     Console.WriteLine("selftest: game survived panic (catch path, still running)");
                     Go(10); // M7-2: detour through the audio probe (case 10) before WrapUp
                     _wait = 10;
@@ -754,7 +755,7 @@ sealed class Selftest
             case 1:
                 try
                 {
-                    var dir = Path.GetDirectoryName(_slotPath(0));
+                    var dir = IOPath.GetDirectoryName(_slotPath(0));
                     if (dir is not null && Directory.Exists(dir))
                     {
                         Directory.Delete(dir, true);

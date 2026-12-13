@@ -36,6 +36,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- SdfFont bakes glyphs through AmoyFeels.Text: FreeType SDF rendering + emoji fallback. -->
+    <ProjectReference Include="../AmoyFeels.Text/AmoyFeels.Text.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The game-facing math vocabulary (boundary types). -->
     <ProjectReference Include="../AmoyFeels.Numerics/AmoyFeels.Numerics.csproj" />
   </ItemGroup>
