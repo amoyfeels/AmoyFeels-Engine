@@ -21,10 +21,14 @@ public sealed class SdfFont : IDisposable
     private readonly Material2D _sdfMaterial;
     private readonly Material2D _emojiMaterial;
     private bool _disposed;
+    internal bool _debugDrawText = Environment.GetEnvironmentVariable("AMOYFEELS_SDF_DEBUG") is not null;
 
     public float Ascent => _atlas.Ascent;
     public float LineHeight => _atlas.LineHeight;
     public int PixelHeight => _atlas.PixelHeight;
+
+    /// <summary>The SDF text material (public for probes and custom text effects).</summary>
+    public Material2D Material => _sdfMaterial;
 
     /// <param name="renderer">Owning renderer (pages and materials share its lifetime).</param>
     /// <param name="fontPath">TTF/OTF path — any scalable face FreeType opens.</param>
@@ -40,6 +44,7 @@ public sealed class SdfFont : IDisposable
         _atlas = new SdfAtlas(fontPath, pixelHeight, emojiFontPath);
         _sdfMaterial = renderer.CreateMaterial(SdfFragmentGlsl, BlendMode.Alpha);
         _emojiMaterial = renderer.CreateMaterial(Shaders2D.SpriteFragmentGlsl, BlendMode.PremultipliedAlpha);
+        renderer.RegisterTextFont(this);
     }
 
     /// <summary>
@@ -93,12 +98,17 @@ public sealed class SdfFont : IDisposable
     public void DrawText(string text, float2 topLeft, float maxWidth, float4 color, int layer = 0, float scale = 1f)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_debugDrawText) Console.WriteLine($"[sdf] DrawText entry: '{text[..Math.Min(20, text.Length)]}'");
         var layout = TextLayout.Layout(_atlas, text ?? string.Empty, new float2(0, 0), maxWidth, color);
+        var dbgSkipped = 0;
         foreach (var q in layout.Quads)
         {
             var tex = GetPageTexture(q.Page);
             if (tex is null)
+            {
+                dbgSkipped++;
                 continue; // baked CPU-side this frame; appears after the next BeginFrame flush
+            }
             var sprite = new Sprite2D
             {
                 // layout space is y-down from the block top; world is y-up — flip at draw
@@ -113,6 +123,15 @@ public sealed class SdfFont : IDisposable
                 _renderer.DrawSprite(_emojiMaterial, tex, sprite);
             else
                 _renderer.DrawSprite(_sdfMaterial, tex, sprite);
+        }
+        if (_debugDrawText)
+        {
+            var q0 = layout.Quads.Length > 0 ? layout.Quads[0] : (GlyphQuad?)null;
+            Console.WriteLine($"[sdf] '{text[..Math.Min(24, text.Length)]}': {layout.Quads.Length} quads, " +
+                              $"pages={_atlas.PageCount}, textures={_pageTextures.Count}, skipped={dbgSkipped}, " +
+                              (q0 is { } q
+                                  ? $"pos=({q.Position.X:F1},{q.Position.Y:F1}) size=({q.Size.X:F1},{q.Size.Y:F1}) uv=({q.UvMin.X:F3},{q.UvMin.Y:F3})"
+                                  : "NO QUADS"));
         }
     }
 
@@ -151,7 +170,7 @@ public sealed class SdfFont : IDisposable
             return;
         _disposed = true;
 
-        _renderer.RegisterTextFont(this);
+        _renderer.UnregisterTextFont(this);
         _sdfMaterial.Dispose();
         _emojiMaterial.Dispose();
         foreach (var tex in _pageTextures)

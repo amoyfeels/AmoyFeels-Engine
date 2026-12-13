@@ -130,8 +130,13 @@ public sealed unsafe class SdfAtlas : IDisposable
                     var err = FreeTypeNative.FT_Set_Pixel_Sizes(_emojiFace, 0, 96);
                     if (err != 0)
                     {
+                        if (_debug) Console.WriteLine($"[sdf-emoji] set-pixel-size failed: {err} — emoji disabled");
                         FreeTypeNative.FT_Done_Face(_emojiFace);
                         _emojiFace = 0;
+                    }
+                    else if (_debug)
+                    {
+                        Console.WriteLine("[sdf-emoji] color face ready");
                     }
                 }
                 catch
@@ -178,30 +183,38 @@ public sealed unsafe class SdfAtlas : IDisposable
     {
         // 1) primary face as SDF — crisp at any zoom. Defensive unhinted retry: some
         //    face/size pairs refuse the hinter even though SDF ignores it (the old
-        //    coverage-atlas error 133 family).
-        var err = FreeTypeNative.FT_Load_Char(_face, (nint)codepoint,
-            FreeTypeNative.LoadRender | FreeTypeNative.LoadTargetSdf | FreeTypeNative.LoadNoBitmap);
-        if (err != 0)
-            err = FreeTypeNative.FT_Load_Char(_face, (nint)codepoint,
-                FreeTypeNative.LoadRender | FreeTypeNative.LoadTargetSdf | FreeTypeNative.LoadNoBitmap | FreeTypeNative.LoadNoHinting);
-        if (err == 0)
+        //    coverage-atlas error 133 family). FT_Get_Char_Index guards the .notdef trap:
+        //    FT_Load_Char loads glyph 0 WITHOUT error for unmapped codepoints.
+        if (FreeTypeNative.FT_Get_Char_Index(_face, (nint)codepoint) == 0)
         {
-            var face = FreeTypeNative.ReadFace((byte*)_face);
-            var slot = FreeTypeNative.ReadSlot((byte*)face.Glyph);
-            if (slot.PixelMode == FreeTypeNative.PixelModeGray)
+            if (_debug) Console.WriteLine($"[sdf] U+{codepoint:X} unmapped in the primary face — trying the emoji face");
+        }
+        else
+        {
+            var err = FreeTypeNative.FT_Load_Char(_face, (nint)codepoint,
+                FreeTypeNative.LoadRender | FreeTypeNative.LoadTargetSdf | FreeTypeNative.LoadNoBitmap);
+            if (err != 0)
+                err = FreeTypeNative.FT_Load_Char(_face, (nint)codepoint,
+                    FreeTypeNative.LoadRender | FreeTypeNative.LoadTargetSdf | FreeTypeNative.LoadNoBitmap | FreeTypeNative.LoadNoHinting);
+            if (err == 0)
             {
-                var glyph = Place(slot, emoji: false);
-                _glyphs[codepoint] = glyph;
-                return glyph;
+                var face = FreeTypeNative.ReadFace((byte*)_face);
+                var slot = FreeTypeNative.ReadSlot((byte*)face.Glyph);
+                if (slot.PixelMode == FreeTypeNative.PixelModeGray)
+                {
+                    var glyph = Place(slot, emoji: false);
+                    _glyphs[codepoint] = glyph;
+                    return glyph;
+                }
             }
         }
 
         // 2) emoji face — premultiplied color bitmap
         if (_emojiFace != 0)
         {
-            err = FreeTypeNative.FT_Load_Char(_emojiFace, (nint)codepoint,
+            var emojiErr = FreeTypeNative.FT_Load_Char(_emojiFace, (nint)codepoint,
                 FreeTypeNative.LoadColor | FreeTypeNative.LoadRender);
-            if (err == 0)
+            if (emojiErr == 0)
             {
                 var eface = FreeTypeNative.ReadFace((byte*)_emojiFace);
                 var slot = FreeTypeNative.ReadSlot((byte*)eface.Glyph);
@@ -211,6 +224,14 @@ public sealed unsafe class SdfAtlas : IDisposable
                     _glyphs[codepoint] = glyph;
                     return glyph;
                 }
+                else if (_debug)
+                {
+                    Console.WriteLine($"[sdf-emoji] U+{codepoint:X} loaded but pixelMode={slot.PixelMode} w={slot.Width}");
+                }
+            }
+            else if (_debug)
+            {
+                Console.WriteLine($"[sdf-emoji] U+{codepoint:X} load error {emojiErr}");
             }
         }
 
@@ -356,6 +377,7 @@ public sealed unsafe class SdfAtlas : IDisposable
     }
 
     private static bool _layoutsVerified;
+    internal static bool _debug = Environment.GetEnvironmentVariable("AMOYFEELS_SDF_DEBUG") is not null;
 
     private static void Check(int error, string what)
     {

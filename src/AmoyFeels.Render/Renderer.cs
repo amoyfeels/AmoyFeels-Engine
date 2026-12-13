@@ -464,6 +464,11 @@ public sealed partial class Renderer : IDisposable
     {
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         if (_frameOpen) throw new InvalidOperationException("BeginFrame called while a frame is already open.");
+        // SDF text page uploads happen HERE — the one moment outside any open frame
+        // (CreateTexture2D/UpdateTexture2D are frame-illegal). Glyphs baked during the
+        // previous frame become visible this frame.
+        foreach (var font in _textFonts)
+            font.FlushDirtyPages();
         _frameOpen = true;
         _viewProj = view * proj;
         _stats = new RendererStats { Frames = _stats.Frames + 1 }; // per-frame counters reset; Frames is monotonic (RendererStats).

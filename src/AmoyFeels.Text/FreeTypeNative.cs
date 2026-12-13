@@ -80,6 +80,12 @@ internal static unsafe partial class FreeTypeNative
     [LibraryImport("freetype")]
     internal static partial int FT_Load_Char(nint face, nint charCode, int loadFlags);
 
+    /// <summary>FT_Get_Char_Index: the glyph index for a codepoint, or 0 when unmapped.
+    /// MUST be checked before FT_Load_Char — an unmapped codepoint silently loads glyph 0
+    /// (.notdef) without error, which would shadow the emoji fallback chain.</summary>
+    [LibraryImport("freetype")]
+    internal static partial nint FT_Get_Char_Index(nint face, nint charCode);
+
     // P/Invoke note: FT_New_Face's faceIndex and FT_Load_Char's charCode are C `long`/
     // FT_ULong. They are passed in a 64-bit register on all 64-bit targets and the callee
     // reads the native-long low half; for the small values we send (0, a code point) the
