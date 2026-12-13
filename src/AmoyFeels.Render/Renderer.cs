@@ -464,9 +464,11 @@ public sealed partial class Renderer : IDisposable
     {
         if (_disposed) throw new ObjectDisposedException(nameof(Renderer));
         if (_frameOpen) throw new InvalidOperationException("BeginFrame called while a frame is already open.");
-        // SDF text page uploads happen HERE — the one moment outside any open frame
-        // (CreateTexture2D/UpdateTexture2D are frame-illegal). Glyphs baked during the
-        // previous frame become visible this frame.
+        // Wait for the previous frame BEFORE marking this one open: with the GPU idle and
+        // the frame closed, texture uploads are frame-law-legal here (the same safe point
+        // as DestroyRetiredMaterials — just earlier, so SDF pages upload before acquire).
+        _device.WaitForFence(_frameFence, -1);
+        DestroyRetiredMaterials();
         foreach (var font in _textFonts)
             font.FlushDirtyPages();
         _frameOpen = true;
@@ -487,10 +489,8 @@ public sealed partial class Renderer : IDisposable
             RecreateSwapchain();
 
         // The acquire semaphore is reused, so the previous submission's wait on it
-        // must finish before another acquire can signal it. The fence is reset only
-        // after a successful acquire: a failed acquire must not strand it unsignaled.
-        _device.WaitForFence(_frameFence, -1);
-        DestroyRetiredMaterials();
+        // must finish before another acquire can signal it. (The fence wait happened
+        // at the top of this method — before the texture uploads.)
         try
         {
             try

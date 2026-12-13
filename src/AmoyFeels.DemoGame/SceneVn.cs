@@ -137,6 +137,12 @@ sealed class SceneVn : IDemoScene
     {
         _runner.Update(dt);
 
+        // pre-bake this frame's visible strings CPU-side: the typewriter reveals a new
+        // character every few frames, and baking inside Draw would pop each glyph in a
+        // frame late (uploads flush at the next BeginFrame)
+        _nameFont.Prepare(CurrentSpeaker());
+        _bodyFont.Prepare(_runner.VisibleText);
+
         if (_runner.IsFinished)
         {
             if (_map.IsPressed("ui_accept"))
