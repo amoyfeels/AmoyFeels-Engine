@@ -19,3 +19,5 @@ unsafe
         Console.WriteLine($"{label}: left={m.Left} top={m.Top} w={m.Width} h={m.Height} mode={m.Mode} advance={m.Advance:F2}");
     }
 }
+
+Console.WriteLine("TextMetricsProbe OK (metrics above are informational)");

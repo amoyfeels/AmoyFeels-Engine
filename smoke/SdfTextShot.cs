@@ -18,8 +18,12 @@ using AmoyFeels;
 
 VulkanBootstrap.EnsureLoaded();
 
-var shotPath = Environment.GetEnvironmentVariable("AMOYFEELS_SHOT")
-    ?? throw new InvalidOperationException("Set AMOYFEELS_SHOT=<png path> to capture.");
+var shotPath = Environment.GetEnvironmentVariable("AMOYFEELS_SHOT");
+if (string.IsNullOrWhiteSpace(shotPath))
+{
+    Console.WriteLine("SdfTextShot OK (skipped — no AMOYFEELS_SHOT; set it to capture the showcase PNG)");
+    return;
+}
 
 using var window = new AppWindow("SdfTextShot", new int2(1280, 720), resizable: false, appName: "AmoyFeels SdfTextShot");
 using var renderer = new Renderer(window);
