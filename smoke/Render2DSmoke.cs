@@ -12,7 +12,7 @@
 //   layer 1 — a NEAREST-filtered 8x8 pixel-art checkerboard scaled up 16x (crisp)
 //   layer 2 — a rotated, tinted, translucent sprite (alpha blending over layer 1)
 // plus layer ordering (ascending Layer), UV region sampling and the pixel-perfect camera.
-// Escape closes.
+// Auto-closes after 2s (hands-free); Escape closes early.
 
 #:project ../src/AmoyFeels.Render/AmoyFeels.Render.csproj
 #:package Ahwoo.Brutal.Glfw@2026.10.5
@@ -26,10 +26,10 @@ try
 
     using var window = new AppWindow("AmoyFeels Render 2D", new int2(640, 480));
 
-    window.OnKey += (handle, key, _, _, _) =>
+    window.OnKey += (key, _, action, _, _) =>
     {
-        if (key == Key.Escape)
-            handle.ShouldClose = true;
+        if (key == Key.Escape && action == 1)
+            window.RequestClose();
     };
 
     using var renderer = new Renderer(window);
@@ -79,9 +79,13 @@ try
 
     var white = new float4(1, 1, 1, 1);
 
+    // hands-free: auto-close after 2s (Escape still closes early)
+    var clock = System.Diagnostics.Stopwatch.StartNew();
     while (!window.ShouldClose)
     {
         Glfw.PollEvents();
+        if (clock.ElapsedMilliseconds >= 2000)
+            window.RequestClose();
         renderer.BeginFrame(float4x4.Identity, float4x4.Identity);
         renderer.Begin2D(camera);
 
