@@ -21,6 +21,7 @@
     <ProjectReference Include="../AmoyFeels.Animate/AmoyFeels.Animate.csproj" />
     <ProjectReference Include="../AmoyFeels.Tween/AmoyFeels.Tween.csproj" />
     <ProjectReference Include="../AmoyFeels.Feel/AmoyFeels.Feel.csproj" />
+    <ProjectReference Include="../AmoyFeels.Pathfinding/AmoyFeels.Pathfinding.csproj" />
     <ProjectReference Include="../AmoyFeels.GameLink/AmoyFeels.GameLink.csproj" />
     <ProjectReference Include="../AmoyFeels.Packs/AmoyFeels.Packs.csproj" />
   </ItemGroup>

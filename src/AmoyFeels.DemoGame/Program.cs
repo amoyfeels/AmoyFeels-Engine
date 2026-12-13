@@ -26,6 +26,7 @@ using AmoyFeels;
 using AmoyFeels.DemoGame;
 using Brutal.ImGuiApi;
 using Brutal.ImGuiApi.Abstractions;
+using IOPath = System.IO.Path;
 
 using var game = new Game();
 game.Run();
@@ -152,10 +153,10 @@ sealed class Game : IDisposable
                 // M7-2: music rides the mixer's "music" bus. Two procedural 2 s loops
                 // are generated once at startup (./music/*.wav).
                 _music.Target = musicBus;
-                _musicDir = Path.Combine(Environment.CurrentDirectory, "music");
+                _musicDir = IOPath.Combine(Environment.CurrentDirectory, "music");
                 Directory.CreateDirectory(_musicDir);
-                File.WriteAllBytes(Path.Combine(_musicDir, "calm.wav"), Art.MusicWav("calm"));
-                File.WriteAllBytes(Path.Combine(_musicDir, "upbeat.wav"), Art.MusicWav("upbeat"));
+                File.WriteAllBytes(IOPath.Combine(_musicDir, "calm.wav"), Art.MusicWav("calm"));
+                File.WriteAllBytes(IOPath.Combine(_musicDir, "upbeat.wav"), Art.MusicWav("upbeat"));
                 PlayMusicTrack("calm", 1f); // the demo opens on the menu
                 Log.Info("music: calm loop (menu)");
             }
@@ -194,7 +195,7 @@ sealed class Game : IDisposable
         // Save games: ./saves/slot-N.asav. Registry keys are registration ORDER —
         // see SaveState.cs; register exactly once per process, here at startup.
         _registry = SaveState.CreateRegistry();
-        _slots = new SaveSlots(Path.Combine(Environment.CurrentDirectory, "saves"));
+        _slots = new SaveSlots(IOPath.Combine(Environment.CurrentDirectory, "saves"));
 
         // Player menus: the main menu is the first screen; the pause menu overlays scenes.
         _menuFont = new SdfFont(_renderer, fontPath, 20, SystemFont.FindEmojiFont());
@@ -352,7 +353,7 @@ sealed class Game : IDisposable
             }, _hub, SceneName, () => _menu!.FocusedIndex, () => _pause!.IsOpen, slot => _slots!.PathFor(slot),
                 () => _gameplay!.Delta, () => _ui!.Delta, () => _lastCrashReport,
                 () => _time!.Real.TotalUnscaled,
-                Path.Combine(Environment.CurrentDirectory, "crash-reports"), () => _renderer!.Stats);
+                IOPath.Combine(Environment.CurrentDirectory, "crash-reports"), () => _renderer!.Stats);
             _selftest.AudioProbe = AudioSelftestProbe;
             _selftest.TransitionIsRunning = () => _transition!.IsRunning;
             _selftest.TransitionMidpoints = () => _transitionMidpoints;
@@ -869,19 +870,19 @@ sealed class Game : IDisposable
             return "watch: off";
         }
         if (_watcher is not null) return "watch: already on";
-        var assetsDir = Path.Combine(Environment.CurrentDirectory, "assets");
+        var assetsDir = IOPath.Combine(Environment.CurrentDirectory, "assets");
         Directory.CreateDirectory(assetsDir);
         _reload = new ReloadRegistry();
         _reload.ReloadFailed += (p, e) =>
-            Log.Warn($"watch: reload failed for {Path.GetFileName(p)}: {e.Message}");
-        _reload.Register(Path.Combine(assetsDir, "player.bmp"), () => _sandbox?.ReloadPlayerTexture());
-        _reload.Register(Path.Combine(assetsDir, "tilemap.ground.csv"), () => _sandbox?.ReloadTileMap());
-        _reload.Register(Path.Combine(assetsDir, "tilemap.obstacles.csv"), () => _sandbox?.ReloadTileMap());
+            Log.Warn($"watch: reload failed for {IOPath.GetFileName(p)}: {e.Message}");
+        _reload.Register(IOPath.Combine(assetsDir, "player.bmp"), () => _sandbox?.ReloadPlayerTexture());
+        _reload.Register(IOPath.Combine(assetsDir, "tilemap.ground.csv"), () => _sandbox?.ReloadTileMap());
+        _reload.Register(IOPath.Combine(assetsDir, "tilemap.obstacles.csv"), () => _sandbox?.ReloadTileMap());
         _watcher = new AssetWatcher(assetsDir);
         _watcher.Changed += p =>
         {
             if (_reload.Reload(p))
-                Log.Info($"watch: reloaded {Path.GetFileName(p)}");
+                Log.Info($"watch: reloaded {IOPath.GetFileName(p)}");
         };
         return "watch: on (assets/)";
     }
@@ -996,7 +997,7 @@ sealed class Game : IDisposable
             // up, and the game keeps running — a safer demo than dying on purpose.
             _panicMessage = e.Message;
             _lastCrashReport = NewestCrashReport();
-            var name = _lastCrashReport is null ? "(report not found)" : Path.GetFileName(_lastCrashReport);
+            var name = _lastCrashReport is null ? "(report not found)" : IOPath.GetFileName(_lastCrashReport);
             _console?.Print($"panicked: {e.Message} — report crash-reports/{name} (game kept running)");
             Log.Warn($"panic caught: {e.Message}; report {name}");
             Trace($"panic: {e.Message} -> {name}");
@@ -1207,7 +1208,7 @@ sealed class Game : IDisposable
                 var names = args.Skip(1).Select(x => x.ToLowerInvariant()).Where(x => x is "calm" or "upbeat").ToArray();
                 if (_music is null || _musicDir is null || names.Length == 0)
                     return "music: queue needs tracks (calm, upbeat)";
-                _music.PlayQueue(names.Select(n => Path.Combine(_musicDir, n + ".wav")).ToArray(), loopQueue: true);
+                _music.PlayQueue(names.Select(n => IOPath.Combine(_musicDir, n + ".wav")).ToArray(), loopQueue: true);
                 _currentMusic = names[0];
                 return $"music: queue [{string.Join(", ", names)}] (loop)";
             }
@@ -1248,7 +1249,7 @@ sealed class Game : IDisposable
         if (_music is null || _musicDir is null)
             return;
         _currentMusic = kind;
-        _music.Play(Path.Combine(_musicDir, kind + ".wav"), loop: true, fadeInSeconds: fadeSeconds);
+        _music.Play(IOPath.Combine(_musicDir, kind + ".wav"), loop: true, fadeInSeconds: fadeSeconds);
     }
 
     /// <summary>Scene-driven music: calm for menu/vn/sandbox, upbeat for the stress field.</summary>
@@ -1382,7 +1383,7 @@ sealed class Game : IDisposable
     /// <summary>Newest crash-*.txt in ./crash-reports (for printing the panic report name).</summary>
     string? NewestCrashReport()
     {
-        var dir = Path.Combine(Environment.CurrentDirectory, "crash-reports");
+        var dir = IOPath.Combine(Environment.CurrentDirectory, "crash-reports");
         string? best = null;
         var bestTime = DateTime.MinValue;
         foreach (var file in Directory.EnumerateFiles(dir, "crash-*.txt"))

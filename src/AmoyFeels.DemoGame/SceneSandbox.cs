@@ -14,6 +14,7 @@
 using System.Globalization;
 using AmoyFeels;
 using PopTween = AmoyFeels.Tween; // the AmoyFeels.Tween NAMESPACE shadows the Tween class inside AmoyFeels.* — alias it
+using IOPath = System.IO.Path;
 
 
 namespace AmoyFeels.DemoGame;
@@ -113,6 +114,12 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
     /// <summary>Coin-pickup bot (AMOYFEELS_BOT=1): seeks the nearest uncollected coin each
     /// frame — the headless gameplay E2E test drives the real movement + sensor pickups.</summary>
     readonly bool _bot = Environment.GetEnvironmentVariable("AMOYFEELS_BOT") == "1";
+    NavGrid? _navGrid;
+    Pathfinder? _pathfinder;
+    readonly Path _botPath = new();
+    float2 _botTarget = new(float.MinValue, float.MinValue);
+    float _botRepath;
+    int _botWaypoint;
     Body2DHandle _player;
     float2 _playerStart;
     bool _sensorsHooked;
@@ -143,14 +150,14 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
         // File-backed assets (M8 hot reload): seed assets/ on first run from the
         // procedural art, then load through the real loaders — editing a seeded file
         // (with `watch on`) reloads it live via ReloadPlayerTexture/ReloadTileMap.
-        var assetsDir = Path.Combine(Environment.CurrentDirectory, "assets");
+        var assetsDir = IOPath.Combine(Environment.CurrentDirectory, "assets");
         Directory.CreateDirectory(assetsDir);
         _tileCsvPaths =
         [
-            Path.Combine(assetsDir, "tilemap.ground.csv"),
-            Path.Combine(assetsDir, "tilemap.obstacles.csv")
+            IOPath.Combine(assetsDir, "tilemap.ground.csv"),
+            IOPath.Combine(assetsDir, "tilemap.obstacles.csv")
         ];
-        _playerBmpPath = Path.Combine(assetsDir, "player.bmp");
+        _playerBmpPath = IOPath.Combine(assetsDir, "player.bmp");
         if (!File.Exists(_tileCsvPaths[0]) || !File.Exists(_tileCsvPaths[1]))
             ExportCsvMap(BuildTileMap());
         if (!File.Exists(_playerBmpPath))
@@ -161,6 +168,20 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
         renderer.SetFilter(_tileSet.Texture!, TextureFilter.Nearest);
         _tileMap = LoadCsvMap();
         _paintedTiles = CountPaintedTiles();
+
+        if (_bot)
+        {
+            // A* nav grid from the obstacle layer: empty (no tile) and non-solid tiles are
+            // walkable; stone/rock (>= FirstSolidTile) block. Eroded by the player radius.
+            // A* nav grid from the obstacle layer: empty (no tile) and non-solid tiles are
+            // walkable; stone/rock (>= FirstSolidTile) block. Eroded by the player radius.
+            var navWalk = new bool[MapTilesX, MapTilesY];
+            for (var y = 0; y < MapTilesY; y++)
+                for (var x = 0; x < MapTilesX; x++)
+                    navWalk[x, y] = _tileMap.GetTile(1, x, y) < FirstSolidTile;
+            _navGrid = NavGrid.FromBoolGrid(navWalk, TileSize).Eroded(6f);
+            _pathfinder = new Pathfinder(_navGrid);
+        }
 
         // Player flipbook: 4-frame walk sheet -> SpriteSheet -> clips -> Animator.
         var walk = TextureLoader.Load(_playerBmpPath);
@@ -659,22 +680,48 @@ sealed class SceneSandbox : IDemoScene, IWorldProbe
         // pickups, juice — exactly what a player's stick would do.
         if (_bot)
         {
+            var hero = BodyPos(_player);
+
+            // nearest uncollected coin
             float2? target = null;
             var bestDist = float.MaxValue;
-            var hero = BodyPos(_player);
             foreach (var (_, pos, collected) in _coins)
             {
                 if (collected) continue;
-                var d = (pos - hero);
+                var d = pos - hero;
                 var mag = d.X * d.X + d.Y * d.Y;
                 if (mag < bestDist) { bestDist = mag; target = pos; }
             }
+
             if (target is { } coinPos)
             {
-                var toCoin = coinPos - hero;
-                var toLen = MathF.Sqrt(toCoin.X * toCoin.X + toCoin.Y * toCoin.Y);
-                if (toLen > 2f)
-                    move = toCoin / toLen;
+                // repath on a timer or when the target coin changes
+                _botRepath -= dt;
+                if (_botRepath <= 0f || _botTarget != coinPos)
+                {
+                    _botRepath = 0.4f;
+                    _botTarget = coinPos;
+                    _pathfinder!.FindPath(_navGrid!.WorldToCell(hero), _navGrid.WorldToCell(coinPos), _botPath);
+                    PathSmoother.Smooth(_botPath);
+                    _botWaypoint = Math.Min(1, _botPath.WaypointCount - 1);
+                }
+
+                // steer through the smoothed waypoints
+                if (_botPath.Status == PathStatus.Found && _botPath.WaypointCount > 0)
+                {
+                    var wp = _botPath.WaypointAt(Math.Min(_botWaypoint, _botPath.WaypointCount - 1));
+                    var to = wp - hero;
+                    var toLen = MathF.Sqrt(to.X * to.X + to.Y * to.Y);
+                    if (toLen < 5f && _botWaypoint < _botPath.WaypointCount - 1)
+                    {
+                        _botWaypoint++;
+                        wp = _botPath.WaypointAt(_botWaypoint);
+                        to = wp - hero;
+                        toLen = MathF.Sqrt(to.X * to.X + to.Y * to.Y);
+                    }
+                    if (toLen > 2f)
+                        move = to / toLen;
+                }
             }
         }
 
